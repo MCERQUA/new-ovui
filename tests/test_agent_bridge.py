@@ -449,6 +449,7 @@ def test_needs_login_state_reported_live(tmp_path: Path):
     try:
         health = h.wait_ready("needs_login", timeout=5.0)
         assert health["state"] == "needs_login"
+        assert "screen_tail" not in health
     finally:
         h.cleanup()
 
@@ -521,8 +522,8 @@ def test_forgotten_say_done_closes_idle_and_second_turn_answers(tmp_path: Path):
         h.cleanup()
 
 
-def test_waiting_for_person_screen_tail_and_ready_timeout(tmp_path: Path):
-    """Review #2: stuck on an interactive prompt -> health='waiting_for_person' + screen_tail, turn -> not_ready."""
+def test_waiting_for_person_private_screen_and_ready_timeout(tmp_path: Path):
+    """Review #2: stuck on an interactive prompt -> health='waiting_for_person' without terminal text, turn -> not_ready."""
     h = BridgeHarness(
         tmp_path,
         "alpha",
@@ -535,8 +536,8 @@ def test_waiting_for_person_screen_tail_and_ready_timeout(tmp_path: Path):
     try:
         health = h.wait_ready("waiting_for_person", timeout=5.0)
         assert health["state"] == "waiting_for_person"
-        tail = health.get("screen_tail") or []
-        assert any("Do you trust this folder?" in ln for ln in tail), f"missing prompt in tail: {tail}"
+        assert "screen_tail" not in health
+        assert "Do you trust this folder?" not in json.dumps(health)
 
         events = _stream_sse(h.port, h.token, {"text": "hello"}, timeout=10.0)
         names = [e[0] for e in events]

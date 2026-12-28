@@ -182,6 +182,15 @@ def _check_registered(gateway_id: str):
             return None
         if not gw.is_configured():
             return CheckResult(healthy=False, message=f"{gateway_id} is not set up")
+        if gateway_id == "tmux-agent" and hasattr(gw, "get_agent_info"):
+            state = gw.get_agent_info().get("state")
+            if state == "waiting_for_person":
+                return CheckResult(healthy=False, message="this program's screen is not known")
+            if state == "needs_login":
+                return CheckResult(healthy=False, message="Sign in inside the agent terminal")
+            if state in ("ready", "busy"):
+                return CheckResult(healthy=True, message=f"{gateway_id} is reachable", details={"checked": "live"})
+            return CheckResult(healthy=False, message=f"{gateway_id} is not reachable")
         healthy, latency = gw.check_health()
     except Exception:   # no detail: /health/ready is answered without a sign-in
         return CheckResult(healthy=False, message=f"{gateway_id} could not be checked")

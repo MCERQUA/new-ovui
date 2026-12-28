@@ -6,10 +6,10 @@
     "--dangerously-skip-permissions"
   ],
   "ready": [
-    "(?m)^\\s*[❯>](\\s|$)"
+    "(?m)^\\s*❯(\\s|$)"
   ],
   "busy": [
-    "(?i)esc to interrupt",
+    "(?im)^ *(?:[✢✳✶✻✽·*]|⏺)[^\\n]*esc to interrupt",
     "(?i)thinking\\.\\.\\.",
     "(?i)working\\.\\.\\."
   ],

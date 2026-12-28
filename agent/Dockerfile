@@ -4,6 +4,7 @@ ARG AGENT_USER=agent
 ARG AGENT_UID=1001
 ARG AGENT_GID=1001
 ARG AGENT_CLI=claude
+ARG CODEX_VERSION=0.179.0
 ARG CLAUDE_CODE_VERSION=2.1.358
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -16,9 +17,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install the selected CLI at a pinned version (default: unmodified Claude Code)
-RUN if [ "$AGENT_CLI" = "claude" ]; then \
-      npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"; \
-    fi
+RUN case "$AGENT_CLI" in \
+      claude) npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" ;; \
+      codex) npm install -g "@openai/codex@${CODEX_VERSION}" && codex --version ;; \
+      custom) echo "Custom agent: supply your own program with AGENT_COMMAND" ;; \
+      *) echo "Unknown AGENT_CLI '$AGENT_CLI'. Choose claude, codex or custom." >&2; exit 64 ;; \
+    esac
 
 # Create non-root user. Same user and group number as appuser in the app's Dockerfile (1001): the two containers
 # share the pages, uploads, music and transcripts, and each must be able to change what the other one wrote.
@@ -47,7 +51,8 @@ RUN chmod 0755 /usr/local/bin/agent-bridge.py /usr/local/bin/say /usr/local/bin/
 USER $AGENT_USER
 WORKDIR /workspace
 
-ENV AGENT_CLI=claude \
+ENV LANG=C.UTF-8 \
+    AGENT_CLI=${AGENT_CLI} \
     AGENT_WORKSPACE=/workspace \
     AGENT_BRIDGE_HOST=0.0.0.0 \
     AGENT_BRIDGE_PORT=18797 \

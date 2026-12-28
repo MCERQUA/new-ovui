@@ -162,12 +162,15 @@ if ! tmux has-session -t "=$AGENT_SESSION" 2>/dev/null; then
     tmux new-session -d -s "$AGENT_SESSION" -c "$AGENT_WORKSPACE" "$AGENT_COMMAND"
   else
     python3 - "$CLI_JSON" "$AGENT_SESSION" "$AGENT_WORKSPACE" <<'PY'
-import json, subprocess, sys
+import json, os, subprocess, sys
 cfg = json.load(open(sys.argv[1], encoding="utf-8"))
 session, workspace = sys.argv[2], sys.argv[3]
 launch = cfg.get("launch")
 if not isinstance(launch, list) or not launch:
     raise SystemExit("CLI JSON missing non-empty launch list")
+model = os.environ.get("AGENT_MODEL", "").strip()
+if model and cfg.get("model_flag"):
+    launch.extend([cfg["model_flag"], model])
 subprocess.run(
     ["tmux", "new-session", "-d", "-s", session, "-c", workspace, *[str(x) for x in launch]],
     check=True,

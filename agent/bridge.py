@@ -59,18 +59,12 @@ def ensure_token(token_file: Path) -> str:
 
 
 def load_cli_config(cli_name: str, cli_config_path: Path | None) -> dict[str, Any]:
-    cfg: dict[str, Any] = {
-        "name": cli_name,
-        "ready": [r"(?m)^\s*[❯>$](\s|$)"],
-        "busy": [r"(?i)esc to interrupt", r"(?i)thinking\.\.\.", r"(?i)working\.\.\."],
-        "needs_login": [r"(?i)please run /login", r"(?i)not logged in", r"(?i)invalid api key"],
-        "submit": "Enter",
-        "interrupt": "",
-    }
-    if cli_config_path and cli_config_path.is_file():
-        loaded = json.loads(cli_config_path.read_text(encoding="utf-8"))
-        if isinstance(loaded, dict):
-            cfg.update(loaded)
+    if cli_config_path is None:
+        cli_config_path = Path(__file__).with_name("clis") / f"{cli_name}.json"
+    cfg = json.loads(cli_config_path.read_text(encoding="utf-8"))
+    for key in ("ready", "busy"):
+        if not isinstance(cfg.get(key), list) or not _compile(cfg[key]):
+            raise ValueError(f"CLI descriptor needs {key} patterns")
     return cfg
 
 
@@ -101,33 +95,29 @@ class TmuxDriver:
         except (OSError, subprocess.TimeoutExpired):
             return False
 
-    def capture(self, lines: int = 40) -> str | None:
+    def capture(self) -> str | None:
+        # Visible pane only. Never search scrollback for stale prompts.
         try:
-            r = self._run("capture-pane", "-p", "-t", self.target, "-S", f"-{lines}")
+            r = self._run("capture-pane", "-p", "-t", self.target)
             return r.stdout if r.returncode == 0 else None
         except (OSError, subprocess.TimeoutExpired):
             return None
 
-    def tail_lines(self, n: int = 10) -> list[str]:
-        pane = self.capture(40)
-        return [ln.rstrip() for ln in pane.splitlines() if ln.strip()][-n:] if pane is not None else []
-
     def state(self, active_turn: bool = False, check_login: bool = True, starting_grace: bool = False) -> str:
         if not self.is_alive():
             return "down"
-        pane = self.capture(40)
+        pane = self.capture()
         if pane is None:
             return "down"
         non_empty = [ln.rstrip() for ln in pane.splitlines() if ln.strip()]
-        if active_turn:
+        # A busy terminal can still show the idle composer below its progress line.
+        tail = "\n".join(non_empty[-6:])
+        if non_empty and any(rx.search(non_empty[-1]) for rx in self.ready_re):
+            return "busy" if active_turn else "ready"
+        if any(rx.search(tail) for rx in self.busy_re):
             return "busy"
-        last_line = non_empty[-1] if non_empty else ""
-        if any(rx.search(last_line) for rx in self.ready_re):
-            return "ready"
-        if any(rx.search("\n".join(non_empty[-4:])) for rx in self.busy_re):
-            return "busy"
-        if any(rx.search("\n".join(non_empty[-6:])) for rx in self.ready_re):
-            return "ready"
+        if any(rx.search(tail) for rx in self.ready_re):
+            return "busy" if active_turn else "ready"
         if check_login and any(rx.search("\n".join(non_empty[-10:])) for rx in self.login_re):
             return "needs_login"
         return "starting" if starting_grace else "waiting_for_person"
@@ -144,13 +134,13 @@ class TmuxDriver:
     def clear_input_line(self) -> None: self._send_keys("C-u")
 
     def line_still_in_box(self, marker: str) -> bool:
-        pane = self.capture(20)
+        pane = self.capture()
         if pane is None:
             return False
         non_empty = [ln.rstrip() for ln in pane.splitlines() if ln.strip()]
         if not non_empty:
             return False
-        tail = "\n".join(non_empty[-4:])
+        tail = "\n".join(non_empty[-6:])
         return False if any(rx.search(tail) for rx in self.busy_re) else (marker in tail)
 
 
@@ -210,10 +200,9 @@ class AgentBridge:
         with self._lock:
             active = self._active_turn_id is not None
         grace = (time.monotonic() - self._started_at) < self.startup_grace_s
-        st = self.tmux.state(active_turn=active, check_login=not active, starting_grace=grace)
+        st = self.tmux.state(active_turn=active, check_login=True, starting_grace=grace)
         res: dict[str, Any] = {"cli": self.tmux.cli_name, "session": self.tmux.session, "model": self.model_name, "state": st}
-        if st in ("starting", "waiting_for_person", "needs_login"):
-            res["screen_tail"] = self.tmux.tail_lines(10)
+        # Never forward terminal text, even while the owner is signing in.
         return res
 
     def _save_turn(self, rec: dict[str, Any]) -> None: atomic_write_json(self.turns_dir / f"{rec['turn']}.json", rec)
@@ -280,6 +269,8 @@ class AgentBridge:
             rec = self._turns.get(turn_id)
             if rec is None:
                 return {"status": "unknown"}
+            if rec.get("status") == "error":
+                return {"status": "error"}
             if rec.get("interrupted"):
                 if self._active_turn_id == turn_id and done:
                     self._active_got_activity = True

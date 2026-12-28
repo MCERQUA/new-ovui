@@ -1,0 +1,18 @@
+{
+  "name": "custom",
+  "ready": [
+    "(?m)^\\s*[❯>$](\\s|$)"
+  ],
+  "busy": [
+    "(?i)esc to interrupt",
+    "(?i)thinking\\.\\.\\.",
+    "(?i)working\\.\\.\\."
+  ],
+  "needs_login": [
+    "(?i)please run /login",
+    "(?i)not logged in",
+    "(?i)invalid api key"
+  ],
+  "submit": "Enter",
+  "interrupt": ""
+}
