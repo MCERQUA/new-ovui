@@ -31,11 +31,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/MCERQUA/OpenVoiceUI.git"
+    "url": "git+https://github.com/MCERQUA/new-ovui.git"
   },
-  "homepage": "https://github.com/MCERQUA/OpenVoiceUI",
+  "homepage": "https://github.com/MCERQUA/new-ovui",
   "bugs": {
-    "url": "https://github.com/MCERQUA/OpenVoiceUI/issues"
+    "url": "https://github.com/MCERQUA/new-ovui/issues"
   },
   "engines": {
     "node": ">=18"

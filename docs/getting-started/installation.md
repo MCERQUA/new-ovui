@@ -72,8 +72,8 @@ For full manual control over configuration.
 ### 1. Clone and configure
 
 ```bash
-git clone https://github.com/MCERQUA/OpenVoiceUI.git
-cd OpenVoiceUI
+git clone https://github.com/MCERQUA/new-ovui.git
+cd new-ovui
 cp .env.example .env
 ```
 
@@ -158,8 +158,8 @@ For running on an Ubuntu server with nginx, SSL, and systemd.
 ### 1. Clone and configure
 
 ```bash
-git clone https://github.com/MCERQUA/OpenVoiceUI.git
-cd OpenVoiceUI
+git clone https://github.com/MCERQUA/new-ovui.git
+cd new-ovui
 cp .env.example .env
 ```
 
@@ -215,7 +215,7 @@ sudo journalctl -u openvoiceui -f
 
 Open `https://your-domain.com` in your browser.
 
-See the [`deploy/`](https://github.com/MCERQUA/OpenVoiceUI/tree/main/deploy) directory in the repository for full production deployment scripts.
+See [`install/server/`](https://github.com/MCERQUA/new-ovui/tree/main/install/server) in the repository for the server setup scripts.
 
 ## Container Architecture
 

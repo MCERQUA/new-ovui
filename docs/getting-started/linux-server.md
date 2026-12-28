@@ -70,8 +70,8 @@ running with other agents.
 **Fastest path. Recommended for trying OpenVoiceUI.**
 
 ```bash
-git clone https://github.com/MCERQUA/OpenVoiceUI.git
-cd OpenVoiceUI
+git clone https://github.com/MCERQUA/new-ovui.git
+cd new-ovui
 cp .env.example .env
 ```
 
@@ -187,8 +187,8 @@ For a production install on a Linux VPS with nginx + SSL.
 ### 1. Clone and configure
 
 ```bash
-git clone https://github.com/MCERQUA/OpenVoiceUI.git
-cd OpenVoiceUI
+git clone https://github.com/MCERQUA/new-ovui.git
+cd new-ovui
 cp .env.example .env
 nano .env   # or your preferred editor
 ```
@@ -250,8 +250,8 @@ Open `https://your-domain.com` in your browser.
 For contributors running without Docker or a VPS.
 
 ```bash
-git clone https://github.com/MCERQUA/OpenVoiceUI.git
-cd OpenVoiceUI
+git clone https://github.com/MCERQUA/new-ovui.git
+cd new-ovui
 python3 -m venv venv
 venv/bin/pip install -r requirements.txt
 cp .env.example .env

@@ -19,8 +19,8 @@ The voice pipeline requires a running gateway. The default is [OpenClaw](https:/
 ## Local Setup
 
 ```bash
-git clone https://github.com/MCERQUA/OpenVoiceUI
-cd OpenVoiceUI
+git clone https://github.com/MCERQUA/new-ovui
+cd new-ovui
 python3 -m venv venv
 venv/bin/pip install -r requirements.txt
 cp .env.example .env
@@ -88,7 +88,7 @@ Gateway plugins connect the server to any LLM backend (LangChain, AutoGen, direc
 4. Restart the server -- it auto-discovers plugins on startup
 5. Set `"gateway_id": "my-gateway"` in a profile's `adapter_config` to route traffic to it
 
-See [`plugins/README.md`](https://github.com/MCERQUA/OpenVoiceUI/blob/main/plugins/README.md) for the full event protocol and `gateway_manager.ask()` for inter-gateway calls.
+See [`plugins/README.md`](https://github.com/MCERQUA/new-ovui/blob/main/plugins/README.md) for the full event protocol and `gateway_manager.ask()` for inter-gateway calls.
 
 ## Code Style
 
@@ -114,7 +114,7 @@ See [`plugins/README.md`](https://github.com/MCERQUA/OpenVoiceUI/blob/main/plugi
 6. Keep PRs focused -- one feature or fix per PR
 
 **Before submitting security-related PRs**, read:
-- [Architecture](https://github.com/MCERQUA/OpenVoiceUI/blob/main/docs/ARCHITECTURE.md) -- understand how systems connect
+- [Architecture](https://github.com/MCERQUA/new-ovui/blob/main/docs/reference/architecture.md) -- understand how systems connect
 - [PR Review Checklist](pr-checklist.md) -- what reviewers check
 - [Security](/contributing/security) -- vulnerability reporting policy
 
@@ -130,10 +130,10 @@ This process ensures that every change is verified in context before it reaches 
 
 ## Reporting Bugs
 
-Use the [bug report template](https://github.com/MCERQUA/OpenVoiceUI/blob/main/.github/ISSUE_TEMPLATE/bug_report.md).
+Use the [bug report template](https://github.com/MCERQUA/new-ovui/blob/main/.github/ISSUE_TEMPLATE/bug_report.md).
 
 Include logs from `journalctl -u openvoiceui -f` (production) or your terminal (development). The most useful logs are usually gateway connection errors or TTS provider errors.
 
 ## Questions
 
-Open a [GitHub Discussion](https://github.com/MCERQUA/OpenVoiceUI/discussions) or file an issue with the `question` label.
+File an [issue](https://github.com/MCERQUA/new-ovui/issues) with the `question` label.

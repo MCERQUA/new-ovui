@@ -42,8 +42,8 @@ The repository is **trunk-based**. There is one long-lived branch, `main`.
 ## Development setup
 
 ```bash
-git clone https://github.com/MCERQUA/OpenVoiceUI
-cd OpenVoiceUI
+git clone https://github.com/MCERQUA/new-ovui
+cd new-ovui
 python3 -m venv venv
 venv/bin/pip install -r requirements.txt
 cp .env.example .env
@@ -192,5 +192,5 @@ public issue.
 
 ## Questions
 
-Open a [GitHub Discussion](https://github.com/MCERQUA/OpenVoiceUI/discussions) or file an issue
+File an [issue](https://github.com/MCERQUA/new-ovui/issues)
 with the `question` label.

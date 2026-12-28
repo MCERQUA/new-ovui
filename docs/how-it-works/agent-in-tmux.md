@@ -12,11 +12,11 @@ Swapping the agent means changing one setting. The app does not change.
 | Part | Where |
 |---|---|
 | Agent container | `agent/Dockerfile`, `install/container/entrypoint.sh`: slim base, tmux, git, python3, node, a normal user, no root |
-| One file per CLI | `deploy/agent/clis/<name>.json`: `install`, `launch`, `ready`, `busy`, `submit`, `env` (names only) |
+| One file per CLI | `agent/clis/<name>.json`: `install`, `launch`, `ready`, `busy`, `submit`, `env` (names only) |
 | Bridge | `agent/bridge.py`: Python standard library only, port 18797, inside the compose network only |
 | Mouth | `agent/say`: `say <turn> "text"`, `say <turn> --done`. The only way words reach the voice. Works for every CLI that can run a shell command |
 | Instructions | `agent/AGENT.md`: short, neutral, put in front of the CLI under the file name it reads (`CLAUDE.md`, `docs/AGENTS.md`) |
-| Skills | `agent/skills/`: mounted read-only at `/usr/local/share/agent/skills`; `install/container/entrypoint.sh` links every skill folder into the CLI's `skills_dir` from `deploy/agent/clis/<name>.json` (`${HOME}/.claude/skills` for Claude Code), never over an existing folder. A CLI without `skills_dir` still finds them from `AGENT.md` |
+| Skills | `agent/skills/`: mounted read-only at `/usr/local/share/agent/skills`; `install/container/entrypoint.sh` links every skill folder into the CLI's `skills_dir` from `agent/clis/<name>.json` (`${HOME}/.claude/skills` for Claude Code), never over an existing folder. A CLI without `skills_dir` still finds them from `AGENT.md` |
 | App side | `plugins/tmux-agent/{plugin.json,gateway.py}`: subclass of `GatewayBase`, imports nothing from another gateway |
 
 ## Settings (`.env`)
