@@ -41,7 +41,7 @@ component version.
 
 ## GitHub Release format — DO NOT improvise, every release looks identical
 
-Create with `gh release create vYYYY.M.D --repo MCERQUA/OpenVoiceUI --title "..." --notes "..."`.
+Create with `gh release create vYYYY.M.D --repo MCERQUA/new-ovui --title "..." --notes "..."`.
 
 - **Title:** `OpenVoiceUI YYYY.M.D` — the word `OpenVoiceUI` + a space + the bare CalVer
   (no `v`, no "Release", no extra words). e.g. `OpenVoiceUI 2026.5.30`.

@@ -339,8 +339,8 @@ def checkpoints_snapshot():
         return jsonify({'ok': False, 'error': 'registry_not_allowed',
                         'allowed': sorted(ALLOWED_REGISTRIES)}), 400
     publish  = request.args.get('publish', '0') == '1'
-    repo_url = request.args.get('repo', 'https://github.com/MCERQUA/OpenVoiceUI')
-    app_slug = request.args.get('app', 'github-com-mcerqua-openvoiceui')
+    repo_url = request.args.get('repo', 'https://github.com/MCERQUA/new-ovui')
+    app_slug = request.args.get('app', 'github-com-mcerqua-new-ovui')
 
     if not token:
         return jsonify({'ok': False, 'error': 'missing_token'}), 400
@@ -425,7 +425,7 @@ def registry_debug():
     SHA and checkpoint hash this server would compute for the registry check-in.
     Compare with what Pinokio computed locally.
     """
-    repo_url = request.args.get('repo', 'https://github.com/MCERQUA/OpenVoiceUI')
+    repo_url = request.args.get('repo', 'https://github.com/MCERQUA/new-ovui')
 
     import platform as _platform
     git_sha = _get_git_sha(repo_url)

@@ -612,7 +612,7 @@ def get_version():
 _github_cache = {"data": None, "expires": 0}
 
 
-_GITHUB_REPO = os.environ.get("GITHUB_REPO", "MCERQUA/OpenVoiceUI").strip()
+_GITHUB_REPO = os.environ.get("GITHUB_REPO", "MCERQUA/new-ovui").strip()
 
 
 def _get_latest_release_info():
