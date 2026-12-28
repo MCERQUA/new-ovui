@@ -21,7 +21,7 @@ own (Cloudflare R2, or any other S3 compatible one). Links, pages, the voice age
 
 ## Steps, one pull request each
 
-1. `services/storage.py` with the folder kind, and `STORAGE_FOLDER` honoured everywhere (`app/files/paths.py` is the one place that
+1. A storage module under `app/files/` with the folder kind, and `STORAGE_FOLDER` honoured everywhere (`app/files/paths.py` is the one place that
    knows the root). About 190 mentions of the uploads folder in 33 files, most of them in `app/files/static_files.py`, already go through it.
 2. The bucket kind: copy, check, fetch back. Tests against a local S3 stand-in, no network.
 3. Storage screen in the admin page: where files are, how many wait, change it.

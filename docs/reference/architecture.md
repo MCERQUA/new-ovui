@@ -5,8 +5,13 @@ title: Architecture
 
 # OpenVoiceUI Architecture Reference
 
-> Single source of truth for how every system works. Reference this document on every PR review.
-> Last updated: 2026-02-27
+This is the quick reference for how the pieces connect and where the code lives. For a
+longer walkthrough with the repository layout and authoring guides, see
+[how-it-works/architecture.md](../how-it-works/architecture.md).
+
+The start command is `python3 -m app.main`. The default agent runs in its own `agent/`
+container behind the bundled `tmux-agent` gateway. Every other agent framework is an
+add-on plugin folder with its own page; none is treated as the normal case.
 
 ---
 
@@ -34,83 +39,87 @@ Browser (Chrome)
     |
     |  POST /api/conversation?stream=1
     v
-Flask Server (port 15003)
+Flask server (port 5001)  —  python3 -m app.main
     |
-    |  WebSocket (persistent)
+    |  app/talk/gateway_manager.py
     v
-OpenClaw Gateway (port 18791)
+Gateway plugin (default: plugins/tmux-agent/)
     |
-    |  API call
+    |  HTTP / WebSocket to the agent bridge
     v
-LLM (GLM-4.7-flash via Z.AI)
+agent container  —  agent/bridge.py -> tmux running AGENT_CLI
+    |
+    v
+Model configured for that agent
 ```
 
 **Three main systems:**
-- **Flask server** (`app/main.py` / `app/factory.py`) — Routes, TTS, profile management
-- **OpenClaw Gateway** (`services/gateways/openclaw.py`) — LLM routing via persistent WebSocket
-- **Frontend** (`web/main.js`, `web/core/`, `src/adapters/`) — Voice UI, STT, display, tag parsing
+- **Flask server** (`app/main.py`, `app/factory.py`) — routes, TTS, profiles, plugins and the gateway manager
+- **Gateway plugins** (`app/talk/gateway_manager.py`, `app/talk/gateways/base.py`, `plugins/tmux-agent/`) — connect a turn to the agent runtime. OpenClaw (`plugins/openclaw/`), Hermes (`plugins/hermes-agent/`) and OpenRouter (`plugins/openrouter/`) are add-on gateway plugins, each with its own folder and page.
+- **Frontend** (`web/main.js`, `web/core/`, `web/shell/`, `web/talk/`) — voice UI, STT, display and tag parsing
 
 ---
 
 ## Request Flow
 
-1. User speaks → **WebSpeechSTT** transcribes to text
+1. User speaks → **WebSpeechSTT** (`web/talk/WebSpeechSTT.js`) transcribes to text
 2. Frontend sends `POST /api/conversation?stream=1` with message + UI context
-3. Server builds **context prefix** (canvas state, music state, track list, page list)
-4. Server loads **system prompt** from `app/talk/prompts/voice-system-prompt.md` (hot-reload)
-5. Full message sent to **OpenClaw Gateway** via WebSocket
-6. Gateway routes to LLM, streams response back as NDJSON events
-7. Server processes stream: `delta` → `text_done` → TTS generation → `audio` events
-8. Frontend parses stream: displays text, executes tags, plays audio
-9. TTS plays → STT muted → TTS ends → 600ms delay → STT unmuted
+3. Server builds the **context prefix** (canvas state, music state, track list, page list) in `app/talk/conversation.py`
+4. Server loads the **system prompt** from `app/talk/prompts/voice-system-prompt.md` (hot-reload)
+5. `app/talk/conversation.py` asks `gateway_manager.stream_to_queue()` to send the message to the active gateway. The default gateway is the bundled `plugins/tmux-agent/` plugin; a profile can select another installed gateway plugin with `adapter_config.gateway_id`.
+6. The gateway routes the turn to its agent runtime. For the built-in agent that is `agent/bridge.py` and the tmux session running `AGENT_CLI`.
+7. Server processes the stream: `delta` → `text_done` → TTS generation via `app/talk/tts.py` → `audio` events
+8. Frontend parses the stream in `web/main.js` and `web/core/VoiceSession.js`: displays text, executes tags, plays audio via `web/talk/TTSPlayer.js`
+9. TTS plays → STT muted → TTS ends → settling delay → STT unmuted
 
 ---
 
 ## Agent Tag System
 
-Tags are inline commands embedded in the LLM's text response. They control the UI without tool calls.
+Tags are inline commands embedded in the agent's text response. They control the UI without
+tool calls.
 
 ### Complete Tag Reference
 
 | Tag | Format | Action | Parser Locations |
 |-----|--------|--------|-----------------|
-| CANVAS | `[CANVAS:page-id]` | Open canvas page | VoiceSession.js, app.js |
-| CANVAS_MENU | `[CANVAS_MENU]` | Open page picker | VoiceSession.js, app.js |
-| HTML Creation | `` ```html...``` `` | Save & show new page | app.js only |
-| MUSIC_PLAY | `[MUSIC_PLAY]` or `[MUSIC_PLAY:name]` | Play track | VoiceSession.js, app.js |
-| MUSIC_STOP | `[MUSIC_STOP]` | Stop music | VoiceSession.js, app.js |
-| MUSIC_NEXT | `[MUSIC_NEXT]` | Skip track | VoiceSession.js, app.js |
-| SUNO_GENERATE | `[SUNO_GENERATE:description]` | Generate AI song | VoiceSession.js, app.js |
-| SPOTIFY | `[SPOTIFY:track\|artist]` | Play from Spotify | VoiceSession.js, app.js |
-| SOUND | `[SOUND:name]` | DJ soundboard effect | VoiceSession.js, app.js |
-| SLEEP | `[SLEEP]` | Return to wake-word mode | VoiceSession.js, app.js, appControl.js |
-| WAKE | `[WAKE]` | From outside a turn only: leave wake-word mode | appControl.js |
-| REGISTER_FACE | `[REGISTER_FACE:name]` | Save face from camera | VoiceSession.js, app.js |
-| SESSION_RESET | `[SESSION_RESET]` | Clear conversation | conversation.py (server-side) |
+| CANVAS | `[CANVAS:page-id]` | Open canvas page | `web/core/VoiceSession.js`, `web/main.js` |
+| CANVAS_MENU | `[CANVAS_MENU]` | Open page picker | `web/core/VoiceSession.js`, `web/main.js` |
+| HTML Creation | fenced `html` block | Save & show new page | `web/main.js` |
+| MUSIC_PLAY | `[MUSIC_PLAY]` or `[MUSIC_PLAY:name]` | Play track | `web/core/VoiceSession.js`, `web/main.js` |
+| MUSIC_STOP | `[MUSIC_STOP]` | Stop music | `web/core/VoiceSession.js`, `web/main.js` |
+| MUSIC_NEXT | `[MUSIC_NEXT]` | Skip track | `web/core/VoiceSession.js`, `web/main.js` |
+| SUNO_GENERATE | `[SUNO_GENERATE:description]` | Generate AI song | `web/core/VoiceSession.js`, `web/main.js` |
+| SPOTIFY | `[SPOTIFY:track\|artist]` | Play from Spotify | `web/core/VoiceSession.js`, `web/main.js` |
+| SOUND | `[SOUND:name]` | DJ soundboard effect | `web/core/VoiceSession.js`, `web/main.js` |
+| SLEEP | `[SLEEP]` | Return to wake-word mode | `web/core/VoiceSession.js`, `web/main.js`, `web/core/appControl.js` |
+| WAKE | `[WAKE]` | From outside a turn only: leave wake-word mode | `web/core/appControl.js` |
+| REGISTER_FACE | `[REGISTER_FACE:name]` | Save face from camera | `web/core/VoiceSession.js`, `web/main.js` |
+| SESSION_RESET | `[SESSION_RESET]` | Clear conversation | `app/talk/conversation.py` |
 
 ### Three-Layer Processing
 
 Tags are processed at three layers — **all three must be kept in sync**:
 
-1. **Backend strip** (`routes/conversation.py: clean_for_tts()`) — Removes tags before TTS generation so they're not spoken
-2. **Frontend parse** (`src/app.js: checkCanvasInStream()` and `src/core/VoiceSession.js: _checkCmdsInStream()`) — Detects tags in stream, fires UI actions
-3. **Frontend strip** (`src/app.js: stripCanvasTags()` and `src/core/VoiceSession.js: _stripCmdTags()`) — Removes tags from display text
+1. **Backend strip** (`app/talk/conversation.py: clean_for_tts()`) — Removes tags before TTS generation so they are not spoken
+2. **Frontend parse** (`web/main.js` and `web/core/VoiceSession.js`) — Detects tags in the stream and fires UI actions
+3. **Frontend strip** (`web/main.js: stripCanvasTags()` and `web/core/VoiceSession.js`) — Removes tags from display text
 
 ### Tag Injection Points
 
 The agent learns about tags from three sources:
 
 1. **System prompt** (`app/talk/prompts/voice-system-prompt.md`) — Tag format and usage rules. Hot-reload, no restart needed.
-2. **Context prefix** (`app/talk/conversation.py` lines 482-548) — Dynamic state: canvas open/closed, music playing, available pages, available tracks, available sounds
-3. **Generated tracks** (`services/gateways/openclaw.py: _load_generated_tracks()`) — Appended to system prompt
+2. **Context prefix** (`app/talk/conversation.py`) — Dynamic state: canvas open/closed, music playing, available pages, available tracks, available sounds
+3. **Generated tracks** — Music helpers in `plugins/music/` expose generated tracks; `app/talk/conversation.py` adds them to context.
 
 ### Critical Rule
 
 > **Any change to tag names, formats, or parsing MUST be updated in ALL files simultaneously:**
 > - `app/talk/prompts/voice-system-prompt.md` (agent instructions)
 > - `app/talk/conversation.py` (clean_for_tts + context prefix)
-> - `web/main.js` (stripCanvasTags + checkCanvasInStream)
-> - `web/core/VoiceSession.js` (_stripCmdTags + _checkCmdsInStream)
+> - `web/main.js` (stripCanvasTags + stream handling)
+> - `web/core/VoiceSession.js` (tag detection + stripping)
 
 ---
 
@@ -119,7 +128,7 @@ The agent learns about tags from three sources:
 **SECURITY CRITICAL** — This is where XSS protection lives.
 
 ```
-LLM text response
+Agent text response
     |
     v
 stripCanvasTags()     — Remove [CANVAS:], [MUSIC_PLAY], etc.
@@ -137,62 +146,68 @@ element.innerHTML     — Safe to set because HTML is escaped
 ### Rules
 
 1. **NEVER set innerHTML without calling escapeHtml() first**
-2. The `displayMessage()` function in app.js has its own escapeHtml — but streaming updates bypass it
-3. Both the streaming update path AND text_done path must use escapeHtml
-4. `stripCanvasTags()` does NOT escape HTML — it only removes known tags
-5. If you add a new display path, it MUST go through escapeHtml
+2. Streaming updates and the final `text_done` path must both escape HTML
+3. `stripCanvasTags()` does NOT escape HTML — it only removes known tags
+4. If you add a new display path, it MUST go through escapeHtml
 
 ### Files
 
-- `web/main.js` — `escapeHtml()` (module-scope helper), `stripCanvasTags()`, `displayMessage()`
+- `web/main.js` — `escapeHtml()`, `stripCanvasTags()`, `displayMessage()`
 - `web/core/VoiceSession.js` — `_stripCmdTags()` (emits events, no DOM)
+- `web/shell/transcript-bridge.js` — renders transcript/action-console events
 
 ---
 
 ## Frontend Architecture
 
-### Core Modules (src/app.js — ~5900 lines)
+The frontend is vanilla JavaScript ES modules with no build step. `web/index.html` loads
+`web/main.js`, which wires the DOM shell, bridges, voice session and streaming response
+handling.
 
-| Module | Purpose |
-|--------|---------|
-| `CONFIG` | Server URL, settings |
-| `DJSoundboard` | Sound effects (trigger words + [SOUND:] tags) |
-| `CanvasControl` | Canvas iframe management |
-| `CanvasMenu` | Page picker UI, manifest loading |
-| `MusicPlayerUI` | Music player panel |
-| `FaceModule` | Animated face (mood, amplitude) |
-| `StatusModule` | Status bar (LISTENING, SPEAKING, THINKING) |
-| `TranscriptPanel` | Conversation transcript display |
-| `ActionConsole` | Debug/action log |
-| `ClawdBotMode` | Main voice conversation mode (HTTP streaming) |
-| `VoiceConversation` | Legacy non-streaming voice mode |
-| `ModeManager` | Switches between modes |
-
-### Core Modules (src/core/)
+### Core Modules (web/core/)
 
 | File | Purpose |
 |------|---------|
-| `EventBus.js` | Pub/sub event system (ADR-009) |
-| `VoiceSession.js` | Slim voice orchestrator (STT + TTS + tags) |
+| `EventBus.js` | Pub/sub event system |
+| `EventBridge.js` | Adapter <-> shell event/action boundary |
+| `VoiceSession.js` | Voice session orchestrator (STT + TTS + tags) |
 | `EmotionEngine.js` | Emotion inference from text → face mood |
-| `EventBridge.js` | Multi-agent event bridge (AgentEvents) |
+| `Config.js` | Frontend configuration access |
+| `appControl.js` | App-level control helpers |
+| `pushChannel.js` | Push-channel socket client |
+| `canvasFrame.js` | Canvas iframe messaging helpers |
+| `safeRedirect.js` | Safe redirect helper |
 
-### Providers (src/providers/)
+### Shell Modules (web/shell/)
 
 | File | Purpose |
 |------|---------|
+| `orchestrator.js` | Registers adapters, switches modes, connects bridges by capability |
+| `adapter-registry.js` | Adapter ID → module path registry |
+| `canvas-bridge.js` | Canvas commands |
+| `face-bridge.js` | Face mood and lifecycle |
+| `tool-bridge.js` | Tool-bus events |
+| `transcript-bridge.js` | Transcript and action console |
+| `waveform-bridge.js` | Audio visualizer feed |
+| `camera-bridge.js` | Camera and vision |
+| `caller-bridge.js` | Phone-filter audio effect |
+| `profile-discovery.js` | Profile listing and selection |
+
+### Talk Modules (web/talk/)
+
+| File | Purpose |
+|------|---------|
+| `ClawdBotAdapter.js` | Gateway-backed default adapter |
 | `WebSpeechSTT.js` | Browser speech recognition + wake word |
+| `GroqSTT.js`, `DeepgramSTT.js`, `DeepgramStreamingSTT.js`, `ExternalSTT.js` | Server/browser STT options |
 | `TTSPlayer.js` | Audio playback with queue + waveform |
 
-### Adapters (src/adapters/)
+### UI and Voice Adapters
 
-| File | Purpose |
-|------|---------|
-| `ClawdBotAdapter.js` | OpenClaw gateway adapter |
-| `ElevenLabsHybridAdapter.js` | ElevenLabs voice + OpenClaw brain |
-| `elevenlabs-classic.js` | ElevenLabs standalone |
-| `hume-evi.js` | Hume EVI standalone |
-| `_template.js` | Boilerplate for new adapters |
+- UI surfaces live under `web/ui/` (`AppShell.js`, `SessionControl.js`, `ProfileSwitcher.js`, settings, themes, face, visualizers, connectors).
+- Face modules live under `web/face/` with `web/face/manifest.json`.
+- Gateway and voice add-ons ship their own browser modules in their plugin folder, for example `plugins/voice-elevenlabs/web/elevenlabs-hybrid.js`, `plugins/voice-elevenlabs/web/elevenlabs-classic.js`, `plugins/voice-hume/web/hume-evi.js` and `plugins/voice-xai/web/xai-realtime.js`.
+- Adapting a new voice product: put the module under `web/talk/`, register it in `web/shell/adapter-registry.js`, and select it in a profile under `adapter`.
 
 ### EventBus Events
 
@@ -206,44 +221,91 @@ element.innerHTML     — Safe to set because HTML is escaped
 
 ## Backend Architecture
 
-### Routes (routes/*.py)
+The backend is one Flask package, started by `python3 -m app.main`. `app/factory.py`
+builds the app and `app/main.py` registers built-in blueprints, then loads plugins from
+`plugins/` and `runtime/plugins/`. Plugin routes and services live in their own folder
+under `plugins/`, one per optional feature.
+
+### Built-in Blueprints and Feature Modules
 
 | File | Key Endpoints | Purpose |
 |------|--------------|---------|
-| `conversation.py` | `POST /api/conversation` | Main voice endpoint (streaming) |
-| `music.py` | `GET /api/music?action=...` | Music player API (list, play, stop, skip) |
-| `canvas.py` | `GET/POST /api/canvas/*` | Canvas pages, manifest, proxy |
-| `admin.py` | `GET /api/server-stats`, `POST /api/admin/gateway/rpc` | Admin dashboard |
-| `profiles.py` | `GET/POST/PUT/DELETE /api/profiles` | Profile CRUD |
-| `instructions.py` | `GET/PUT /api/instructions/<name>` | Hot-reload prompt editor |
-| `suno.py` | `GET/POST /api/suno` | AI song generation |
-| `vision.py` | `POST /api/vision`, `/api/identify`, `/api/faces` | Camera, face recognition |
-| `transcripts.py` | `GET/POST /api/transcripts` | Conversation transcripts |
-| `greetings.py` | `GET /api/greetings` | Greeting templates |
-| `theme.py` | `GET/POST /api/theme` | UI theme colors |
-| `static_files.py` | `GET /sounds/*`, `/music/*`, `/src/*` | Static file serving |
+| `app/talk/conversation.py` | `POST /api/conversation`, `/api/tts/*` | Main voice endpoint (streaming) |
+| `app/talk/chat.py` | `/api/chat` | Lightweight completion for canvas pages |
+| `app/talk/instructions.py` | `/api/instructions/<name>` | Hot-reload prompt editor |
+| `app/talk/vision.py` | `/api/vision`, `/api/identify`, `/api/faces` | Camera, face recognition |
+| `app/talk/transcripts.py` | `/api/transcripts` | Conversation transcripts |
+| `app/talk/greetings.py` | `/api/greetings` | Greeting templates |
+| `app/talk/tools.py` | `/api/tools/*` | Voice Agent Tool Bus |
+| `app/talk/voice_tool.py` | Voice tool routes | Voices exposed as an agent tool |
+| `app/talk/own_words_routes.py` | `/api/own-words/*` | Assistant wording and facts |
+| `app/pages/canvas.py` | `/api/canvas/*`, `/pages/*` | Canvas pages, manifest, proxy |
+| `app/pages/canvas_versioning.py` | Canvas versions | Page history |
+| `app/pages/canvas_styles_routes.py` | `/api/canvas/styles/*` | Canvas style picker |
+| `app/pages/custom_faces.py` | Custom faces | Custom face HTML pages |
+| `app/pages/icons.py` | Icon API | Icon library + generation |
+| `app/pages/theme.py` | `/api/theme` | UI theme persistence |
+| `app/people/profiles_routes.py` | `/api/profiles` | Profile CRUD and activation |
+| `app/people/identity_routes.py` | Identity API | Resolved user identity |
+| `app/people/onboarding.py` | Onboarding API | Onboarding state |
+| `app/keys/vault_routes.py` | `/api/keys/*` | Credential vault |
+| `app/connect/mcp_connectors.py` | MCP connector API | Connector endpoints and proxy |
+| `app/plugins/plugins_routes.py` | `/api/plugins/*` | Plugin management |
+| `app/files/static_files.py` | `/sounds/*`, `/uploads/*`, `/api/upload` | Static, upload and signed-link serving |
+| `app/files/workspace.py` | Workspace browser | Read-only agent workspace view |
+| `app/admin/admin.py` | `/api/server-stats`, `/api/admin/*` | Admin dashboard |
+| `app/admin/services.py` | Service catalog | Gateway/STT/TTS/provider config |
+| `app/admin/health.py` | `/health/live`, `/health/ready` | Probes |
+| `app/admin/report_issue.py` | Issue reports | User feedback |
+| `app/admin/update_manager.py` | Update API | Update checks and self-update |
 
-### Services (services/*.py)
+Plugin feature modules live under their own folders, for example `plugins/music/music.py`
+(library, playlists, playback), `plugins/music/suno.py` (song generation),
+`plugins/music/albums.py`, `plugins/images/fal.py`, `plugins/maps/maps.py`,
+`plugins/browser/browse.py`, `plugins/stories/story.py` and `plugins/terminal/terminal_sandbox.py`.
+
+### Service Layer (app/*)
 
 | File | Purpose |
 |------|---------|
-| `gateway_manager.py` | Gateway registry, routing, plugin discovery |
-| `gateways/openclaw.py` | Persistent WebSocket to OpenClaw |
-| `tts.py` | TTS generation wrapper |
-| `auth.py` | Clerk JWT verification |
-| `health.py` | Liveness/readiness probes |
-| `db_pool.py` | SQLite connection pool |
-| `paths.py` | Central path definitions |
-| `speech_normalizer.py` | Text normalization for TTS |
+| `app/talk/gateway_manager.py` | Gateway registry, routing, plugin discovery |
+| `app/talk/gateways/base.py` | `GatewayBase` contract for every gateway |
+| `app/talk/gateways/compat.py` | Protocol compatibility helpers |
+| `app/talk/gateway.py` | Backwards-compatible gateway shim |
+| `app/talk/tts.py` | TTS generation wrapper |
+| `app/talk/tts_fallback.py` | TTS fallback chain configuration |
+| `app/talk/speech_normalizer.py` | Text normalization for TTS |
+| `app/talk/ai_providers.py` | Provider catalog loader |
+| `app/people/auth.py` | Clerk JWT verification |
+| `app/people/identity.py` | Authenticated user identity context |
+| `app/admin/health.py` | Liveness/readiness probes |
+| `app/files/db_pool.py` | SQLite connection pool |
+| `app/files/paths.py` | Central path definitions |
+| `app/files/upload_gate.py` | Upload access checks |
+| `app/files/upload_links.py` | Signed upload links |
+| `app/files/safe_open.py` | No-follow file reads |
+| `app/keys/vault.py` | Credential vault |
+| `app/plugins/plugins.py` | Plugin loading and discovery |
+| `app/plugins/extensions.py` | External extension loading |
+| `app/safety/csp.py` | Content-Security-Policy builder |
+| `app/safety/rate_limits.py` | Shared rate-limit helpers |
+| `app/safety/access_log_redact.py` | Access-log redaction |
 
-### TTS Providers (tts_providers/*.py)
+### TTS Providers (app/talk/voices/)
 
-| Provider | Model | Latency | Cost | Requires |
-|----------|-------|---------|------|----------|
-| Groq Orpheus | canopylabs/orpheus-v1-english | 130-200ms | ~$0.05/1K chars | `GROQ_API_KEY` |
-| Supertonic | Local ONNX | Very fast | Free | `SUPERTONIC_API_URL` or local models |
-| Qwen3 | fal.ai Qwen3-TTS 1.7B | 500ms-1s | ~$0.003/min | `FAL_KEY` |
-| Hume | (inactive stub) | — | — | `HUME_API_KEY` |
+Provider modules live in `app/talk/voices/` beside `base_provider.py` and
+`providers_config.json`. The catalog is `app/config/providers.yaml` and the admin catalog
+is `app/config/ai-providers.json`.
+
+| Provider Module | Requires |
+|-----------------|----------|
+| `groq_provider.py` | `GROQ_API_KEY` |
+| `supertonic_provider.py` | `SUPERTONIC_API_URL` or local models |
+| `qwen3_provider.py`, `qwen3_gpu_provider.py`, `qwen3_local_provider.py`, `qwen3_mlx_provider.py` | `FAL_KEY` or local Qwen3 setup |
+| `elevenlabs_provider.py` | `ELEVENLABS_API_KEY` |
+| `grok_provider.py` | `XAI_API_KEY` |
+| `resemble_provider.py` | `RESEMBLE_API_KEY` |
+| `hume_provider.py` | `HUME_API_KEY` |
 
 ---
 
@@ -251,32 +313,36 @@ element.innerHTML     — Safe to set because HTML is escaped
 
 ### Components
 
-- **Manifest** (`canvas-manifest.json`) — Registry of all pages with categories
 - **Pages directory** (`CANVAS_PAGES_DIR`, default: `runtime/canvas-pages/`) — HTML files
-- **Sync** (`POST /api/canvas/manifest/sync`) — Scans directory, updates manifest
+- **Manifest** (`runtime/canvas-manifest.json`) — registry of pages with categories
+- **Routes** (`app/pages/canvas.py`) — page serving, manifest sync and context
+- **Frontend** (`web/core/canvasFrame.js`, `web/shell/canvas-bridge.js`) — iframe and messages
 
 ### How Pages Open
 
-1. Agent includes `[CANVAS:page-id]` in response
-2. Frontend `checkCanvasInStream()` detects tag
-3. Syncs manifest (`/api/canvas/manifest/sync`)
-4. Calls `CanvasControl.showPage(pageId)` → loads in iframe
+1. Agent includes `[CANVAS:page-id]` in its response
+2. Frontend tag handling detects the tag
+3. Syncs manifest (`POST /api/canvas/manifest/sync`)
+4. Loads the page in the canvas iframe
 
 ### How Pages Are Created
 
-1. Agent outputs `` ```html<!DOCTYPE html>...</html>``` `` code block
-2. Frontend detects `</html>` during streaming
-3. Calls `_saveAndShowHtml()` → `POST /api/canvas/pages` with HTML
-4. Server saves file, registers in manifest, returns URL
+1. Agent outputs a fenced HTML block
+2. Frontend detects the completed page during streaming
+3. Calls `POST /api/canvas/pages` with the HTML
+4. Server saves the file, registers it in the manifest and returns the URL
 5. Canvas iframe loads the new page
 
 ### Context Injection
 
-Every message includes: `[Canvas pages: page-id-1, page-id-2, ...]`
+Every message includes available page IDs from canvas context in `app/talk/conversation.py`.
 
 ---
 
 ## Music System
+
+Music comes from the bundled `plugins/music/` plugin. Its API module is
+`plugins/music/music.py`; song generation is `plugins/music/suno.py`.
 
 ### Playlists
 
@@ -290,31 +356,28 @@ Every message includes: `[Canvas pages: page-id-1, page-id-2, ...]`
 
 1. `GET /api/music?action=list&playlist=library` → returns track objects
 2. Agent uses `[MUSIC_PLAY:Track Name]` → frontend matches by title
-3. Frontend calls `musicPlayer.play(trackName)` → plays audio
-4. Server tracks state in `current_music_state` dict (thread-safe)
+3. Frontend plays the audio
+4. Server tracks playback state in its music state store
 
 ### Suno AI Song Generation
 
-1. Agent includes `[SUNO_GENERATE:description]` in response
-2. Frontend calls `window.sunoModule.generate(prompt)`
+1. Agent includes `[SUNO_GENERATE:description]` in its response
+2. Frontend requests generation
 3. Frontend hits `POST /api/suno` with action=generate
-4. Suno API processes (~45 seconds), webhook callback
+4. Suno processes the request and webhook callback
 5. Track saved to `runtime/generated_music/`
 
 ### DJ Soundboard
 
-Available sounds: `air_horn`, `scratch_long`, `rewind`, `record_stop`, `crowd_cheer`, `crowd_hype`, `yeah`, `lets_go`, `gunshot`, `bruh`, `sad_trombone`
+Available sounds live under `plugins/music/sounds/`. Two trigger methods:
 
-Two trigger methods:
 1. **Tags** — `[SOUND:air_horn]` (explicit, DJ mode only)
-2. **Trigger words** — `DJSoundboard.checkTriggers(text)` matches phrases like "air horn", "rewind"
+2. **Trigger words** — frontend matches phrases like "air horn" and "rewind"
 
 ### Context Injection
 
-Every message includes:
-- `[Available tracks: Track 1, Track 2, ...]`
-- `[DJ sounds: air_horn, scratch_long, ...]`
-- `[Music PLAYING: Track Name]` or no music context if stopped
+`app/talk/conversation.py` adds available tracks, DJ sounds and current playback state to
+each turn.
 
 ---
 
@@ -322,18 +385,19 @@ Every message includes:
 
 ### Speech-to-Text (STT)
 
-- **Provider:** Web Speech API (browser-native, requires Chrome + internet)
+- **Default provider:** Web Speech API (browser-native, requires Chrome + internet)
 - **File:** `web/talk/WebSpeechSTT.js`
-- **Silence timeout:** Configurable (default 1800ms) via profile `stt.silence_timeout_ms`
-- **Wake word:** `WakeWordDetector` class, configurable words (default: "wake up")
-- **Mute cycle:** Muted during TTS playback to prevent echo capture
+- **Server/browser options:** `app/talk/providers/stt/` and `web/talk/`
+- **Silence timeout:** configurable via profile `stt.silence_timeout_ms`
+- **Wake word:** `WakeWordDetector` class, configurable words
+- **Mute cycle:** muted during TTS playback to prevent echo capture
 
 ### Text-to-Speech (TTS)
 
-- **Generation:** Server-side via `app/talk/tts.py` → provider plugin
-- **Delivery:** Base64-encoded audio in NDJSON stream (`type: audio`)
+- **Generation:** server-side via `app/talk/tts.py` → provider in `app/talk/voices/`
+- **Delivery:** base64-encoded audio in the streamed response (`type: audio`)
 - **Playback:** `web/talk/TTSPlayer.js` with audio queue
-- **Mid-stream TTS:** Server generates TTS per-sentence as they complete (parallel streaming)
+- **Mid-stream TTS:** server generates speech per sentence as sentences complete
 
 ### Mute/Unmute Cycle
 
@@ -343,7 +407,7 @@ TTS audio starts
     → eventBus.emit('tts:start') — MusicPlayer ducks volume
 
 TTS audio ends
-    → 600ms settling delay (prevents tail-echo)
+    → settling delay (prevents tail-echo)
     → stt.resume() — re-enables STT
     → eventBus.emit('tts:stop') — MusicPlayer restores volume
 ```
@@ -354,22 +418,24 @@ TTS audio ends
 
 ### Schema (`app/people/profiles/schema.json`)
 
-Profiles control every aspect of behavior:
+Profiles control behavior:
 
 | Section | Controls |
 |---------|----------|
-| `llm` | Provider, model, temperature, max_tokens |
+| `llm` | Model settings recorded for the profile |
 | `voice` | TTS provider, voice ID, speed, parallel sentences |
 | `stt` | Language, silence timeout, wake words, PTT mode |
 | `features` | Canvas, vision, music, tools, DJ soundboard |
 | `ui` | Theme, face, transcript panel, thought bubbles |
 | `conversation` | Greeting, auto-hangup, interruption, max response length |
-| `adapter` | Which frontend adapter (clawdbot, hume-evi, elevenlabs) |
+| `adapter` | Frontend adapter choice |
+| `adapter_config` | Gateway selection (`gateway_id`) and adapter settings |
 
-### API
+### API (`app/people/profiles_routes.py`)
 
 - `GET /api/profiles` — List all
 - `GET /api/profiles/active` — Current active profile
+- `GET /api/profiles/<id>` — Read one
 - `POST /api/profiles` — Create new
 - `PUT /api/profiles/<id>` — Update
 - `POST /api/profiles/activate` — Switch active profile
@@ -377,8 +443,10 @@ Profiles control every aspect of behavior:
 
 ### Storage
 
-- Profile JSONs: `profiles/*.json`
-- Active profile ID: `.active-profile` file
+- Manager: `app/people/profiles/manager.py`
+- Built-in profile JSON: `app/people/profiles/`
+- Runtime profiles directory: `runtime/profiles/`
+- Active profile ID: `runtime/profiles/.active-profile` (via `ACTIVE_PROFILE_FILE` in `app/files/paths.py`)
 - Applied on page load and profile switch
 
 ---
@@ -388,36 +456,32 @@ Profiles control every aspect of behavior:
 ### XSS Protection
 
 - **escapeHtml()** applied before ALL innerHTML assignments
-- Display pipeline: `stripTags → escapeHtml → innerHTML`
+- Display pipeline: strip tags → escape HTML → innerHTML
 - **DO NOT** add new innerHTML paths without escapeHtml
 
 ### Content Security Policy
 
-```
-default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; ...
-```
-
-Set in `app/factory.py` after_request handler.
+Built by `app/safety/csp.py` and applied in `app/factory.py` after_request handling.
 
 ### Rate Limiting
 
 - Default: 200 requests/minute per IP
-- Configurable via `RATELIMIT_DEFAULT` env var
-- In-memory storage (single-worker)
+- Configurable via `RATELIMIT_DEFAULT`
+- Helpers in `app/safety/rate_limits.py`
 
-### Input Validation
+### Input and File Validation
 
-- Message length: max 4000 characters (`app/talk/conversation.py`)
-- Upload size: max 25 MB (`app/factory.py`)
-- Face name: brackets stripped to prevent tag injection
-- Canvas page ID: sanitized filename
+- Turn handling in `app/talk/conversation.py`
+- Upload size limit and auth gate in `app/factory.py`
+- Upload access checks in `app/files/upload_gate.py` and upload links in `app/files/upload_links.py`
+- File reads anchored with `app/files/safe_open.py`
+- Static and upload serving in `app/files/static_files.py`
+- Canvas page ID and filename sanitization in `app/pages/canvas.py`
 
-### Prompt Injection
+### Prompt Boundaries
 
-- **Status:** Partially mitigated (issue #23)
-- **Current defense:** Prompt armor delimiter in system prompt
-- **Gap:** System prompt and user input concatenated in same message field
-- **Needs:** OpenClaw protocol change to separate system/user roles
+- System prompt files live under `app/talk/prompts/`
+- The active gateway owns the model request format; keep prompt text and user text separated where the gateway supports distinct roles
 
 ### Error Handling
 
@@ -427,34 +491,55 @@ Set in `app/factory.py` after_request handler.
 ### What NOT to Change Without Security Review
 
 1. Any `innerHTML` assignment path
-2. Tag stripping functions (stripCanvasTags, _stripCmdTags, clean_for_tts)
-3. CSP headers in app.py
-4. Input validation guards
-5. Error response formatting
+2. Tag stripping functions (`stripCanvasTags`, `_stripCmdTags`, `clean_for_tts`)
+3. CSP builder and headers in `app/safety/csp.py` and `app/factory.py`
+4. Upload access checks in `app/files/upload_gate.py` and `app/files/upload_links.py`
+5. Input validation guards
+6. Error response formatting
 
 ---
 
-## Configuration
+## Configuration & Environment
 
-### Required Environment Variables
+`.env.example` lists every supported setting with comments. The built-in agent needs a
+model endpoint; add-on gateways each have their own page.
+
+### Required Environment Variables (built-in agent)
 
 | Variable | Purpose |
 |----------|---------|
-| `CLAWDBOT_AUTH_TOKEN` | OpenClaw gateway authentication |
+| `AGENT_CLI` | Agent CLI to run in the agent container (default `claude`) |
+| `AGENT_MODEL_URL` | Model endpoint URL for the agent CLI |
+| `AGENT_MODEL_KEY` | API key for that endpoint |
+| `AGENT_MODEL` | Model name |
+| `SECRET_KEY` | Flask session key |
 
 ### Optional Environment Variables
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `CLAWDBOT_GATEWAY_URL` | `ws://127.0.0.1:18791` | Gateway WebSocket URL |
-| `GROQ_API_KEY` | — | Groq Orpheus TTS |
-| `FAL_KEY` | — | Qwen3-TTS via fal.ai |
+| `PORT` | `5001` | App port |
+| `BIND_ADDRESS` | `127.0.0.1` | Host bind address |
+| `AGENT_CLI` | `claude` | Built-in agent CLI |
+| `AGENT_COMMAND` | — | Custom command when `AGENT_CLI=custom` |
+| `AGENT_GATEWAY` | `tmux-agent` | Default gateway plugin ID |
+| `AGENT_BRIDGE_HOST_PORT` | `18798` | Host loopback port for agent bridge |
+| `AGENT_MODEL_URL` | — | Model endpoint for built-in agent |
+| `AGENT_MODEL_KEY` | — | Model API key |
+| `AGENT_MODEL` | — | Model name |
+| `TMUX_AGENT_TURN_BUDGET_S` | `45` | Turn budget |
+| `TMUX_AGENT_WORD_IDLE_BUDGET_S` | `20` | Word idle budget |
+| `GROQ_API_KEY` | — | Groq TTS/STT |
+| `FAL_KEY` | — | Qwen3-TTS via fal.ai and image generation |
 | `SUNO_API_KEY` | — | AI song generation |
 | `CANVAS_PAGES_DIR` | `runtime/canvas-pages/` | Canvas HTML storage |
 | `CANVAS_REQUIRE_AUTH` | `false` | Clerk auth on canvas |
 | `RATELIMIT_DEFAULT` | `200 per minute` | Rate limit |
 | `CORS_ORIGINS` | — | Extra CORS origins (comma-separated) |
 | `SECRET_KEY` | auto-generated | Flask session key |
+
+Add-on framework variables (OpenClaw, Hermes, OpenRouter) are documented with their
+respective plugins.
 
 ### Runtime Directories (all gitignored)
 
@@ -465,9 +550,12 @@ runtime/
   generated_music/       — AI-generated tracks
   known_faces/           — Face recognition data
   faces/                 — User photos
-  transcripts/           — Listen-mode transcriptions
+  transcripts/             — Listen-mode transcriptions
   uploads/               — User-uploaded files
-usage.db                 — SQLite database
+  profiles/              — Runtime profiles and active profile marker
+  plugins/               — Installed non-bundled plugins
+  workspace/             — Agent workspace
+  usage.db               — SQLite database
 ```
 
 ### Hot-Reload Files
@@ -475,8 +563,9 @@ usage.db                 — SQLite database
 | File | What It Controls | Reload Method |
 |------|-----------------|---------------|
 | `app/talk/prompts/voice-system-prompt.md` | Agent personality + tag instructions | Reloaded every request |
-| `profiles/*.json` | All behavior settings | Reloaded on profile switch |
-| `canvas-manifest.json` | Available canvas pages | Reloaded on manifest sync |
+| `runtime/profiles/` and `app/people/profiles/` | Behavior settings | Reloaded on profile switch |
+| `runtime/canvas-manifest.json` | Available canvas pages | Reloaded on manifest sync |
+| `app/config/` YAML and JSON | Providers, speech rules, theme | Read at startup or per lookup |
 
 ---
 
@@ -484,5 +573,4 @@ usage.db                 — SQLite database
 
 - **Location:** `tests/`
 - **Runner:** `venv/bin/python3 -m pytest tests/ -q`
-- **Current state:** 457 passed, 2 skipped, 0 failed
-- **Coverage:** Routes, services, TTS providers, profiles, speech normalization
+- **Docs path test:** `tests/test_docs_paths.py` checks that paths named in the docs exist.

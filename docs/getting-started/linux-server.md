@@ -1,9 +1,9 @@
 # OpenVoiceUI Setup Guide
 
 This guide covers three install paths:
-- [Docker](#docker-quick-start) — easiest, works on any OS
-- [VPS / Linux server](#vps-setup) — for production self-hosting
-- [Local development](#local-development) — for contributors
+- [Docker](#docker-quick-start) -- easiest, works on any OS
+- [VPS / Linux server](#vps-setup) -- for production self-hosting
+- [Local development](#local-development) -- for contributors
 
 ---
 
@@ -11,12 +11,12 @@ This guide covers three install paths:
 
 | Requirement | Notes |
 |---|---|
-| **OpenClaw `2026.3.13`** | The AI gateway that powers conversations. Required. [Download here](https://openclaw.ai) |
-| **Groq API key** | For Orpheus TTS (fast, high quality). Free tier available. [Get key](https://console.groq.com) |
+| **Model endpoint for the agent** | The built-in agent runs a command line agent in `AGENT_CLI` (default `claude`) against an Anthropic-compatible endpoint: `AGENT_MODEL_URL`, `AGENT_MODEL_KEY`, `AGENT_MODEL`. Any service of that kind works. |
+| **Groq API key** | Optional. For Orpheus TTS (fast, high quality). Free tier available. [Get key](https://console.groq.com). Supertonic runs locally with no key. |
 | Python 3.10+ | For local / VPS installs |
-| Docker + Compose | For Docker install only |
+| Docker + Compose | For Docker install and for the built-in agent container |
 
-> **OpenClaw is the most important dependency.** Without it the server starts but cannot respond to any voice input. OpenVoiceUI is tested with **openclaw@2026.3.13** — other versions may have breaking changes. See [OpenClaw Requirements](../../plugins/openclaw/REQUIREMENTS.md) for full compatibility details.
+> **The built-in agent is the default and ships in `agent/`.** `docker compose up --build` starts it. Other agent frameworks are add-on plugins, each with its own folder and page: OpenClaw in `plugins/openclaw/` (see [`plugins/openclaw/REQUIREMENTS.md`](../../plugins/openclaw/REQUIREMENTS.md)), Hermes in `plugins/hermes-agent/` (see [`plugins/hermes-agent/README.md`](../../plugins/hermes-agent/README.md)), and OpenRouter in `plugins/openrouter/` (see [`plugins/openrouter/plugin.json`](../../plugins/openrouter/plugin.json)). You need none of them for a stock install.
 
 ---
 
@@ -48,20 +48,34 @@ Docker users: `docker compose down`, pull the latest code, then `docker compose 
 
 ---
 
-## OpenClaw Setup
+## The built-in agent
 
-> **Docker users:** Skip this section — `docker compose up` installs and configures
-> OpenClaw automatically with the correct version and settings.
+The built-in agent runs in the `agent/` container. It is configured in `.env`:
 
-1. Install the tested version: `npm i -g openclaw@2026.3.13`
-2. Run the setup wizard: `openclaw onboard` (choose your LLM provider and API key)
-3. Start the gateway: `openclaw gateway` (listens on `ws://127.0.0.1:18791`)
-4. Copy your auth token — you'll need it for `CLAWDBOT_AUTH_TOKEN` in `.env`
+```bash
+AGENT_CLI=claude
+AGENT_MODEL_URL=https://api.z.ai/api/anthropic
+AGENT_MODEL_KEY=your-model-api-key
+AGENT_MODEL=glm-5.3-flash
+```
 
-**Using an existing OpenClaw install?** See [OpenClaw Requirements](../../plugins/openclaw/REQUIREMENTS.md)
-for the full list of version and configuration requirements. OpenVoiceUI needs
-specific gateway settings to work — don't skip this if you already have OpenClaw
-running with other agents.
+- `AGENT_CLI` defaults to `claude`; set `AGENT_CLI=custom` with `AGENT_COMMAND` to run another command.
+- `CLAUDE_CODE_VERSION` optionally pins the Claude Code version in the agent image.
+- `AGENT_MODEL_URL` is any Anthropic-compatible model service. The key may be left blank; the app still starts and says no model is connected yet.
+- `AGENT_BRIDGE_HOST_PORT` (default 18798) is the loopback-only host port for the bridge.
+- `TMUX_AGENT_TURN_BUDGET_S` and `TMUX_AGENT_WORD_IDLE_BUDGET_S` tune when a turn detaches and pushes the rest of the reply.
+
+Docker users: `docker compose up --build` starts the `agent`, `openvoiceui`, and `supertonic` containers automatically. See [the agent in tmux](../how-it-works/agent-in-tmux.md) for how it works.
+
+### Agent framework add-ons
+
+Every framework other than the built-in tmux agent is an add-on plugin folder:
+
+- **OpenClaw** -- `plugins/openclaw/`; requirements in [`plugins/openclaw/REQUIREMENTS.md`](../../plugins/openclaw/REQUIREMENTS.md) and its container in `plugins/openclaw/compose.yml`.
+- **Hermes** -- `plugins/hermes-agent/`; see [`plugins/hermes-agent/README.md`](../../plugins/hermes-agent/README.md).
+- **OpenRouter** -- `plugins/openrouter/`; see [`plugins/openrouter/plugin.json`](../../plugins/openrouter/plugin.json).
+
+Install the add-on, follow its page for settings, and select its gateway id in the profile or with `AGENT_GATEWAY`.
 
 ---
 
@@ -75,108 +89,37 @@ cd new-ovui
 cp .env.example .env
 ```
 
----
-
-### Do you already have OpenClaw running?
-
-#### No — start everything fresh (recommended)
-
-The compose stack starts three containers for you:
-- **openclaw** — AI gateway on port 18791
-- **openvoiceui** — the UI/API server on port 5001
-- **supertonic** — local TTS engine
-
 Edit `.env` and set at minimum:
 ```bash
-CLAWDBOT_AUTH_TOKEN=your-openclaw-token   # from openclaw gateway config
-GROQ_API_KEY=your-groq-key
+AGENT_CLI=claude
+AGENT_MODEL_URL=https://api.z.ai/api/anthropic
+AGENT_MODEL_KEY=your-model-api-key
+AGENT_MODEL=glm-5.3-flash
 SECRET_KEY=any-random-string-here
+GROQ_API_KEY=your-groq-api-key
 ```
 
-**Optional: enable the coding-agent skill**
+`GROQ_API_KEY` is optional: Supertonic is the local TTS and needs no key.
 
-The coding-agent skill lets the AI write code, create files, and run commands
-autonomously. It requires a coding CLI installed in the openclaw container.
-Set `CODING_CLI` in your `.env` before building — same options as openclaw's
-setup wizard:
-
-```bash
-# Choose one (or leave unset to skip):
-CODING_CLI=codex      # OpenAI Codex — also needs OPENAI_API_KEY
-CODING_CLI=claude     # Anthropic Claude Code — also needs ANTHROPIC_API_KEY
-CODING_CLI=opencode   # OpenCode — bring your own provider key
-CODING_CLI=pi         # Pi coding agent — bring your own provider key
-```
-
-> If you already ran openclaw's interactive setup wizard, it asked you this
-> question — you don't need to set it here.
+The compose stack starts three containers for you:
+- **agent** -- the built-in agent and its bridge
+- **openvoiceui** -- the UI/API server on port 5001
+- **supertonic** -- local TTS engine
 
 ```bash
 docker compose up --build
 ```
 
-#### Yes — connect to your existing OpenClaw
-
-> **Important:** OpenVoiceUI is tested with **openclaw@2026.3.13**. If your existing
-> install is a different version, voice features may not work. See
-> [OpenClaw Requirements](../../plugins/openclaw/REQUIREMENTS.md) for the full compatibility
-> checklist.
-
-Point openvoiceui at your running OpenClaw gateway instead of starting a new one.
-
-1. Make sure your existing openclaw gateway has `bind: "lan"` (not `"loopback"`) so it
-   accepts connections from other containers, and the required auth settings:
-   ```json
-   "gateway": {
-     "bind": "lan",
-     "auth": { "mode": "token" },
-     "controlUi": {
-       "dangerouslyDisableDeviceAuth": true,
-       "dangerouslyAllowHostHeaderOriginFallback": true
-     }
-   }
-   ```
-
-2. Share the canvas-pages directory between your existing openclaw container and openvoiceui
-   (both need to read/write the same pages). Add a bind mount to **both** containers:
-   ```yaml
-   # your existing openclaw container (add to its volumes):
-   - ./canvas-pages:/path/to/openclaw/workspace/canvas-pages
-
-   # openvoiceui (already in docker-compose.yml):
-   - ./canvas-pages:/app/runtime/canvas-pages
-   ```
-   Pre-create the canvas manifest file before starting (Docker would otherwise create it as a directory):
-   ```bash
-   mkdir -p canvas-pages
-   echo '{"pages":{},"categories":{},"order":[]}' > canvas-manifest.json
-   ```
-
-3. Edit `.env`:
-   ```bash
-   CLAWDBOT_GATEWAY_URL=ws://<your-openclaw-host>:<port>   # e.g. ws://192.168.1.10:18791
-   CLAWDBOT_AUTH_TOKEN=your-openclaw-token
-   GROQ_API_KEY=your-groq-key
-   SECRET_KEY=any-random-string-here
-   ```
-
-4. Start only the openvoiceui and supertonic services (skip the built-in openclaw):
-   ```bash
-   docker compose up --build openvoiceui supertonic
-   ```
-
----
-
-> Leave `CANVAS_PAGES_DIR` unset for Docker — it defaults correctly to the mounted volume.
-
 Open [http://localhost:5001](http://localhost:5001) in your browser. Allow microphone access and speak.
+
+> Leave `CANVAS_PAGES_DIR` unset for Docker -- it defaults correctly to the mounted volume.
 
 **To stop:**
 ```bash
 docker compose down
 ```
 
-**Persistent data** (canvas pages, music, uploads, transcripts) lives in Docker named volumes and survives container restarts.
+**Persistent data** (canvas pages, music, uploads, transcripts) lives in Docker named volumes and survives container restarts: `openvoiceui-runtime`, `agent-workspace`, `agent-state`, `agent-bridge-token`, `canvas-pages`, `uploads`, `transcripts`, `generated-music`, `music`.
 
 ---
 
@@ -197,12 +140,16 @@ Set these in `.env`:
 ```bash
 PORT=5001
 DOMAIN=your-domain.com
-SECRET_KEY=<run: python3 -c "import secrets; print(secrets.token_hex(32))">
-CLAWDBOT_AUTH_TOKEN=your-openclaw-token
-CLAWDBOT_GATEWAY_URL=ws://127.0.0.1:18791
-GROQ_API_KEY=your-groq-key
+SECRET_KEY=$(python3 -c "import secrets; print(secrets.token_hex(32))")
+AGENT_CLI=claude
+AGENT_MODEL_URL=https://api.z.ai/api/anthropic
+AGENT_MODEL_KEY=your-model-api-key
+AGENT_MODEL=glm-5.3-flash
+GROQ_API_KEY=your-groq-api-key
 CANVAS_PAGES_DIR=/var/www/openvoiceui/canvas-pages
 ```
+
+The built-in agent runs in the `agent/` container from `compose.yml`. A bare VPS install of the Flask app alone needs an installed gateway add-on (or the agent container) to hold a conversation.
 
 ### 2. Create Python virtual environment
 
@@ -215,7 +162,7 @@ venv/bin/pip install -r requirements.txt
 
 ```bash
 set -a && source .env && set +a
-venv/bin/python3 server.py
+venv/bin/python3 -m app.main
 ```
 
 Open `http://your-server-ip:5001` to verify. Press Ctrl+C when done.
@@ -223,15 +170,14 @@ Open `http://your-server-ip:5001` to verify. Press Ctrl+C when done.
 ### 4. Run the setup script (nginx + SSL + systemd)
 
 Edit the top of `install/server/setup-sudo.sh` (in the repo root) to set your domain and email, then:
-
 ```bash
 sudo bash setup-sudo.sh
 ```
 
 This creates:
-- `/etc/nginx/sites-available/your-domain.com` — nginx reverse proxy config
-- `/etc/systemd/system/openvoiceui.service` — systemd service
-- `/var/www/openvoiceui/canvas-pages` — canvas page storage directory
+- `/etc/nginx/sites-available/your-domain.com` -- nginx reverse proxy config
+- `/etc/systemd/system/openvoiceui.service` -- systemd service
+- `/var/www/openvoiceui/canvas-pages` -- canvas page storage directory
 - Let's Encrypt SSL certificate
 
 ### 5. Verify
@@ -255,13 +201,14 @@ cd new-ovui
 python3 -m venv venv
 venv/bin/pip install -r requirements.txt
 cp .env.example .env
-# Edit .env — set CLAWDBOT_AUTH_TOKEN and GROQ_API_KEY at minimum
-venv/bin/python3 server.py
+# Edit .env -- set SECRET_KEY and the built-in agent settings (AGENT_CLI, AGENT_MODEL_URL,
+# AGENT_MODEL_KEY, AGENT_MODEL). The agent container comes from docker compose up --build.
+venv/bin/python3 -m app.main
 ```
 
 Open [http://localhost:5001](http://localhost:5001).
 
-The system prompt (`app/talk/prompts/voice-system-prompt.md`) hot-reloads — edit it without restarting the server.
+The system prompt (`app/talk/prompts/voice-system-prompt.md`) hot-reloads -- edit it without restarting the server.
 
 ---
 
@@ -271,21 +218,27 @@ All configuration is via `.env`. Key variables:
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `CLAWDBOT_AUTH_TOKEN` | **Yes** | — | OpenClaw gateway auth token |
-| `CLAWDBOT_GATEWAY_URL` | No | `ws://127.0.0.1:18791` | OpenClaw WebSocket URL |
-| `OPENCLAW_VERSION` | No | `2026.3.13` | Docker build arg: OpenClaw version to install |
-| `GROQ_API_KEY` | Recommended | — | Groq Orpheus TTS |
+| `AGENT_CLI` | No | `claude` | Command line agent run in the agent container |
+| `AGENT_COMMAND` | No | — | Custom command when `AGENT_CLI=custom` |
+| `AGENT_MODEL_URL` | For a model | — | Anthropic-compatible model service URL |
+| `AGENT_MODEL_KEY` | No | — | Key for the model service |
+| `AGENT_MODEL` | For a model | — | Model name at the service |
+| `AGENT_GATEWAY` | No | `tmux-agent` | Default gateway id |
 | `SECRET_KEY` | Recommended | random | Flask session key |
 | `PORT` | No | `5001` | Server port |
-| `CANVAS_PAGES_DIR` | No | `canvas-pages/` in app dir | Where canvas HTML pages are stored |
+| `BIND_ADDRESS` | No | `127.0.0.1` | Address the port opens on; `0.0.0.0` to reach from other machines |
+| `CANVAS_PAGES_DIR` | No | `runtime/canvas-pages/` | Where canvas HTML pages are stored |
 | `GATEWAY_SESSION_KEY` | No | `voice-main-1` | Session prefix (change for multiple instances) |
-| `SUPERTONIC_MODEL_PATH` | No | — | Path to local ONNX TTS model |
+| `GROQ_API_KEY` | No | — | Groq Orpheus TTS and Whisper STT |
+| `SUPERTONIC_API_URL` | No | `http://supertonic:8765` | Local Supertonic TTS service |
 | `FAL_KEY` | No | — | fal.ai key for Qwen3-TTS |
 | `HUME_API_KEY` | No | — | Hume EVI TTS |
 | `HUME_SECRET_KEY` | No | — | Hume EVI TTS secret |
 | `GEMINI_API_KEY` | No | — | Vision / screenshot analysis |
 | `SUNO_API_KEY` | No | — | AI music generation |
 | `CLERK_PUBLISHABLE_KEY` | No | — | Auth (leave unset for open access) |
+
+Add-on gateways bring their own variables; see the add-on page in each plugin folder (for OpenClaw, [`plugins/openclaw/REQUIREMENTS.md`](../../plugins/openclaw/REQUIREMENTS.md)).
 
 ---
 
@@ -321,13 +274,13 @@ venv/bin/python -m pytest tests/
 - Chrome/Edge recommended; Firefox has limited WebSpeech support
 
 **Agent not responding**
-- Check OpenClaw is running: `ss -tlnp | grep 18791`
-- Check `CLAWDBOT_AUTH_TOKEN` is set in `.env` and matches your OpenClaw token
-- Check logs: `sudo journalctl -u openvoiceui -f` or `docker compose logs -f`
-- Look for `### Persistent WS connected` in logs — if missing, gateway connection failed
+- Check the agent container is running: `docker compose ps`
+- Check `AGENT_MODEL_URL`, `AGENT_MODEL_KEY`, and `AGENT_MODEL` are set in `.env`
+- Check logs: `sudo journalctl -u openvoiceui -f` or `docker compose logs -f agent openvoiceui`
+- If you installed a gateway add-on, check its own page and logs; check its gateway id is selected in the profile or `AGENT_GATEWAY`
 
 **TTS audio not playing**
-- Check `GROQ_API_KEY` is set and valid
+- Check `GROQ_API_KEY` is set and valid, or use Supertonic with no key
 - Try a different TTS provider in the Settings panel
 - Check logs for `tts_error` events
 
@@ -339,22 +292,11 @@ venv/bin/python -m pytest tests/
 **Canvas pages not loading / black screen**
 - Verify `CANVAS_PAGES_DIR` path exists and is writable by the server user
 - Docker: leave `CANVAS_PAGES_DIR` unset so it uses the mounted volume
-- Docker: both `openclaw` and `openvoiceui` share the `canvas-pages` named volume — if you
-  customised the compose file make sure both services mount it at the same paths as the
-  default `compose.yml`
+- Docker: the `agent` and `openvoiceui` services share the `canvas-pages` named volume -- if you customised the compose file make sure both services mount it at the same paths as the default `compose.yml`
 - Check logs for canvas route errors
 
 **Permission errors on VPS**
 - Canvas dir and uploads must be owned by the service user: `sudo chown -R $USER /var/www/openvoiceui`
 
-**Separate openclaw container (not using docker-compose)**
-- If you run openclaw outside of this compose stack (e.g. an existing installation), make sure
-  openclaw's gateway `bind` is set to `"lan"` (not `"loopback"`) so openvoiceui can reach it:
-  ```json
-  "gateway": {
-    "bind": "lan",
-    "controlUi": { "dangerouslyAllowHostHeaderOriginFallback": true }
-  }
-  ```
-- Share the canvas-pages directory between the two containers via a bind mount so openclaw
-  can write pages that openvoiceui serves.
+**OpenClaw add-on container**
+- The OpenClaw add-on has its own compose file (`plugins/openclaw/compose.yml`) and settings page. If you run it outside this compose stack, follow [`plugins/openclaw/REQUIREMENTS.md`](../../plugins/openclaw/REQUIREMENTS.md) for its gateway bind and auth settings, and share the canvas-pages directory so it can write pages that openvoiceui serves.

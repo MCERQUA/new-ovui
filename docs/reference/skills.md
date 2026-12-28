@@ -4,12 +4,12 @@ title: Bundled agent skills
 
 # Bundled agent skills
 
-OpenVoiceUI ships a set of OpenClaw **skills**: `SKILL.md` instruction files that teach the
-agent how to use OpenVoiceUI's own features in depth. The voice system prompt covers the basic
-tags; the skills cover the full workflows (building and verifying canvas pages, custom faces,
-music generation, 3D pages). They live in the repository's `agent/skills/` folder and every installer
-puts them where OpenClaw loads them, so a fresh install's agent has them from the first
-conversation.
+OpenVoiceUI ships a set of skills: `SKILL.md` instruction files that teach the agent how to
+use OpenVoiceUI's own features in depth. The voice system prompt covers the basic tags; the
+skills cover the full workflows (building and verifying canvas pages, custom faces, music
+generation, 3D pages). They live in the repository's `agent/skills/` folder, and the
+built-in agent container links them into the CLI's own skills folder on start, so a fresh
+install's agent has them from the first conversation.
 
 ## What is bundled
 
@@ -25,32 +25,48 @@ conversation.
 | `voice-flow` | Voice conversation rules: acknowledge before tool calls, speakable replies, interruptions, tags always inside spoken words. |
 
 All examples in the skills assume a stock install: the OpenVoiceUI API at
-`http://localhost:5001` (the Docker setup shares one network namespace between the gateway and
-the app) and an optional `X-Agent-Key: $AGENT_API_KEY` header, which is only needed when login is
-required (Clerk with `CANVAS_REQUIRE_AUTH=true`).
+`http://localhost:5001` and an optional `X-Agent-Key: $AGENT_API_KEY` header, which is only
+needed when login is required (Clerk with `CANVAS_REQUIRE_AUTH` on).
 
 ## Where they install
 
-OpenClaw scans its managed skills directory (`~/.openclaw/skills`, or `$OPENCLAW_STATE_DIR/skills`)
-by default, including one level of grouping folders. OpenVoiceUI uses a grouping folder it owns:
+### Built-in agent (default)
+
+`compose.yml` mounts the repository's `agent/skills/` folder read-only into the `agent`
+container at `/usr/local/share/agent/skills`. On start, `agent/entrypoint.sh` reads the
+CLI's skills folder from `agent/clis/claude.json` (`${HOME}/.claude/skills` for Claude
+Code) and symlinks each bundled skill folder into it, skipping any name that already
+exists. The agent then sees each skill as a normal folder in its own skills directory.
+
+Updating the bundled skills is `git pull` followed by recreating the `agent` container
+(`docker compose up --build agent`); the entrypoint links any new skill on start. A skill
+you already installed under the same name is never overwritten.
+
+### OpenClaw add-on
+
+OpenClaw is an add-on plugin folder (`plugins/openclaw/`). Its compose file,
+`plugins/openclaw/compose.yml`, mounts `./agent/skills` read-only at
+`/root/.openclaw/skills/openvoiceui` in the `openclaw` service. OpenClaw scans its managed
+skills directory (`~/.openclaw/skills`, or `$OPENCLAW_STATE_DIR/skills`) by default,
+including one level of grouping folders, so the layout is:
 
 ```text
 ~/.openclaw/skills/openvoiceui/<skill>/SKILL.md
 ```
 
-No `openclaw.json` change is needed.
-
-| Installer | How the skills get there | Updating |
-|-----------|--------------------------|----------|
-| Docker Compose (`docker compose up`) | `compose.yml` mounts `./skills` read-only at `/root/.openclaw/skills/openvoiceui` in the `openclaw` service. | `git pull`. The mount is live: OpenClaw's skills watcher picks up changes, or restart the `openclaw` container. |
-| Pinokio and the npm CLI (`openvoiceui setup`) | Same as Docker Compose: both start the base `compose.yml`. | `git pull` or reinstall the npm package. |
-| Native (`install/server/setup-sudo.sh`) | Copies the bundle into `~/.openclaw/skills/openvoiceui/` of the service user with `install/install-skills.js`. Copied, not symlinked: OpenClaw skips skill paths that resolve outside their skills root. | After `git pull`, run `node install-skills.js` as the service user. |
+No OpenClaw config change is needed. On a native install of the add-on, use
+`install/install-skills.js` to copy the bundle into `~/.openclaw/skills/openvoiceui/` of
+the service user (copied, not symlinked: OpenClaw skips skill paths that resolve outside
+its skills root). After `git pull`, run the installer again as the service user. See the
+add-on page in [`plugins/openclaw/REQUIREMENTS.md`](../../plugins/openclaw/REQUIREMENTS.md).
 
 ### `install/install-skills.js`
 
+Used for native OpenClaw installations.
+
 ```text
-node install-skills.js [--target DIR] [--dry-run] [--force] [--quiet]
-node install-skills.js --check [--mountpoint DIR]
+node install/install-skills.js [--target DIR] [--dry-run] [--force] [--quiet]
+node install/install-skills.js --check [--mountpoint DIR]
 ```
 
 - The default target follows OpenClaw's own resolution: `$OPENCLAW_STATE_DIR`, else the folder of
@@ -65,45 +81,38 @@ node install-skills.js --check [--mountpoint DIR]
 
 ## Adding your own skills
 
-Never put your own skills inside the `openvoiceui/` folder: in Docker it is a read-only mount of
-the repository, and on native installs it belongs to the installer. Use either:
+Do not put your own skills inside the repository's `agent/skills/` folder; it is the
+bundled folder and, in Docker, a read-only mount. Instead:
 
-- **Workspace skills** (highest precedence, one agent): `<workspace>/skills/<name>/SKILL.md`. In the
-  Docker install the workspace is `/root/.openclaw/workspace`, which is `openclaw-data/workspace/`
-  on the host for Pinokio and npm installs.
-- **Managed skills** (every agent on the gateway): `~/.openclaw/skills/<name>/SKILL.md`, next to the
-  `openvoiceui/` folder (`openclaw-data/skills/<name>/` on the host for Pinokio and npm installs).
+- **Built-in agent:** put your skill in the CLI's skills folder, for example
+  `~/.claude/skills/<name>/SKILL.md` for Claude Code. The entrypoint skips names that
+  already exist, so your folder is kept. You can also put a skill in the agent workspace
+  (`/workspace/skills/<name>/SKILL.md`) if your CLI reads workspace skills.
+- **OpenClaw add-on:** use workspace skills (`<workspace>/skills/<name>/SKILL.md`) or
+  managed skills (`~/.openclaw/skills/<name>/SKILL.md`, next to the `openvoiceui` folder).
 
 A skill is a folder with a `SKILL.md` that starts with YAML frontmatter (`name` and
-`description`). See the OpenClaw skills documentation for gating, allowlists and per-skill
+`description`). See your CLI's skills documentation for gating, allowlists and per-skill
 configuration.
 
 ### Overriding a bundled skill
 
-Copy the bundled skill into your **workspace** skills folder under the same name and edit it there.
-Workspace skills outrank managed ones, so your copy wins and updates to the bundled copy never
-touch it. (A same-named skill elsewhere in the managed folder is not a reliable override, because
-it sits in the same precedence tier as the bundled one.)
+Copy the bundled skill into your own skills location under the same name and edit it there.
+For the built-in agent, the entrypoint never replaces an existing folder in the CLI's
+skills directory, so your copy wins. For the OpenClaw add-on, workspace skills outrank
+managed ones, so a workspace copy wins and updates to the bundled copy never touch it.
 
 ### Hiding bundled skills from an agent
 
-Skill visibility is separate from location. Use OpenClaw's agent allowlists
-(`agents.defaults.skills` or `agents.list[].skills`) to control which skills an agent sees.
-
-## Precedence, for reference
-
-OpenClaw resolves same-named skills in this order, highest first: workspace `agent/skills/`, workspace
-`.agents/skills`, `~/.agents/skills`, managed `~/.openclaw/skills` (where the bundle lives),
-OpenClaw's own bundled skills, then `skills.load.extraDirs` and plugin skills. The OpenVoiceUI
-skills therefore take priority over OpenClaw's generic bundled skills and yield to anything you
-put in your workspace.
+Skill visibility is separate from location. Use the CLI's or OpenClaw add-on's own
+agent allowlists to control which skills an agent sees.
 
 ## Contributing a skill to the bundle
 
-A skill belongs in `agent/skills/` only if it documents a feature that ships in this repository.
-Requirements, enforced by `tests/test_bundled_skills.py`:
+A skill belongs in `agent/skills/` only if it documents a feature that ships in this
+repository. Requirements, enforced by `tests/test_bundled_skills.py`:
 
-- `skills/<name>/SKILL.md` with frontmatter whose `name` equals the folder name and a
+- `agent/skills/<name>/SKILL.md` with frontmatter whose `name` equals the folder name and a
   `description` of at most 400 characters (all skill descriptions share a small prompt budget).
 - Real files only, no symlinks; `SKILL.md` under 256 KB.
 - Deployment-neutral: no server paths, hosted domains, account identifiers, keys, or

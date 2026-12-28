@@ -43,9 +43,10 @@ The practical shape of that, in this repo:
 
 Every layer where a vendor could lock you in is a swappable interface with a registry.
 
-- **The agent runtime** is behind a `GatewayBase` implementation. OpenClaw is the default;
-  Hermes and community gateways plug in the same way. A gateway plugin is a `plugin.json`
-  and one Python class.
+- **The agent runtime** is behind a `GatewayBase` implementation. The built-in tmux agent
+  (`plugins/tmux-agent/`) is the bundled default; OpenClaw, Hermes, OpenRouter and community
+  gateways are add-on plugins in their own folders, each with its own page. A gateway plugin
+  is a `plugin.json` and one Python class.
 - **TTS** is an ABC (`TTSProvider`) with a catalog of implementations and a configurable
   fallback chain.
 - **STT** is an ABC with a registry, resolvable in the browser or on the server.
@@ -89,10 +90,10 @@ it.
 
 ## What OpenVoiceUI is not
 
-**It is not the agent brain.** OpenClaw, Hermes, or whatever you plug in does the
-reasoning, planning, and tool use. If you want to change how the agent thinks, change the
-runtime behind the gateway. Pull requests that try to build model routing or an agent loop
-into this repo are pointing at the wrong layer.
+**It is not the agent brain.** The built-in tmux agent, OpenClaw, Hermes, or whatever you
+plug in does the reasoning, planning, and tool use. If you want to change how the agent
+thinks, change the runtime behind the gateway. Pull requests that try to build model
+routing or an agent loop into this repo are pointing at the wrong layer.
 
 **It is not a hosted SaaS.** There is no cloud service to sign up for, no seats, no managed
 tier that is the "real" product with this as a demo. It is software you run.

@@ -25,11 +25,11 @@ The server dynamically injects face plugin scripts and stylesheets into the main
 
 ### Page Plugins
 
-Page plugins bundle canvas pages with the plugin. When the plugin is installed, its HTML pages are copied into the runtime `canvas-pages/` directory and become available through the standard canvas system (manifest, iframe display, voice navigation).
+Page plugins bundle canvas pages with the plugin. When the plugin is installed, its HTML pages are copied into the runtime `runtime/canvas-pages/` directory and become available through the standard canvas system (manifest, iframe display, voice navigation).
 
-### Gateway Plugins
+### Route and Gateway Plugins
 
-Gateway plugins provide Flask blueprints that register new server-side API routes. This allows plugins to add backend functionality -- custom API endpoints, data processing, integrations with external services -- that canvas pages or the face can call.
+Any plugin can add Flask blueprints through the `routes` array in its manifest: modules that register new server-side API routes for canvas pages, faces or integrations. A plugin with `"provides": "gateway"` is an agent framework add-on: it subclasses `GatewayBase` from `app/talk/gateways/base.py` and connects the app to one agent program or API. Every framework is an add-on; the bundled default is `plugins/tmux-agent/`, and the other add-ons are `plugins/openclaw/`, `plugins/hermes-agent/` and `plugins/openrouter/`. See `plugins/README.md` for the gateway contract.
 
 ## Plugin Manifest (`plugin.json`)
 
@@ -122,7 +122,7 @@ Each entry in the `pages` array:
 
 | Field | Description |
 |-------|-------------|
-| `file` | Path to the HTML file (relative to plugin root). Copied to `canvas-pages/` on load. |
+| `file` | Path to the HTML file (relative to plugin root). Copied to `runtime/canvas-pages/` on load. |
 | `name` | Display name for the page. |
 | `icon` | Icon string for menus. |
 
@@ -148,7 +148,7 @@ For each discovered plugin, the system:
 
 1. **Registers Flask blueprints.** Each entry in `routes` is dynamically loaded via `importlib`. The Python module is loaded from the plugin directory, and the named Blueprint variable is registered with the Flask app.
 
-2. **Copies canvas pages.** Each entry in `pages` has its HTML file copied from the plugin directory to the runtime `canvas-pages/` directory. Files are only copied if they do not already exist at the destination (existing pages are not overwritten).
+2. **Copies canvas pages.** Each entry in `pages` has its HTML file copied from the plugin directory to the runtime `runtime/canvas-pages/` directory. Files are only copied if they do not already exist at the destination (existing pages are not overwritten).
 
 3. **Serves static assets.** If the plugin defines any `faces`, a static file Blueprint is registered to serve the plugin's entire directory at `/plugins/<plugin-id>/`. This makes face scripts, CSS, preview images, and any other assets accessible via URL.
 
@@ -360,7 +360,7 @@ window.registerFace?.('custom', CustomFace);
 }
 ```
 
-**`routes/echo.py`:**
+**`plugins/<name>/routes/echo.py`:**
 
 ```python
 from flask import Blueprint, jsonify, request
@@ -381,9 +381,9 @@ A single plugin can include faces, pages, and routes together. The Animated Char
 
 Plugins can include arbitrary additional data that the face scripts, pages, or routes reference. The Animated Characters plugin includes:
 
-- **`app/people/profiles/`** -- Character preset JSON files copied to the runtime profiles directory.
-- **`lore/`** -- Show transcripts, character descriptions, and episode memories that the agent can access for character knowledge.
-- **`voice-samples/`** -- Audio files for voice cloning or reference.
+- **`plugins/<name>/profiles/`** -- Character preset JSON files copied to the runtime profiles directory.
+- **`plugins/<name>/lore/`** -- Show transcripts, character descriptions, and episode memories that the agent can access for character knowledge.
+- **`plugins/<name>/voice-samples/`** -- Audio files for voice cloning or reference.
 
 These are referenced in `plugin.json` and accessed at runtime via the static asset URL (`/plugins/<plugin-id>/...`) or through custom routes.
 
@@ -391,8 +391,9 @@ These are referenced in `plugin.json` and accessed at runtime via the static ass
 
 | Path | Purpose |
 |------|---------|
-| `/app/plugins/` | Installed plugins (read-write, per-client volume mount) |
-| `/app/plugin-catalog/` | Available plugins catalog (read-only, shared across clients) |
+| `plugins/` | Bundled plugins that ship with the repository |
+| `runtime/plugins/` | Installed plugins (`PLUGIN_DIR` overrides; Docker sets it to `/app/plugins`) |
+| `plugin-catalog/` | Local plugin catalog (`PLUGIN_CATALOG_DIR`, read-only when mounted by a host) |
 
 In a multi-tenant deployment, each client has their own `/app/plugins/` directory mounted from their data volume. The catalog is shared read-only across all clients so everyone can browse and install from the same set of available plugins.
 
