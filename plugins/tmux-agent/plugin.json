@@ -1,0 +1,9 @@
+{
+  "id": "tmux-agent",
+  "name": "Tmux Agent",
+  "version": "1.0.0",
+  "provides": "gateway",
+  "gateway_class": "TmuxAgentGateway",
+  "requires_env": [],
+  "description": "Connects OpenVoiceUI to any command-line agent running inside tmux via the agent bridge."
+}

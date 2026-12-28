@@ -1,0 +1,25 @@
+{
+  "id": "browser",
+  "name": "Co-Browsing Viewer",
+  "version": "1.0.0",
+  "description": "Co-browsing bridge routes, screencast socket, and viewer page.",
+  "routes": [
+    {
+      "module": "socket_handler.py",
+      "register": "register_browser_plugin"
+    }
+  ],
+  "sockets": [
+    {
+      "module": "socket_handler.py",
+      "register": "register_browse_ws"
+    }
+  ],
+  "app_hooks": {
+    "module": "socket_handler.py",
+    "setup": "register_browser_hooks"
+  },
+  "default_pages": [
+    "browse-viewer.html"
+  ]
+}

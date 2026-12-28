@@ -1,0 +1,12 @@
+{
+  "id": "three-d",
+  "name": "3D Asset Generation",
+  "version": "1.0.0",
+  "description": "Meshy 3D asset generation routes.",
+  "routes": [
+    {
+      "module": "register.py",
+      "register": "register_three_d_plugin"
+    }
+  ]
+}

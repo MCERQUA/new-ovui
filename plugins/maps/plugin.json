@@ -1,0 +1,15 @@
+{
+  "id": "maps",
+  "name": "Maps & Census",
+  "version": "1.0.0",
+  "description": "Google Maps config/directions proxy and free US Census address lookup.",
+  "routes": [
+    {
+      "module": "register.py",
+      "register": "register_maps_plugin"
+    }
+  ],
+  "default_pages": [
+    "interactive-map.html"
+  ]
+}

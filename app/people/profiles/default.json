@@ -1,0 +1,114 @@
+{
+  "id": "default",
+  "name": "Assistant",
+  "description": "Default voice assistant — clean base agent with interrupt/steer mode",
+  "version": "1.0",
+  "author": "",
+  "created": "",
+  "icon": "🤖",
+
+  "system_prompt": "You are a helpful voice assistant. Be conversational, clear, and concise.",
+
+  "llm": {
+    "provider": "gateway",
+    "model": "glm-5-turbo",
+    "parameters": {
+      "max_tokens": 256,
+      "temperature": 0.8
+    },
+    "queue": {
+      "mode": "steer",
+      "block_streaming_chunk": 60,
+      "block_streaming_coalesce": false
+    }
+  },
+
+  "voice": {
+    "tts_provider": "supertonic",
+    "voice_id": "F1",
+    "speed": 1.05,
+    "parallel_sentences": true,
+    "min_sentence_chars": 40,
+    "inter_sentence_gap_ms": null
+  },
+
+  "stt": {
+    "provider": "webspeech",
+    "language": "en-US",
+    "silence_timeout_ms": 1400,
+    "continuous": true,
+    "wake_words": ["wake up"],
+    "wake_word_required": null,
+    "ptt_default": null,
+    "identify_on_wake": true,
+    "require_camera_auth": false
+  },
+
+  "context": {
+    "enable_fts": true,
+    "enable_briefing": false,
+    "enable_history": true,
+    "max_history_messages": 8
+  },
+
+  "vision": {
+    "model": "glm-4.6v",
+    "provider": "zai"
+  },
+
+  "features": {
+    "canvas": true,
+    "vision": true,
+    "music": false,
+    "tools": true
+  },
+
+  "ui": {
+    "theme": "dark",
+    "theme_preset": "blue",
+    "face_enabled": true,
+    "face_mode": "halo-smoke",
+    "face_mood": "neutral",
+    "transcript_panel": true,
+    "thought_bubbles": false,
+    "show_mode_badge": true,
+    "mode_badge_text": "Stream / Interrupt"
+  },
+
+  "speech_normalization": {
+    "strip_markdown": true,
+    "strip_urls": true,
+    "strip_emoji": true,
+    "max_length": 300
+  },
+
+  "conversation": {
+    "greeting": null,
+    "auto_hangup_silence_ms": null,
+    "interruption_enabled": true,
+    "max_response_chars": 1500
+  },
+
+  "modes": {
+    "normal": true,
+    "listen": true,
+    "ptt": true,
+    "a2a": false
+  },
+
+  "session": {
+    "key_strategy": "persistent",
+    "key_prefix": "voice-main"
+  },
+
+  "auth": {
+    "required": null,
+    "allowed_roles": null
+  },
+
+  "adapter": "clawdbot",
+  "adapter_config": {
+    "sessionKey": "voice-main-1",
+    "agentId": null
+  }
+}

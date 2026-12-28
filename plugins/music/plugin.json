@@ -1,0 +1,36 @@
+{
+  "id": "music",
+  "name": "Music",
+  "version": "1.0.0",
+  "description": "Music playback, Suno song generation, albums, audio clips and AI radio routes with the music canvas pages and soundboard assets.",
+  "routes": [
+    {
+      "module": "plugins.music.music",
+      "blueprint": "music_bp"
+    },
+    {
+      "module": "plugins.music.suno",
+      "blueprint": "suno_bp"
+    },
+    {
+      "module": "plugins.music.albums",
+      "blueprint": "albums_bp"
+    },
+    {
+      "module": "plugins.music.audio_clips",
+      "blueprint": "audio_clips_bp"
+    },
+    {
+      "module": "plugins.music.airadio_bridge",
+      "blueprint": "airadio_bp"
+    }
+  ],
+  "pages": [
+    {
+      "file": "pages/audio-clip-creator.html",
+      "name": "Audio Clip Creator",
+      "title": "Audio Clip Creator",
+      "icon": "audio-clip"
+    }
+  ]
+}

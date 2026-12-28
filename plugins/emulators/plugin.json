@@ -1,0 +1,6 @@
+{
+  "id": "emulators",
+  "name": "Emulators",
+  "version": "1.0.0",
+  "description": "Bundled js-dos emulator runtime assets served under /plugins/emulators/web/ for browser emulator pages."
+}

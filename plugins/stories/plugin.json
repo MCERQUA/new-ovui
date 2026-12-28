@@ -1,0 +1,12 @@
+{
+  "id": "stories",
+  "name": "Stories",
+  "version": "1.0.0",
+  "description": "Audio-visual storytelling engine routes.",
+  "routes": [
+    {
+      "module": "register.py",
+      "register": "register_stories_plugin"
+    }
+  ]
+}

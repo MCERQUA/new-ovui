@@ -1,0 +1,52 @@
+{
+  "id": "images",
+  "name": "Images",
+  "version": "1.0.0",
+  "description": "AI image generation routes (Gemini, FAL, grid generation) and the image studio canvas pages.",
+  "routes": [
+    {
+      "module": "plugins.images.image_gen",
+      "blueprint": "image_gen_bp"
+    },
+    {
+      "module": "plugins.images.grid_gen",
+      "blueprint": "grid_gen_bp"
+    },
+    {
+      "module": "plugins.images.fal",
+      "blueprint": "fal_bp"
+    }
+  ],
+  "pages": [
+    {
+      "file": "pages/ai-image-creator.html",
+      "name": "AI Image Studio",
+      "title": "AI Image Studio",
+      "icon": "image-creator"
+    },
+    {
+      "file": "pages/bulk-image-uploader.html",
+      "name": "Upload Center",
+      "title": "Upload Center",
+      "icon": "upload"
+    },
+    {
+      "file": "pages/design-templates.html",
+      "name": "Design Template Gallery",
+      "title": "Design Template Gallery",
+      "icon": "grid"
+    },
+    {
+      "file": "pages/grid-creator.html",
+      "name": "Grid Creator",
+      "title": "Grid Creator",
+      "icon": "grid"
+    },
+    {
+      "file": "pages/image-splitter.html",
+      "name": "Image Splitter",
+      "title": "Image Splitter",
+      "icon": "split"
+    }
+  ]
+}

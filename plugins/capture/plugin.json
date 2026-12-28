@@ -1,0 +1,17 @@
+{
+  "id": "capture",
+  "name": "Camera Capture & Job Albums",
+  "version": "1.0.0",
+  "description": "Server-authoritative photo capture, site capture, and job album routes.",
+  "routes": [
+    {
+      "module": "register.py",
+      "register": "register_capture_plugin"
+    }
+  ],
+  "default_pages": [
+    "camera-capture.html",
+    "site-capture.html",
+    "job-albums.html"
+  ]
+}

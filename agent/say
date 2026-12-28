@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""say — send spoken text from any CLI agent to the local agent bridge.
+
+Usage:
+  say <turn> "text"         send a spoken chunk for <turn>
+  say <turn> --done         mark <turn> finished
+  say <turn> --done "text"  send a spoken chunk and finish <turn>
+  say --push "text"         send an unprompted push message
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+BRIDGE_URL = os.environ.get("AGENT_BRIDGE_URL", "http://127.0.0.1:18797").rstrip("/")
+TOKEN_FILE = os.environ.get("AGENT_TOKEN_FILE", "/run/agent-bridge/token")
+
+
+def _load_token() -> str:
+    env_tok = os.environ.get("AGENT_BRIDGE_TOKEN", "").strip()
+    if env_tok:
+        return env_tok
+    try:
+        return Path(TOKEN_FILE).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def _parse_args(argv: list[str]) -> tuple[dict | None, str | None]:
+    if not argv:
+        return None, "usage: say <turn> \"text\" | say <turn> --done [\"text\"] | say --push \"text\""
+    if argv[0] in ("-h", "--help"):
+        return None, __doc__ or ""
+
+    if argv[0] == "--push":
+        text = " ".join(argv[1:]).strip()
+        if not text:
+            return None, "say --push requires non-empty text"
+        return {"push": True, "text": text}, None
+
+    turn = argv[0].strip()
+    if not turn or turn.startswith("-"):
+        return None, "first argument must be a turn id or --push"
+
+    done = False
+    parts: list[str] = []
+    for arg in argv[1:]:
+        if arg == "--done":
+            done = True
+        else:
+            parts.append(arg)
+
+    text = " ".join(parts).strip()
+    if not text and not done:
+        return None, "provide spoken text and/or --done"
+    return {"turn": turn, "text": text, "done": done}, None
+
+
+def main(argv: list[str] | None = None) -> int:
+    payload, err = _parse_args(sys.argv[1:] if argv is None else argv)
+    if err is not None:
+        stream = sys.stdout if (argv or sys.argv[1:])[:1] in (["-h"], ["--help"]) else sys.stderr
+        print(err, file=stream)
+        return 0 if stream is sys.stdout else 2
+
+    token = _load_token()
+    if not token:
+        print("say: bridge token unavailable", file=sys.stderr)
+        return 4
+
+    body = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        f"{BRIDGE_URL}/say",
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {token}",
+        },
+    )
+    retry_deadline = time.monotonic() + float(os.environ.get("AGENT_SAY_RETRY_S", "3.0"))
+    last_exc: Exception | None = None
+    while True:
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+                try:
+                    data = json.loads(raw) if raw else {}
+                except ValueError:
+                    data = {}
+                status = data.get("status", "ok")
+                if status == "interrupted":
+                    print("interrupted", file=sys.stderr)
+                    return 3
+                return 0
+        except urllib.error.HTTPError as exc:
+            msg = exc.read().decode("utf-8", errors="replace").strip()
+            print(f"say: bridge returned HTTP {exc.code}: {msg}", file=sys.stderr)
+            return 4
+        except OSError as exc:
+            last_exc = exc
+            if time.monotonic() >= retry_deadline:
+                print(f"say: bridge unreachable: {last_exc}", file=sys.stderr)
+                return 4
+            time.sleep(0.15)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

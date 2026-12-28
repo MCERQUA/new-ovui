@@ -1,0 +1,533 @@
+/* JamFlow WATCH MODE — live system view on the ORIGINAL flow-builder canvas.
+   Run-mode chrome stands down; the same #main/#canvas/#inspector stay on screen. */
+
+/* ---------- mode toggle — prominent + labeled BOTH directions ---------- */
+#mode-toggle{display:flex;border:1px solid var(--border);border-radius:7px;overflow:hidden}
+#mode-toggle .mode{border:none;border-radius:0;background:var(--panel2);color:var(--dim);
+  padding:6px 13px;font-size:12.5px;display:flex;gap:6px;align-items:baseline}
+#mode-toggle .mode small{font-size:9.5px;color:var(--dim);font-weight:400;letter-spacing:.4px}
+#mode-toggle .mode.active{background:#1f3a5f;color:var(--text);font-weight:600}
+#mode-toggle .mode.active small{color:#9db8d8}
+body.watch-mode #mode-watch.active{background:#172a4a}
+body.watch-mode #mode-watch.active small{color:#93c5fd}
+/* the OTHER mode glows gently so the way back is always obvious */
+body:not(.watch-mode) #mode-watch{animation:wnudge 3.2s ease-in-out infinite}
+/* 2026-12-02 checkup 176: was an infinite box-shadow+color keyframe in purple (both banned: trap 2026-09-14, no purple).
+   Opacity only (compositor), static blue outline. */
+body:not(.watch-mode) #mode-watch{outline:1px solid #3b82f6;outline-offset:-1px}
+@keyframes wnudge{50%{opacity:.7}}
+body.watch-mode #mode-run{box-shadow:inset 0 0 0 1px rgba(63,185,80,.45);color:#9fd8ab}
+
+/* ---------- the Watch view's own TITLE (topbar, watch mode only) ---------- */
+#watch-title{display:none;align-items:baseline;gap:8px;font-weight:700;font-size:15px;
+  color:#60a5fa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#watch-title small{font-weight:400;font-size:11px;color:var(--dim);overflow:hidden;text-overflow:ellipsis}
+body.watch-mode #watch-title{display:flex;flex:1}
+
+/* ---------- run-only chrome hidden while watching ---------- */
+body.watch-mode #wf-select,body.watch-mode #btn-new,body.watch-mode #wf-name,
+body.watch-mode #btn-save,body.watch-mode #btn-run,body.watch-mode #run-status,
+body.watch-mode #run-history,body.watch-mode #import-label,
+body.watch-mode #import-endpoint,body.watch-mode #btn-reload{display:none}
+body.watch-mode #library{display:none}   /* search box stays — it's the watch node-finder */
+body.watch-mode #inspector-empty,body.watch-mode #inspector-body{display:none!important}
+body.watch-mode .dtab,body.watch-mode #drawer-title,
+body.watch-mode #drawer-log,body.watch-mode #drawer-output{display:none!important}
+body.watch-mode #toast{display:none}
+
+/* ---------- watch-only chrome hidden in Run mode ---------- */
+#watch-rail,#watch-inspector,#drawer-watch,#drawer-watch-title,#drawer-watch-row{display:none}
+body.watch-mode #watch-rail{display:flex;flex-direction:column;flex:1;min-height:0}
+body.watch-mode #watch-inspector{display:block}
+body.watch-mode #drawer-watch-row{display:flex;flex:1;min-height:0;gap:1px;background:var(--border)}
+body.watch-mode #drawer-watch-title{display:inline;font-size:10px;letter-spacing:1px;color:var(--dim)}
+
+/* slightly wider side panels for live info */
+body.watch-mode #sidebar{width:280px;min-width:280px}
+body.watch-mode #inspector{width:380px;min-width:380px}
+/* …but the inspector stays COLLAPSED until a node/fire is clicked — no filler
+   panel; the canvas gets that space. ✕ in the panel collapses it again. */
+body.watch-mode #inspector.wempty{display:none}
+.wclose{float:right;cursor:pointer;color:var(--dim);font-size:13px;line-height:1;
+  padding:2px 6px;border:1px solid var(--border);border-radius:6px;user-select:none}
+.wclose:hover{color:var(--text);border-color:var(--accent)}
+
+/* ---------- left rail: counts · legend · live fires ---------- */
+#watch-counts{display:flex;gap:6px;padding:10px 10px 6px}
+.wc{flex:1;background:var(--panel2);border:1px solid var(--border);border-radius:8px;
+  text-align:center;padding:7px 2px}
+.wc span{display:block;font-size:16px;font-weight:700}
+.wc label{font-size:9px;text-transform:uppercase;letter-spacing:.6px;color:var(--dim)}
+#wc-live{color:var(--ok)} #wc-down{color:var(--err)}
+#watch-legend{display:flex;flex-wrap:wrap;gap:4px 10px;padding:2px 12px 8px;font-size:10.5px;color:var(--dim)}
+#watch-legend .lg{display:flex;align-items:center;gap:5px}
+#watch-legend .sw{width:14px;height:4px;border-radius:2px}
+/* minimap — the whole live server at a glance; click to jump */
+#watch-minimap{display:block;width:256px;height:170px;margin:0 auto 6px;cursor:crosshair;
+  background:#0c1017;border:1px solid var(--border);border-radius:8px}
+#watch-ticker-head{padding:6px 12px;font-size:10px;letter-spacing:1.2px;color:var(--dim);
+  border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+#watch-conn{color:var(--err);float:right}
+#watch-conn.on{color:var(--ok);animation:wblink 2s infinite}
+@keyframes wblink{50%{opacity:.35}}
+#watch-ticker{flex:1;overflow-y:auto;padding:4px 0}
+.tick{display:flex;gap:7px;align-items:baseline;padding:4px 12px;font-size:11.5px;
+  cursor:pointer;border-left:2px solid transparent}
+.tick:hover{background:var(--panel2)}
+.tick.sel{background:var(--panel2);border-left-color:var(--accent)}
+.tick .dot{width:7px;height:7px;border-radius:50%;flex:none;position:relative;top:-1px}
+.tick .t{color:var(--dim);font-size:10px;flex:none;font-family:ui-monospace,monospace}
+.tick .lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tick.new{animation:tickin .5s}
+@keyframes tickin{from{background:#2a3550}}
+a.evlink{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+a.evlink:hover{color:#8ec5ff}
+
+/* ---------- canvas: zone captions + live state on the SAME node cards ---------- */
+.wzone{position:absolute;font-size:15px;font-weight:700;letter-spacing:2.5px;color:#46546b;
+  text-transform:uppercase;white-space:nowrap;pointer-events:none;user-select:none}
+/* moveable zone TITLE — its own selectable element, transparent (no card chrome);
+   marquee selects it, group-drag carries it with the nodes, layout-save persists it */
+.wzcap{pointer-events:auto;cursor:grab;padding:3px 8px;border-radius:8px;z-index:5}
+.wzcap:hover{color:#7d92b3;background:rgba(88,166,255,.07)}
+.wzcap.gsel{color:var(--accent);background:rgba(88,166,255,.10);
+  outline:2px dashed var(--accent);outline-offset:2px}
+/* per-zone health rollup badge (cockpit build 2026-06-12) — red counts surface
+   at the zone title so a WRONG-down can't hide in 185-node noise */
+.wzcap .zhealth{margin-left:9px;font-size:10px;letter-spacing:.4px;opacity:.9}
+.wzcap .zhealth[data-lvl="ok"]{color:var(--ok)}
+.wzcap .zhealth[data-lvl="held"]{color:#8b97a8}
+.wzcap .zhealth[data-lvl="bad"]{color:var(--err);font-weight:700;animation:wblink 1.2s infinite}
+.wzcap .zhealth[data-lvl="warn"]{color:#e3b341;font-weight:600}
+/* spiderweb zone band — outline only, so cross-zone wires stay fully visible */
+.wband{position:absolute;border:1.5px dashed rgba(70,84,107,.55);border-radius:22px;
+  pointer-events:none;user-select:none}
+.wband.hub{border-color:rgba(88,166,255,.45)}
+
+/* custom-layout indicator + reset-to-auto (left rail) */
+#watch-layout-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin:0 12px 8px;padding:5px 8px;font-size:10.5px;color:var(--run);
+  background:var(--panel2);border:1px solid var(--border);border-radius:8px}
+#watch-layout-bar[hidden]{display:none}
+#watch-layout-bar button{font-size:10.5px;padding:2px 8px;cursor:pointer}
+#watch-parked-bar{margin:4px 0 6px}
+#btn-watch-parked{width:100%;font-size:11px;font-weight:600;padding:5px 8px;cursor:pointer;
+  border-radius:6px;border:1px solid rgba(0,111,214,.45);background:rgba(0,111,214,.12);
+  color:#93c5fd;text-align:left}
+#btn-watch-parked:hover{background:rgba(0,111,214,.24);color:#ffffff}
+#watch-parked-modal{position:fixed;inset:0;z-index:9999;background:rgba(10,10,12,.72);
+  display:flex;align-items:center;justify-content:center;padding:24px}
+#watch-parked-modal[hidden]{display:none}
+.wp-dialog{width:min(1080px,96vw);max-height:86vh;display:flex;flex-direction:column;
+  background:#121114;color:#f6f1ea;border:1px solid #2a2325;border-radius:10px;overflow:hidden}
+.wp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:12px 16px;border-bottom:1px solid #2a2325;background:#19171a}
+.wp-head h3{margin:0;font-size:14px;font-weight:700}
+.wp-sub{font-size:11.5px;color:#b8aa9c;margin-top:2px}
+.wp-close{background:#221f22;color:#f6f1ea;border:1px solid #3a2f30;border-radius:6px;
+  padding:4px 10px;cursor:pointer;font-size:12px}
+.wp-close:hover{border-color:#0088ff;color:#ffffff}
+.wp-body{overflow:auto;padding:12px 16px}
+.wp-table{width:100%;border-collapse:collapse;font-size:12px}
+.wp-table th,.wp-table td{padding:7px 9px;border-bottom:1px solid #221f22;text-align:left;vertical-align:top}
+.wp-table th{position:sticky;top:0;background:#19171a;color:#93c5fd;font-weight:600;font-size:11px;text-transform:uppercase}
+.wp-id{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#60a5fa;white-space:nowrap}
+.wp-cat{display:inline-block;padding:2px 6px;border-radius:999px;font-size:10.5px;background:rgba(0,111,214,.18);color:#93c5fd;white-space:nowrap}
+
+.wnode{cursor:pointer}
+.wnode .node-head{cursor:grab}
+.wnode .wsub{font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;max-width:150px;display:inline-block;vertical-align:top}
+.wnode .wlast{font-family:ui-monospace,monospace}
+.wnode.compact{width:170px}
+.wnode.compact .node-head{padding:4px 8px;font-size:11px}
+.wnode.compact .node-body{min-height:12px;padding:3px 0}
+.wnode .port{cursor:default;pointer-events:none}
+body.watch-mode #edge-layer path{pointer-events:none}
+
+/* live status from the */2 fleet feed — never hand-set */
+.node.wnode.live{border-color:#2ea043}
+.node.wnode.sleep{border-color:#5a6878;border-style:dashed;opacity:.8}
+.node.wnode.down{border-color:var(--err)}
+/* Every card glow pulses OPACITY on a pre-painted ::before/::after ring (2026-09-14). Animating
+   box-shadow / background repaints the card on the main thread every frame: with 19 such loops the
+   Watch tab measured 55.6 s of main-thread task time per minute at ~15 fps, vs 14.4 s at 60 fps with
+   animations off (tests/animation-cost-ab.mjs). Opacity on its own layer is composited, not repainted.
+   Same glows, same timing. isolation keeps the z-index:-1 ring in the card's own stacking context,
+   behind its background, so only the part outside the card shows — exactly like the old box-shadow. */
+.node.wnode.down,.node.wnode.st-bad,.node.wnode.qlive{isolation:isolate}
+.node.wnode.down::after,.node.wnode.qlive::after,.node.wnode.st-bad::before{
+  content:"";position:absolute;inset:-2px;border-radius:inherit;pointer-events:none;z-index:-1;
+  opacity:0;will-change:opacity}
+@keyframes wglow{50%{opacity:1}}
+.node.wnode.down::after{box-shadow:0 0 12px var(--err);animation:wglow 1.2s infinite}
+.node.wnode.sel{border-color:var(--accent)}
+
+/* JamFlow board style */
+.node.wnode.st-idle{background:#141a24;border-color:#344052}
+.node.wnode.st-idle .node-head{background:#18202c;border-bottom-color:#263040}
+.node.wnode.st-held{opacity:.5;background:#14171d;filter:saturate(.45)}
+.node.wnode.st-held .node-head{background:#191d24}
+.node.wnode.st-ext{opacity:.78}
+.node.wnode.st-warn{background:#2e2408;border-color:#e3b341}
+.node.wnode.st-warn .node-head{background:#3a2d0a;border-bottom-color:#5c4a15}
+/* WAITING-ON latch (2026-10-05): still warn/bad (the truth), dashed = OWNED, waiting on something named outside this box */
+.node.wnode.latched{border-style:dashed;filter:saturate(.7)}
+.wnow.wlatch,.why.wlatch{color:#9fb3c8;border-left:3px dashed #e3b341;padding-left:6px}
+.wnow.wlatch-lapsed{color:#e3b341;border-left:3px solid #e3b341;padding-left:6px}
+.why.wlatch{display:block;margin-top:2px}
+.node.wnode.st-bad{background:#5a0e15;border-color:#ff5552}
+.node.wnode.st-bad .node-head{background:#67121a;border-bottom-color:#8b1a23}
+/* was box-shadow + BACKGROUND keyframes; a background cannot be composited, so the card rests at the
+   old flash's midpoint tint and the red ring carries the whole flash (resting at the old 4px glow) */
+.node.wnode.st-bad::before{box-shadow:0 0 22px 5px rgba(248,81,73,.95);animation:wbadglow 1.1s ease-in-out infinite}
+@keyframes wbadglow{0%,100%{opacity:.2}50%{opacity:1}}
+/* JamFlow board style */
+.node.wnode.st-blocked{background:#0b2d2c;border-color:#2dd4bf;box-shadow:0 0 0 1px rgba(45,212,191,.35),0 0 12px rgba(45,212,191,.35)}
+.node.wnode.st-blocked .node-head{background:#0f3a38;border-bottom-color:#1d6b64}
+/* 2026-12-02 checkup 176: CANNOT-TELL states (unevaluated feed, unknown rule result). Grey, dashed, never green. */
+.node.wnode.st-unevaluated,.node.wnode.st-unknown{background:#1c2129;border:1px dashed #6e7a8c;opacity:.85}
+.node.wnode.st-unevaluated .node-head,.node.wnode.st-unknown .node-head{background:#232a34;border-bottom-color:#3b4553}
+.node.wnode.cw-partial{border-color:#2dd4bf;border-style:dashed}
+.wnode .wblk{position:absolute;left:6px;bottom:-9px;font-size:9.5px;line-height:1;padding:3px 6px;border-radius:8px;
+  white-space:nowrap;pointer-events:none;font-family:ui-monospace,monospace;z-index:2}
+.wnode .wblk[data-cw="blocked"]{background:#2dd4bf;color:#06201f;font-weight:700}
+.wnode .wblk[data-cw="partial"]{background:#0b2d2c;color:#5eead4;border:1px dashed #2dd4bf}
+.wnode .wblk[data-cw="unknown"]{background:#1b2230;color:#8b97a8;border:1px solid #344052}
+#watch-legend .stsw-blocked{background:#2dd4bf;height:9px;border-radius:3px}
+#watch-legend .stsw-partial{background:#0b2d2c;border:1px dashed #2dd4bf;height:9px;border-radius:3px}
+#watch-legend .stsw-cwunk{background:#1b2230;border:1px solid #344052;height:9px;border-radius:3px}
+.badge.stb-blocked{color:#2dd4bf;border-color:#2dd4bf;font-weight:700}
+.wnow-blocked{border-left-color:#2dd4bf;background:rgba(45,212,191,.10);color:#c8f5ee}
+.wnow-cw-partial{border-left:3px dashed #2dd4bf;background:rgba(45,212,191,.06);color:#c8f5ee}
+.wnow-cw-cannot-tell{border-left-color:#8b97a8;background:rgba(139,151,168,.08);color:#c3ccd6}
+.wzcap .zhealth[data-lvl="blocked"]{color:#2dd4bf;font-weight:700}
+.warow.warow-blk b{color:#2dd4bf}
+.warow.warow-blk:hover{background:#0f2a2a}
+.node.wnode.st-blocked.sel{border-color:var(--accent)}
+/* selection / live-fire stay visible on tinted cards */
+.node.wnode.st-bad.sel,.node.wnode.st-idle.sel,.node.wnode.st-held.sel{border-color:var(--accent)}
+
+/* legend chips for the standing tints */
+#watch-legend .stsw-idle{background:#18202c;border:1px solid #344052;height:9px;border-radius:3px}
+#watch-legend .stsw-bad{background:#ff5552;height:9px;border-radius:3px;position:relative}
+/* the small red glows (legend chip, inspector badge, "now" line) get the same opacity ring */
+#watch-legend .stsw-bad::after,.badge.stb-bad::after,.wnow-bad::after{content:"";position:absolute;inset:0;
+  border-radius:inherit;box-shadow:0 0 7px rgba(248,81,73,.9);opacity:0;will-change:opacity;pointer-events:none;
+  animation:wglow 1.1s infinite}
+#watch-legend .stsw-held{background:#14171d;border:1px solid #3a4252;height:9px;border-radius:3px;opacity:.7}
+
+/* inspector standing badges */
+.badge.stb-ok{color:var(--ok);border-color:var(--ok)}
+.badge.stb-bad{color:#ff5552;border-color:#ff5552;font-weight:700;position:relative}
+.badge.stb-idle{color:#c97a85;border-color:#7a3a44}
+.badge.stb-held{color:#8b97a8;border-color:#8b97a8}
+.badge.stb-ext{color:#8b97a8;border-color:#46546b}
+.badge.stb-warn{color:#e3b341;border-color:#e3b341;font-weight:600}
+.badge.stb-unevaluated,.badge.stb-unknown{color:#9aa6b6;border:1px dashed #6e7a8c}
+
+/* ---------- alerts panel (left rail): every "shouldn't-be" at a glance ---------- */
+#watch-alerts{margin:0 12px 8px;border:1px solid var(--border);border-radius:8px;
+  background:var(--panel2);overflow:hidden}
+#watch-alerts-head{padding:5px 9px;font-size:10px;letter-spacing:1px;color:var(--dim);
+  text-transform:uppercase}
+#watch-alerts.alert{border-color:var(--err);box-shadow:0 0 8px rgba(248,81,73,.25)}
+#watch-alerts.alert #watch-alerts-head{color:var(--err);font-weight:700}
+#watch-alerts-list{max-height:132px;overflow-y:auto}
+.warow{padding:4px 9px 5px;font-size:11px;cursor:pointer;border-top:1px solid var(--border)}
+.warow:hover{background:#2a1518}
+.warow b{color:#ff7b75;font-weight:600}
+.warow .why{color:var(--dim);font-size:10px;display:block;line-height:1.35}
+
+/* A REAL event firing at a card (2026-12-24): there is deliberately NO style for it. Any change to a card repaints
+   the sheet all 808 cards lie on (up to 121 ms for one picture in a burst), so all live light, cards, wires, mesh
+   lines, is drawn on this one clear sheet above the board, once per frame (watch.js, GLOW STAGE). */
+#glow-stage{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+body:not(.watch-mode) #glow-stage{display:none}
+
+/* watch edges: line-colored, dim at rest (a firing wire is drawn on #glow-stage) */
+path.edge.wedge{stroke:currentColor;opacity:.3;stroke-width:2.2}
+/* broken paths: flow PAST a down/held node is severed (cut), flow INTO one
+   dead-ends (dimto), idle neighbors just dim — a stalled chain shows exactly
+   where it stopped */
+path.edge.wedge.cut{opacity:.07;stroke-dasharray:3 10}
+path.edge.wedge.dimto{opacity:.13;stroke-dasharray:10 6}
+path.edge.wedge.wdimmed{opacity:.15}
+.evlate{color:#e3b341;font-size:.9em;white-space:nowrap}
+/* ---------- inspector: node info + chain of custody ---------- */
+#watch-inspector h3{margin:0 0 2px;font-size:14px}
+#watch-inspector .tid{color:var(--dim);font-size:11px;word-break:break-all;margin-bottom:8px}
+#watch-inspector .tid .tnum{color:var(--accent);font-family:ui-monospace,monospace;font-weight:700}
+#watch-inspector .desc{color:var(--dim);font-size:12px;margin-bottom:12px;line-height:1.5}
+.badge.st-live{color:var(--ok);border-color:var(--ok)}
+.badge.st-down{color:var(--err);border-color:var(--err)}
+.badge.st-sleep{color:#8b97a8;border-color:#8b97a8}
+/* wnow — the specific LIVE status (standing.why) as the card headline, every state */
+.wnow{margin:8px 0 6px;padding:7px 10px;border-radius:6px;font-size:12.5px;line-height:1.45;
+  font-weight:600;border-left:3px solid var(--ok);background:rgba(63,185,80,.08);color:#d7e6d7}
+.wnow-warn{border-left-color:#e3b341;background:rgba(227,179,65,.10);color:#eBD9A6}
+.wnow-bad{border-left-color:#ff5552;background:rgba(255,85,82,.12);color:#ffc9c7;position:relative}
+.wnow-idle,.wnow-held,.wnow-ext{border-left-color:#8b97a8;background:rgba(139,151,168,.08);color:#c3ccd6}
+.wfield{margin:10px 0}
+.wfield label{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.6px;
+  color:var(--dim);margin-bottom:3px}
+.wfield .mono{font-family:ui-monospace,monospace;font-size:10.5px;color:#b8c4b8;
+  word-break:break-all;line-height:1.5}
+.wback{cursor:pointer;color:var(--accent);font-size:11px;margin-bottom:8px}
+.wback:hover{text-decoration:underline}
+#watch-inspector .tick{padding:4px 2px}
+
+.cstep{position:relative;padding:0 0 14px 22px;border-left:2px solid var(--border);margin-left:7px}
+.cstep:last-child{border-left-color:transparent}
+.cstep::before{content:"";position:absolute;left:-7px;top:1px;width:12px;height:12px;
+  border-radius:50%;background:var(--panel2);border:2px solid var(--dim)}
+.cstep.ok::before{border-color:var(--ok);background:var(--ok)}
+.cstep.pending::before{border-color:var(--run)}
+.cstep .what{font-weight:600;font-size:12.5px;margin-bottom:2px}
+.cstep .who{font-size:11px;color:var(--accent)}
+.cstep .where{font-size:10.5px;color:var(--dim);font-family:ui-monospace,monospace;word-break:break-all}
+.cstep .receipt{font-size:10.5px;color:#b8c4b8;font-family:ui-monospace,monospace;
+  background:#10141c;border:1px solid var(--border);border-radius:6px;padding:5px 7px;
+  margin-top:4px;white-space:pre-wrap;word-break:break-word;max-height:130px;overflow-y:auto}
+.cmeta{font-size:11px;color:var(--dim);margin-bottom:10px}
+table.members{width:100%;font-size:11px;border-collapse:collapse}
+table.members td{padding:3px 6px;border-bottom:1px solid var(--border);
+  font-family:ui-monospace,monospace;word-break:break-all}
+
+/* verdict history pane (board memory, 2026-09-14) — widths are exact proportions of the
+   window, no minimum: a sliver that reads small IS small; the legend carries the numbers */
+.whist-counts{font-size:11.5px;color:var(--text);margin-bottom:4px}
+.whist-bar{display:flex;height:10px;border-radius:4px;overflow:hidden;background:var(--panel2);margin:4px 0 5px}
+.whist-seg{height:100%;flex:none}
+.whist-seg[data-state="unaccounted"],.whist-legend i.u{
+  background:repeating-linear-gradient(45deg,#4a5568 0 2px,#161b22 2px 5px)}
+.whist-legend{display:flex;flex-wrap:wrap;gap:3px 10px;font-size:10.5px;color:var(--dim);margin-bottom:6px}
+.whist-legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.whist .whist-sub{margin:8px 0 3px}
+.whist-open{color:#ff5552}
+.whist-to-bad{color:#ff7b75} .whist-to-warn{color:#e3b341} .whist-to-ok{color:var(--ok)}
+#watch-inspector .tick.whist-pair{cursor:pointer}
+/* ~276 px of content: values never break mid-token (the first real screenshot had "03:52:2⏎9"
+   and "ok⏎→ b⏎ad" from table.members' break-all); prose still wraps, at words */
+.whist table.members td{word-break:normal;overflow-wrap:anywhere;vertical-align:top}
+.whist tr.whist-int td:first-child,.whist tr.whist-int td:last-child,
+.whist tr.whist-int[data-kind="closed"] td:nth-child(2),.whist tr.whist-chg td{white-space:nowrap}
+.whist tr.whist-chg td{border-bottom:none;padding-bottom:0}
+.whist tr.whist-why td{color:var(--dim);font-size:10.5px;padding-top:1px}
+
+/* ---------- M2: global data-staleness banner ---------- */
+/* Sits above edge-layer inside #canvas-wrap. Fixed to top of the wrap so it
+   doesn't scroll with the canvas but stays below the topbar without overlapping
+   the OS chrome. Hidden by default; toggled by JS in Watch mode only. */
+#watch-stale-banner{display:none;position:absolute;top:0;left:0;right:0;z-index:50;
+  padding:6px 14px;font-size:12px;font-weight:600;letter-spacing:.3px;
+  border-bottom:2px solid transparent;pointer-events:none}
+body.watch-mode #watch-stale-banner:not([hidden]){display:block}
+#watch-stale-banner.stale-amber{
+  background:#3a2a00;border-bottom-color:#b58900;color:#e8c84a}
+#watch-stale-banner.stale-red{
+  background:#2d0808;border-bottom-color:#dc322f;color:#ff7b75}
+
+/* ---------- M3: proof-confidence badges on node cards ---------- */
+/* Small glyph in the bottom-right corner of each wnode card. Positioned
+   absolute within the card (which is already position:absolute on canvas —
+   the glyph's containing block is the card itself, not the canvas). */
+.wnode{position:absolute}   /* already true via .node; explicit for .proof-glyph */
+.proof-glyph{position:absolute;bottom:4px;right:5px;font-size:9px;
+  line-height:1;border-radius:4px;padding:1px 3px;cursor:default;
+  font-family:ui-monospace,monospace;letter-spacing:0;user-select:none;
+  pointer-events:auto}
+.proof-proven .proof-glyph{color:#3fb950;opacity:.85}
+.proof-wired  .proof-glyph{color:#8b97a8;opacity:.75}
+.proof-dark   .proof-glyph{color:#46546b;opacity:.65}
+
+/* proof rail counter (left side-rail, below alerts) */
+#watch-proof-bar{padding:4px 12px 6px;font-size:10px;color:var(--dim);
+  font-family:ui-monospace,monospace;letter-spacing:.3px;
+  border-top:1px solid var(--border)}
+#watch-proof-bar[hidden]{display:none}
+.proof-bar-proven{color:#3fb950}
+.proof-bar-wired{color:#8b97a8}
+.proof-bar-dark{color:#46546b}
+
+/* proof field inside the inspector */
+.wfield .proof-status{font-size:11px;font-family:ui-monospace,monospace;
+  line-height:1.6;color:#b8c4b8}
+.wfield .proof-status .p-proven{color:#3fb950}
+.wfield .proof-status .p-wired{color:#8b97a8}
+.wfield .proof-status .p-dark{color:#46546b}
+
+/* ---------- ONBOARDING CONVERSATION FLOW (the side board) ---------- */
+/* the CURRENT QUESTION a live prospect is awaiting — cyan ring + 👤 badge.
+   Feed-driven only (per-prospect status.json cursor) — never hand-set. */
+.node.wnode.qlive{border-color:#39c5cf!important}
+.node.wnode.qlive::after{box-shadow:0 0 18px 4px rgba(57,197,207,.75);animation:wglow 1.6s ease-in-out infinite}
+.qcur{position:absolute;top:-10px;right:-8px;background:#0b3b40;color:#7ee7ef;
+  border:1px solid #39c5cf;border-radius:8px;font-size:9px;font-weight:700;
+  padding:1px 6px;letter-spacing:.5px;pointer-events:none;white-space:nowrap;z-index:3}
+/* decision-branch labels on flow wires (YES / NO / no site / replicate …) */
+text.welbl{font-size:9px;opacity:.78;pointer-events:none;
+  font-family:ui-monospace,monospace;letter-spacing:.4px}
+/* phase accent — a coloured key-line on the card head groups the conversation
+   phases visually (routing → P0 comms → P1 report → P2 → P3 → P4 → P5 → web) */
+.wnode.ph-routing .node-head{box-shadow:inset 3px 0 0 #39c5cf}
+.wnode.ph-phase0  .node-head{box-shadow:inset 3px 0 0 #3fb950}
+.wnode.ph-phase1  .node-head{box-shadow:inset 3px 0 0 #d29922}
+.wnode.ph-phase2  .node-head{box-shadow:inset 3px 0 0 #db61a2}
+.wnode.ph-phase3  .node-head{box-shadow:inset 3px 0 0 #58a6ff}
+.wnode.ph-phase4  .node-head{box-shadow:inset 3px 0 0 #3b82f6}
+.wnode.ph-phase5  .node-head{box-shadow:inset 3px 0 0 #f0883e}
+.wnode.ph-web     .node-head{box-shadow:inset 3px 0 0 #8b97a8}
+
+/* ---------- bottom drawer: live event log (left) + flow history (right) ---------- */
+#drawer-watch .t{color:var(--dim);font-family:ui-monospace,monospace;font-size:10px}
+#drawer-watch .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 3px}
+
+/* two side-by-side feeds inside the drawer row */
+#drawer-watch-col,#drawer-flows-col{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--panel)}
+.drawer-col-head{padding:3px 12px;font-size:10px;letter-spacing:1px;color:var(--dim);
+  border-bottom:1px solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drawer-col-head small{letter-spacing:0;color:var(--dim);opacity:.7}
+#drawer-watch-col #drawer-watch{display:block;flex:1;min-height:0}
+
+/* right feed: each flow as an ordered node chain */
+#drawer-flows{flex:1;overflow:auto;margin:0;padding:5px 10px;
+  font:11px/1.45 ui-monospace,monospace;white-space:normal}
+.frow{padding:4px 0;border-bottom:1px solid rgba(255,255,255,.045)}
+.frow.new{animation:tickin .5s}
+.fmeta{display:flex;gap:5px;align-items:center;margin-bottom:3px}
+.fmeta .dot{width:7px;height:7px;border-radius:50%;flex:none}
+.fmeta .t{color:var(--dim);font-size:10px;flex:none}
+.fmeta .flbl{color:var(--text);font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fchain{display:flex;flex-wrap:wrap;align-items:center;gap:3px 2px}
+.fhop{background:var(--panel2);border:1px solid var(--border);border-radius:4px;
+  padding:1px 5px;white-space:nowrap;font-size:10px;color:var(--text)}
+.fhop .fnum{color:var(--accent);margin-right:4px;font-size:9px}
+.farrow{color:var(--dim);font-size:10px;padding:0 1px}
+
+/* JamFlow board style */
+.wfires{max-height:44vh;overflow-y:auto;overscroll-behavior:contain;
+        border:1px solid var(--border);border-radius:4px;padding:2px 0;margin-top:4px}
+.wfires .tick{padding:5px 6px;align-items:flex-start}
+.wfires .tick .lbl{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
+.wfires::-webkit-scrollbar{width:9px}
+.wfires::-webkit-scrollbar-thumb{background:var(--edge);border-radius:5px}
+.wfires::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- step 7 (2026-09-02): inspector drill-down + Document pane ---------- */
+/* the drawer's third tab: hidden in Run mode (nothing to show there); L31 hides EVERY
+   .dtab in watch mode, so the watch-only tab needs the higher-specificity override */
+.dtab.wtab{display:none}
+body.watch-mode .dtab.wtab{display:inline-block!important}
+body.watch-mode .dtab.wtab.active{background:var(--panel2);color:var(--text)}
+/* while a document is open it replaces the events/flows row */
+body.watch-mode #drawer.doc-open #drawer-watch-row{display:none}
+body.watch-mode #drawer-doc-head:not([hidden]){display:flex;gap:10px;align-items:baseline;
+  flex-wrap:wrap;white-space:normal;overflow:visible;text-overflow:clip;padding:4px 12px}
+#drawer-doc-head .dtitle{font-weight:700;letter-spacing:0;color:var(--text);
+  font-family:ui-monospace,monospace;word-break:break-all}
+#drawer-doc-head .dmeta{color:var(--dim);letter-spacing:0}
+#drawer-doc-head .dsrcs{flex-basis:100%;display:flex;gap:4px;overflow-x:auto;white-space:nowrap;
+  letter-spacing:0;padding-bottom:2px;scrollbar-width:thin}
+#drawer-doc-head .dsrc{flex:none;cursor:pointer;padding:0 6px;border:1px solid var(--border);border-radius:8px;
+  color:var(--dim);font-family:ui-monospace,monospace}
+#drawer-doc-head .dsrc:hover{border-color:var(--accent);color:var(--text)}
+#drawer-doc-head .dsrc.on{border-color:var(--accent);color:var(--accent)}
+#drawer-doc-head .dmore,#drawer-doc-head .dclose{cursor:pointer;color:var(--accent);letter-spacing:0}
+#drawer-doc-head .dmore:hover,#drawer-doc-head .dclose:hover{text-decoration:underline}
+#drawer-doc-head .dclose{margin-left:auto}
+#drawer-doc{white-space:pre-wrap;word-break:break-word}
+#drawer-doc .t{color:var(--dim);font-size:10px}
+#drawer-doc.md{font:12px/1.55 system-ui,-apple-system,sans-serif;color:var(--text);max-width:920px}
+#drawer-doc .mdh{display:block;font-weight:700;margin:8px 0 2px;color:var(--text)}
+#drawer-doc .mdh1{font-size:15px} #drawer-doc .mdh2{font-size:13.5px} #drawer-doc .mdh3{font-size:12.5px}
+#drawer-doc .mdli{display:block;padding-left:12px;margin-bottom:2px}
+/* long analytical bullets (2026-09-26 doc-render fix): the source is ONE unbroken line —
+   markBreaks()/splitLongBullet() in watch.js turn its internal date/title header + ALL-CAPS
+   LABEL: markers + (1)/(a) enumerations into a real header + paragraph run. Purely visual —
+   every chunk still passes through mdInline() (escape-first) before it reaches here. */
+#drawer-doc .mdli-long{display:block;padding-left:12px;margin:4px 0 16px;
+  border-left:2px solid var(--border)}
+#drawer-doc .mdli-head{display:block;font-weight:700;color:var(--accent);
+  margin:0 0 6px;line-height:1.4}
+#drawer-doc .mdli-p{margin:0 0 7px;line-height:1.6}
+#drawer-doc .mdli-p:last-child{margin-bottom:0}
+#drawer-doc code{background:var(--panel2);padding:0 4px;border-radius:3px;font-family:ui-monospace,monospace;font-size:11px}
+#drawer-doc table.members{margin:4px 0;white-space:normal;font-family:ui-monospace,monospace}
+/* inspector: clickable paths, detail second lines, capability verdicts */
+.pathlink{color:var(--accent);cursor:pointer}
+.pathlink:hover{text-decoration:underline}
+.lbl2{font-size:10px;color:var(--dim)}
+.wfires .lbl2,table.members .lbl2:not(td),#watch-inspector .cmeta .lbl2{display:block}
+.wfires .fline{white-space:pre-wrap;word-break:break-all;opacity:.85}
+#watch-inspector .docs .pathlink{white-space:nowrap}
+#watch-inspector .tick .t{min-width:12px}
+.cap-proven{color:var(--ok)} .cap-failed{color:var(--err);font-weight:700}
+.cap-unprovable{color:#e3b341} .cap-skipped{color:var(--dim)}
+.cap-stale{color:#e3b341;font-weight:700}
+
+/* GPU IN USE (2026-10-19) — persistent "this GPU is working" look for the whole time it is busy.
+   Steady (not a flash): cyan-green border + tinted card/header + a slow opacity-breathing ring on
+   ::before (composited, per the 2026-09-14 animation-cost rule) + a top-right "IN USE" badge.
+   Driven only by /api/watch/status. Never changes the standing colour: a busy card that is also
+   st-bad keeps its red ring (the :not below) and still carries the badge. */
+.node.wnode.gpu-busy{border-color:#19e6b0!important;border-width:2px;background:#0b2a26;isolation:isolate}
+.node.wnode.gpu-busy .node-head{background:#0f4a3f;border-bottom-color:#19e6b0}
+.node.wnode.gpu-busy:not(.st-bad)::before{content:"";position:absolute;inset:-3px;border-radius:inherit;
+  pointer-events:none;z-index:-1;box-shadow:0 0 16px 3px rgba(25,230,176,.8);opacity:.35;
+  will-change:opacity;animation:wgpubusy 2.4s ease-in-out infinite}
+@keyframes wgpubusy{50%{opacity:1}}
+.gbusy{position:absolute;top:-10px;right:-8px;background:#06352d;color:#7ff5d6;
+  border:1px solid #19e6b0;border-radius:8px;font-size:9px;font-weight:700;
+  padding:1px 6px;letter-spacing:.5px;pointer-events:none;white-space:nowrap;z-index:3}
+/* GPU box offline / feed stale (2026-10-19): a small muted note instead of a frozen last reading. */
+.goff{position:absolute;top:-10px;right:-8px;background:#1b222c;color:#98a4b4;
+  border:1px dashed #5a6878;border-radius:8px;font-size:9px;font-weight:700;
+  padding:1px 6px;letter-spacing:.5px;pointer-events:none;white-space:nowrap;z-index:3}
+
+/* layout lock (2026-11-20): freezes card/title positions; state lives on the server
+   (GET/POST /api/watch/layout/lock). 44px touch target, no purple, no emoji. */
+#btn-watch-lock{display:none;align-items:center;gap:6px;min-width:44px;min-height:44px;height:44px;
+  padding:0 12px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;flex:none;
+  background:var(--panel2);color:var(--text);border:1px solid var(--border)}
+body.watch-mode #btn-watch-lock{display:inline-flex}
+body.kpi-mode #btn-watch-lock{display:none}
+#btn-watch-lock .lk-ico{display:inline-flex;width:18px;height:18px}
+#btn-watch-lock .lk-ico svg{width:18px;height:18px}
+#btn-watch-lock.locked{border-color:var(--ok);color:var(--ok)}
+#btn-watch-lock.unlocked{border-color:#e3b341;color:#e3b341;background:rgba(227,179,65,.08)}
+#btn-watch-lock.noperm{cursor:not-allowed}
+#btn-watch-lock:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+body.layout-locked .wnode .node-head,body.layout-locked .wzcap{cursor:default}
+
+/* JamFlow board style */
+.node.wnode.fpin{outline:3px solid #3b82f6;outline-offset:3px;
+  box-shadow:0 0 0 1px #3b82f6,0 0 22px 6px rgba(59,130,246,.75)!important;z-index:5}
+.fpin-step{position:absolute;top:-11px;right:-11px;min-width:20px;height:20px;padding:0 4px;
+  border-radius:10px;background:#3b82f6;color:#fff;font:700 11px/20px ui-monospace,monospace;
+  text-align:center;pointer-events:none;box-shadow:0 0 0 2px #0d1117;z-index:6}
+path.edge.wedge.fpin,path.edge.wedge.fpin.cut,path.edge.wedge.fpin.dimto,path.edge.wedge.fpin.wdimmed{
+  stroke:#3b82f6;opacity:1;stroke-width:4.5;stroke-dasharray:none;
+  filter:drop-shadow(0 0 5px #3b82f6)}
+#drawer-flows .frow{cursor:pointer}
+#drawer-flows .frow:hover{background:rgba(59,130,246,.08)}
+#drawer-flows .frow.pinned{background:rgba(59,130,246,.18);box-shadow:inset 3px 0 0 #3b82f6}
+#flow-pin-bar{display:none;position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:60;
+  max-width:calc(100% - 24px);align-items:center;gap:10px;flex-wrap:wrap;
+  padding:7px 10px 7px 14px;border-radius:8px;background:#0f1d33;border:1px solid #3b82f6;
+  box-shadow:0 4px 18px rgba(0,0,0,.5);font-size:12px;color:#dbe7ff}
+body.watch-mode #flow-pin-bar:not([hidden]){display:flex}
+#flow-pin-bar .fpb-k{font-weight:700;letter-spacing:.6px;color:#7fb0ff;font-size:11px}
+#flow-pin-bar .fpb-t{font-family:ui-monospace,monospace;color:#9fb6d9}
+#flow-pin-bar .fpb-l{max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#flow-pin-bar .fpb-n{color:#9fb6d9}
+#flow-pin-bar .fpb-gap{color:#e3b341;max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#flow-pin-bar .fpb-x{min-height:32px;padding:0 12px;border-radius:6px;border:1px solid #3b82f6;
+  background:#1d3b66;color:#fff;cursor:pointer;font-size:12px}
+#flow-pin-bar .fpb-x:hover{background:#3b82f6}
+
+/* side panel: loading / failed states + retry (2026-12-22) */
+.wpanel-loading,.wpanel-error{margin:8px 0}
+.wpanel-error{color:#ff5552}
+.wretry{min-height:44px;min-width:96px;padding:0 18px;margin-top:6px;background:transparent;color:var(--accent);
+  border:1px solid var(--accent);border-radius:8px;cursor:pointer;font-size:13px}

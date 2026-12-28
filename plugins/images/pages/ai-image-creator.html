@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<!-- openvoiceui-version: 2026-12-24-phone-pass -->
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="page-icon" content="image-creator">
+    <title>AI Image Studio</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { background: #080d18; }
+        body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: #080d18; color: #e2e8f0; padding: 16px; min-height: 100vh; }
+        svg.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+        button { font-family: inherit; }
+
+        .page-header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+        .hdr-icon { width: 40px; height: 40px; border-radius: 10px; flex: none; display: flex; align-items: center; justify-content: center; background: rgba(59,130,246,.12); border: 1px solid rgba(59,130,246,.3); color: #60a5fa; }
+        .hdr-icon svg.ic { width: 21px; height: 21px; }
+        .page-header h1 { font-size: 1.2rem; font-weight: 700; color: #f1f5f9; }
+        .page-header p { font-size: .85rem; color: #94a3b8; }
+
+        .creator-card { background: #111827; border: 1px solid rgba(59,130,246,.25); border-radius: 14px; padding: 16px; margin-bottom: 28px; }
+
+        .opt-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; align-items: center; }
+        .opt-label { font-size: .8rem; color: #94a3b8; min-width: 56px; }
+        .model-btn, .opt-btn, .sm-btn { min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 8px; cursor: pointer; font-size: .85rem; white-space: nowrap;
+            display: inline-flex; align-items: center; justify-content: center; gap: 7px; background: rgba(30,41,59,.7); border: 1px solid rgba(148,163,184,.25); color: #cbd5e1; }
+        .model-btn:hover, .opt-btn:hover, .sm-btn:hover { border-color: #60a5fa; }
+        .model-btn.active, .opt-btn.active { background: rgba(59,130,246,.2); border-color: #3b82f6; color: #dbeafe; font-weight: 600; }
+        .model-btn:disabled { opacity: .45; cursor: not-allowed; }
+        .sm-btn.accent-blue { background: rgba(59,130,246,.14); border-color: rgba(59,130,246,.45); color: #93c5fd; }
+        .sm-btn:disabled { opacity: .5; }
+        .opt-hint { font-size: .8rem; color: #64748b; margin-bottom: 14px; }
+        details.off-models { margin-bottom: 12px; }
+        details.off-models summary { min-height: 44px; display: flex; align-items: center; font-size: .8rem; color: #64748b; cursor: pointer; }
+        details.off-models p { font-size: .8rem; color: #64748b; margin-bottom: 8px; }
+
+        .prompt-refs-grid { display: grid; grid-template-columns: minmax(0,1fr) 240px; gap: 16px; margin-bottom: 16px; }
+        textarea#creator-prompt { width: 100%; height: 130px; background: #0f172a; border: 1px solid rgba(148,163,184,.3); border-radius: 10px; padding: 12px; color: #e2e8f0; font-size: 16px; resize: vertical; font-family: inherit; }
+        textarea#creator-prompt:focus { border-color: #3b82f6; outline: none; }
+        .prompt-meta { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+        .prompt-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+        #char-count, #enhance-status { font-size: .8rem; color: #64748b; }
+
+        .ref-label { font-size: .8rem; color: #94a3b8; margin-bottom: 6px; }
+        .ref-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .ref-slot { background: #0a1020; border: 1px dashed rgba(148,163,184,.35); border-radius: 8px; height: 76px; cursor: pointer; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+        .ref-slot:hover, .ref-slot.loaded { border-color: #3b82f6; }
+        .ref-slot.loaded { border-style: solid; }
+        .ref-placeholder { color: #64748b; font-size: 1.7rem; font-weight: 300; }
+        .ref-slot img { width: 100%; height: 100%; object-fit: cover; }
+        .ref-remove { position: absolute; top: 0; right: 0; width: 44px; height: 44px; background: rgba(0,0,0,.7); color: #fff; border: none; cursor: pointer; border-radius: 0 8px; display: none; align-items: center; justify-content: center; }
+        .ref-slot.loaded .ref-remove { display: flex; }
+
+        #generate-btn { width: 100%; min-height: 52px; background: #3b82f6; color: #fff; border: none; border-radius: 10px; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
+        #generate-btn:hover { background: #2563eb; }
+        #generate-btn:disabled { opacity: .5; cursor: progress; }
+        .gen-wrap { margin-bottom: 16px; }
+
+        #creator-loading { display: none; text-align: center; padding: 28px 16px; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .spinner { width: 40px; height: 40px; border-radius: 50%; border: 3px solid #1e293b; border-top-color: #3b82f6; animation: spin .8s linear infinite; margin: 0 auto; }
+        #load-msg { margin-top: 14px; color: #93c5fd; font-weight: 600; }
+        .load-sub { margin-top: 6px; font-size: .85rem; color: #64748b; }
+
+        #creator-result { display: none; border-top: 1px solid rgba(148,163,184,.15); padding-top: 18px; }
+        .result-grid { display: grid; grid-template-columns: minmax(0,1fr) 230px; gap: 18px; align-items: start; }
+        #result-img-wrap { background: #030710; border: 1px solid rgba(59,130,246,.25); border-radius: 12px; overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 220px; }
+        #result-img { max-width: 100%; max-height: 520px; object-fit: contain; cursor: zoom-in; }
+        #result-text, .result-label { font-size: .8rem; color: #94a3b8; margin: 7px 0; }
+        .result-actions { display: flex; flex-direction: column; gap: 8px; }
+        .result-actions-title { font-size: .85rem; color: #94a3b8; font-weight: 600; }
+        .rab { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; text-align: left; border: 1px solid rgba(148,163,184,.25); border-radius: 9px; padding: 8px 12px; font-size: .9rem; font-weight: 600; cursor: pointer; background: rgba(30,41,59,.5); color: #e2e8f0; }
+        .rab:hover { border-color: #3b82f6; }
+        .rab.primary { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+        .rab .sub { display: block; font-size: .78rem; font-weight: 400; opacity: .8; margin-top: 1px; }
+
+        .gallery-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-bottom: 14px; }
+        .gallery-title { font-size: 1.05rem; font-weight: 700; color: #e2e8f0; }
+        .gallery-sub, #gallery-count { font-size: .8rem; color: #64748b; }
+        #gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+        .gcard { background: #111827; border: 1px solid rgba(148,163,184,.18); border-radius: 12px; overflow: hidden; }
+        .gcard-img { background: #060d1c; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+        .gcard-img img { width: 100%; height: 100%; object-fit: contain; cursor: zoom-in; }
+        .gcard-body { padding: 8px; }
+        .gcard-name { font-size: .85rem; font-weight: 600; color: #cbd5e1; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .gcard-actions { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; }
+        .gcard-actions button { min-height: 44px; background: rgba(30,41,59,.7); border: 1px solid rgba(148,163,184,.2); color: #cbd5e1; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .gcard-actions button:hover { border-color: #3b82f6; }
+        #gallery-empty { grid-column: 1/-1; text-align: center; padding: 40px 20px; color: #94a3b8; font-size: .9rem; line-height: 1.5; border: 1px dashed rgba(148,163,184,.25); border-radius: 12px; }
+
+        .err-line { display: none; align-items: center; justify-content: space-between; gap: 10px; background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.4); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: .85rem; line-height: 1.45; }
+        .err-line.on { display: flex; }
+
+        #lightbox { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 9999; align-items: center; justify-content: center; flex-direction: column; gap: 14px; padding: 16px; }
+        #lightbox.open { display: flex; }
+        #lightbox img { max-width: 100%; max-height: 70vh; object-fit: contain; border-radius: 8px; }
+        #lightbox-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+        .dlg { position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,.75); display: none; align-items: center; justify-content: center; padding: 20px; }
+        .dlg.on { display: flex; }
+        .dlg-box { width: 100%; max-width: 420px; background: #111827; border: 1px solid rgba(148,163,184,.3); border-radius: 12px; padding: 18px; }
+        .dlg-box h3 { font-size: 1rem; margin-bottom: 6px; }
+        .dlg-box p { font-size: .88rem; color: #94a3b8; line-height: 1.5; margin-bottom: 14px; }
+        .dlg-btns { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+
+        #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%) translateY(90px); visibility: hidden; display: flex; align-items: center; gap: 12px;
+            width: max-content; max-width: calc(100vw - 24px); background: #1e293b; border: 1px solid rgba(148,163,184,.3); border-radius: 8px; padding: 10px 14px; font-size: .88rem; line-height: 1.4; transition: transform .25s, visibility .25s; z-index: 10001; }
+        #toast.show { transform: translateX(-50%) translateY(0); visibility: visible; }
+        #toast.ok { border-color: rgba(34,197,94,.55); }
+        #toast.err { border-color: rgba(239,68,68,.6); }
+        #toast.info { border-color: rgba(59,130,246,.6); }
+
+        @media (max-width: 680px) {
+            body { padding: 0; }
+            .creator-card { padding: 12px; }
+            .prompt-refs-grid, .result-grid { grid-template-columns: minmax(0,1fr); }
+            /* long rows of choices scroll sideways instead of filling the screen */
+            .opt-row { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+            .opt-row .opt-label { position: sticky; left: 0; background: #111827; min-width: 54px; align-self: stretch; display: flex; align-items: center; z-index: 1; }
+            .opt-row > button { flex: 0 0 auto; }
+            #gallery-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); }
+        }
+    </style>
+</head>
+<body>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+    <symbol id="i-again" viewBox="0 0 24 24"><path d="M23 4v6h-6"/><path d="M20.5 15a9 9 0 1 1-2.1-9.4L23 10"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+</svg>
+
+<div class="page-header">
+    <div class="hdr-icon"><svg class="ic"><use href="#i-image"/></svg></div>
+    <div><h1>AI Image Studio</h1><p>Make a picture from words, then keep or download it</p></div>
+</div>
+
+<div class="creator-card">
+
+    <!-- Model -->
+    <div class="opt-row">
+        <span class="opt-label">Model</span>
+        <button class="model-btn active" data-model="hf:black-forest-labs/FLUX.1-schnell" onclick="setModel(this)">FLUX Schnell</button>
+        <button class="model-btn" data-model="hf:black-forest-labs/FLUX.1-dev" onclick="setModel(this)">FLUX Dev</button>
+        <button class="model-btn" data-model="hf:stabilityai/stable-diffusion-xl-base-1.0" onclick="setModel(this)">SDXL</button>
+        <button class="model-btn" data-model="hf:stabilityai/stable-diffusion-3.5-large" onclick="setModel(this)">SD 3.5 Large</button>
+        <button class="model-btn" data-model="hf:stabilityai/stable-diffusion-3.5-large-turbo" onclick="setModel(this)">SD 3.5 Turbo</button>
+    </div>
+
+    <!-- HF is the only generator. Gemini is used only to LOOK at images, never to generate them
+         (the server refuses it: services/gemini_guard.py); the Google buttons stay visible but disabled. -->
+    <details class="off-models" id="google-model-row">
+        <summary>Google models (switched off)</summary>
+        <p>Google's Gemini is used only to look at images, never to make them.</p>
+        <div class="opt-row">
+            <button class="model-btn" data-model="nano-banana-pro-preview" disabled>Nano Banana Pro (premium)</button>
+            <button class="model-btn" data-model="gemini-3.1-flash-image-preview" disabled>Gemini 3.1 Flash</button>
+            <button class="model-btn" data-model="imagen-4.0-generate-001" disabled>Imagen 4</button>
+            <button class="model-btn" data-model="imagen-4.0-fast-generate-001" disabled>Imagen 4 Fast</button>
+            <button class="model-btn" data-model="gemini-2.0-flash-exp-image-generation" disabled>Flash Exp</button>
+        </div>
+    </details>
+
+    <!-- Style -->
+    <div class="opt-row">
+        <span class="opt-label">Style</span>
+        <button class="opt-btn active" data-style="" onclick="setStyle(this)">Auto</button>
+        <button class="opt-btn" data-style="vintage tattoo flash art, bold outlines, fully colored, classic tattoo palette" onclick="setStyle(this)">Tattoo Flash</button>
+        <button class="opt-btn" data-style="retro 80s airbrush illustration, vibrant gradients, chrome text, neon colors" onclick="setStyle(this)">80s Airbrush</button>
+        <button class="opt-btn" data-style="comic book illustration, ink outlines, vibrant flat colors, dynamic action pose" onclick="setStyle(this)">Comic Book</button>
+        <button class="opt-btn" data-style="photorealistic digital render, cinematic lighting, film grain, ultra detailed" onclick="setStyle(this)">Cinematic</button>
+        <button class="opt-btn" data-style="heavy metal album cover art, dramatic lighting, dark and epic" onclick="setStyle(this)">Metal</button>
+        <button class="opt-btn" data-style="graffiti mural art, urban texture, spray paint style, bold outlines" onclick="setStyle(this)">Graffiti</button>
+        <button class="opt-btn" data-style="old-school hot rod pinstripe art, flames, chrome, retro americana" onclick="setStyle(this)">Hot Rod</button>
+        <button class="opt-btn" data-style="minimalist vector illustration, clean lines, flat design, bold shapes, limited palette" onclick="setStyle(this)">Flat / Vector</button>
+        <button class="opt-btn" data-style="watercolor painting, soft edges, flowing color washes, artistic texture, impressionistic" onclick="setStyle(this)">Watercolor</button>
+        <button class="opt-btn" data-style="pixel art, 16-bit retro game style, vibrant colors, clean pixels" onclick="setStyle(this)">Pixel Art</button>
+        <button class="opt-btn" data-style="sticker art style, thick white outline, bold flat colors, clean background, die-cut ready" onclick="setStyle(this)">Sticker</button>
+    </div>
+
+    <!-- Aspect + Quality -->
+    <div class="opt-row">
+        <span class="opt-label">Shape</span>
+        <button class="opt-btn active" data-aspect="1:1" onclick="setAspect(this)">1:1 Square</button>
+        <button class="opt-btn" data-aspect="3:4" onclick="setAspect(this)">3:4 Portrait</button>
+        <button class="opt-btn" data-aspect="4:3" onclick="setAspect(this)">4:3 Landscape</button>
+        <button class="opt-btn" data-aspect="16:9" onclick="setAspect(this)">16:9 Wide</button>
+    </div>
+    <div class="opt-row">
+        <span class="opt-label">Size</span>
+        <button class="opt-btn active" data-quality="standard" onclick="setQuality(this)">1K (1024px)</button>
+        <button class="opt-btn" data-quality="high" onclick="setQuality(this)">1.5K (1536px)</button>
+        <button class="opt-btn" data-quality="ultra" onclick="setQuality(this)">2K (2048px)</button>
+    </div>
+
+    <!-- Prompt + Refs -->
+    <div class="prompt-refs-grid">
+        <div>
+            <textarea id="creator-prompt" aria-label="Describe the picture" placeholder="Describe the picture you want, e.g. 'our red work van in front of a finished house, sunny day'" oninput="updateCharCount(this)"></textarea>
+            <div class="prompt-meta">
+                <div>
+                    <span id="char-count">0 characters</span>
+                    <span id="enhance-status" style="display:none">Improving your words...</span>
+                </div>
+                <div class="prompt-btns">
+                    <button class="sm-btn" onclick="clearPrompt()">Clear</button>
+                    <button class="sm-btn" onclick="randomPrompt()">Inspire me</button>
+                    <button class="sm-btn accent-blue" id="enhance-btn" onclick="enhancePrompt()">Enhance</button>
+                </div>
+            </div>
+        </div>
+        <div>
+            <div class="ref-label">Reference pictures (optional)</div>
+            <div class="ref-grid">
+                <div class="ref-slot" id="ref-0" onclick="document.getElementById('ref-input-0').click()">
+                    <input type="file" id="ref-input-0" accept="image/*" style="display:none" onchange="loadRefImage(0,this)">
+                    <div class="ref-placeholder">+</div>
+                </div>
+                <div class="ref-slot" id="ref-1" onclick="document.getElementById('ref-input-1').click()">
+                    <input type="file" id="ref-input-1" accept="image/*" style="display:none" onchange="loadRefImage(1,this)">
+                    <div class="ref-placeholder">+</div>
+                </div>
+                <div class="ref-slot" id="ref-2" onclick="document.getElementById('ref-input-2').click()">
+                    <input type="file" id="ref-input-2" accept="image/*" style="display:none" onchange="loadRefImage(2,this)">
+                    <div class="ref-placeholder">+</div>
+                </div>
+                <div class="ref-slot" id="ref-3" onclick="document.getElementById('ref-input-3').click()">
+                    <input type="file" id="ref-input-3" accept="image/*" style="display:none" onchange="loadRefImage(3,this)">
+                    <div class="ref-placeholder">+</div>
+                </div>
+            </div>
+            <button class="sm-btn" style="margin-top:8px;width:100%" onclick="clearRefImages()">Clear reference pictures</button>
+        </div>
+    </div>
+
+    <div class="err-line" id="gen-error" role="alert"></div>
+
+    <div class="gen-wrap">
+        <button id="generate-btn" onclick="generateImage()">Generate Image</button>
+    </div>
+
+    <div id="creator-loading" role="status">
+        <div class="spinner"></div>
+        <div id="load-msg">Making your picture...</div>
+        <div class="load-sub">Usually 5 to 20 seconds, depending on the model</div>
+    </div>
+
+    <div id="creator-result">
+        <div class="result-grid">
+            <div>
+                <div class="result-label">Your picture (tap to enlarge)</div>
+                <div id="result-img-wrap">
+                    <img id="result-img" alt="The generated picture" onclick="openLightbox(this.src, currentResultName())" />
+                </div>
+                <div id="result-text"></div>
+            </div>
+            <div class="result-actions">
+                <div class="result-actions-title">Actions</div>
+                <button class="rab primary" onclick="saveToGallery()"><svg class="ic"><use href="#i-save"/></svg><span>Save to Gallery<span class="sub">Adds it to the list below</span></span></button>
+                <button class="rab" onclick="copyResultUrl()"><svg class="ic"><use href="#i-copy"/></svg><span>Copy link<span class="sub">To paste somewhere else</span></span></button>
+                <button class="rab" onclick="downloadResult()"><svg class="ic"><use href="#i-down"/></svg><span>Download<span class="sub">Save it on this device</span></span></button>
+                <button class="rab" onclick="tweakImage()"><svg class="ic"><use href="#i-edit"/></svg><span>Use in Prompt<span class="sub">As a reference for the next one</span></span></button>
+                <button class="rab" onclick="generateVariation()"><svg class="ic"><use href="#i-again"/></svg><span>Generate Variation<span class="sub">Same words, new picture</span></span></button>
+                <button class="rab" onclick="clearResult()"><svg class="ic"><use href="#i-x"/></svg><span>Start over<span class="sub">Empties the words and references</span></span></button>
+            </div>
+        </div>
+    </div>
+
+</div><!-- /creator-card -->
+
+<div class="gallery-section">
+    <div class="gallery-header">
+        <div>
+            <div class="gallery-title">Saved Images</div>
+            <div class="gallery-sub">Kept on the server, on every device</div>
+        </div>
+        <span id="gallery-count"></span>
+    </div>
+    <div class="err-line" id="gallery-error" role="alert"><span id="gallery-error-msg"></span><button class="sm-btn" onclick="loadGallery()">Try again</button></div>
+    <div id="gallery-grid">
+        <div id="gallery-empty">Nothing saved yet. Make a picture above, then tap <strong>Save to Gallery</strong>.</div>
+    </div>
+</div>
+
+<div id="lightbox" onclick="closeLightboxOnBg(event)">
+    <img id="lightbox-img" src="" alt="">
+    <div id="lightbox-actions" onclick="event.stopPropagation()">
+        <button class="sm-btn" onclick="copyLightboxUrl()"><svg class="ic"><use href="#i-copy"/></svg>Copy link</button>
+        <button class="sm-btn" onclick="downloadLightboxImg()"><svg class="ic"><use href="#i-down"/></svg>Download</button>
+        <button class="sm-btn" onclick="useLightboxAsRef()"><svg class="ic"><use href="#i-edit"/></svg>Use in Prompt</button>
+        <button class="sm-btn" onclick="closeLightbox()"><svg class="ic"><use href="#i-x"/></svg>Close</button>
+    </div>
+</div>
+
+<div class="dlg" id="refDlg" role="dialog" aria-modal="true" aria-labelledby="refTitle">
+    <div class="dlg-box">
+        <h3 id="refTitle">The reference pictures will not be used</h3>
+        <p>This model makes a picture from words only.</p>
+        <div class="dlg-btns"><button class="sm-btn" id="refNo">Cancel</button><button class="sm-btn accent-blue" id="refYes">Generate without them</button></div>
+    </div>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────
+let selectedModel   = 'hf:black-forest-labs/FLUX.1-schnell';  // server default; Gemini never generates images
+let selectedStyle   = '';
+let selectedAspect  = '1:1';
+let selectedQuality = 'standard';
+let refImages = [null, null, null, null]; // { mime_type, data, dataUrl }
+let lastResult = null; // { dataUrl, base64, mime, name }
+
+const INSPIRE_PROMPTS = [
+    "A cyberpunk robot hacker sitting at a terminal in a neon-lit underground bunker, holographic code streams, dark background, t-shirt graphic style, ultra detailed",
+    "Retro 80s airbrush illustration of a velociraptor playing electric guitar on stage, neon pink and cyan, chrome lettering 'ROCK OR DIE', dark background",
+    "Vintage tattoo flash art: a great white shark wearing sunglasses, bold outlines, fully colored in classic tattoo palette, off-white background",
+    "Comic book panel: a heroic corgi in superhero costume flying over a city skyline, bold ink outlines, vibrant flat colors, dynamic upward angle",
+    "Heavy metal album cover: a skeleton astronaut floating through a galaxy of neon nebulae, dramatic back-lighting, 'VOID WALKER' typography space",
+    "Pixel art 16-bit: a wizard casting a lightning spell in a dungeon, glowing runes, treasure chests, torchlight, classic JRPG aesthetic",
+    "Graffiti mural: giant portrait of a T-rex in a NASA spacesuit, urban brick wall texture, vivid spray paint colors, bold black outlines",
+    "Sticker art: a cheerful alien barista making coffee, thick white outline, bright flat colors, transparent background ready, die-cut style",
+    "Classic tattoo flash sheet: anchor, swallow, skull with roses, banner reading 'FOREVER', bold outlines, traditional red and green palette",
+    "Minimalist vector: a fox in a business suit holding a briefcase, dark navy background, single color highlight in orange, clean geometric style",
+    "Watercolor: a mythical koi fish leaping through cherry blossoms, soft pinks and blues, flowing ink outlines, traditional Japanese aesthetic",
+    "Old-school hot rod illustration: a flaming skull driving a 1955 chopped rod, chrome engine exposed, desert highway, pinstripe art style",
+    "80s retro sci-fi poster: an astronaut surfing on the rings of Saturn, vivid gradient sunset, chrome retro font 'RADICAL COSMOS'",
+    "Comic book villain: a sentient pizza slice wearing a monocle and top hat, world domination map in background, dramatic cape, bold colors",
+];
+
+// ── Option setters ─────────────────────────────────────────────────
+function setModel(btn)   { if (btn.disabled) return; document.querySelectorAll('.model-btn').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); selectedModel=btn.dataset.model; }
+function setStyle(btn)   { document.querySelectorAll('[data-style]').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); selectedStyle=btn.dataset.style; }
+function setAspect(btn)  { document.querySelectorAll('[data-aspect]').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); selectedAspect=btn.dataset.aspect; }
+function setQuality(btn) { document.querySelectorAll('[data-quality]').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); selectedQuality=btn.dataset.quality; }
+
+// ── Prompt ─────────────────────────────────────────────────────────
+function updateCharCount(ta) { document.getElementById('char-count').textContent = ta.value.length + ' characters'; }
+function clearPrompt() { const ta=document.getElementById('creator-prompt'); ta.value=''; document.getElementById('char-count').textContent='0 characters'; }
+function randomPrompt() { const p=INSPIRE_PROMPTS[Math.floor(Math.random()*INSPIRE_PROMPTS.length)]; document.getElementById('creator-prompt').value=p; document.getElementById('char-count').textContent=p.length+' characters'; }
+
+async function enhancePrompt() {
+    const idea = document.getElementById('creator-prompt').value.trim();
+    if (!idea) { toast('Type your idea first, then tap Enhance.', 'err'); return; }
+    const btn = document.getElementById('enhance-btn');
+    btn.disabled = true; btn.textContent = '...';
+    document.getElementById('enhance-status').style.display = 'inline';
+    try {
+        const resp = await fetch('/api/image-gen/enhance', {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ idea, quality: selectedQuality, style: selectedStyle }),
+        });
+        const r = await readAnswer(resp);
+        if (!resp.ok || r.error) { toast('Enhance did not work: '+(r.error||('error '+resp.status)), 'err'); return; }
+        document.getElementById('creator-prompt').value = r.prompt;
+        document.getElementById('char-count').textContent = r.prompt.length + ' characters';
+        toast('Improved. Read it, then tap Generate.', 'ok');
+    } catch(e) { toast('Enhance did not work. Check your connection and try again.', 'err'); }
+    finally { btn.disabled=false; btn.textContent='Enhance'; document.getElementById('enhance-status').style.display='none'; }
+}
+
+// ── Reference images ───────────────────────────────────────────────
+function loadRefImage(index, input) {
+    if (!input.files[0]) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+        const dataUrl = e.target.result;
+        refImages[index] = { mime_type: input.files[0].type||'image/png', data: dataUrl.split(',')[1], dataUrl };
+        const slot = document.getElementById('ref-'+index);
+        slot.classList.add('loaded');
+        slot.innerHTML = `
+            <input type="file" id="ref-input-${index}" accept="image/*" style="display:none" onchange="loadRefImage(${index},this)">
+            <img src="${dataUrl}">
+            <button class="ref-remove" aria-label="Remove this reference" onclick="removeRef(event,${index})"><svg class="ic"><use href="#i-x"/></svg></button>
+        `;
+    };
+    reader.readAsDataURL(input.files[0]);
+}
+function removeRef(e, index) {
+    e.stopPropagation();
+    refImages[index] = null;
+    const slot = document.getElementById('ref-'+index);
+    slot.classList.remove('loaded');
+    slot.innerHTML = `
+        <input type="file" id="ref-input-${index}" accept="image/*" style="display:none" onchange="loadRefImage(${index},this)">
+        <div class="ref-placeholder">+</div>
+    `;
+    slot.onclick = () => document.getElementById('ref-input-'+index).click();
+}
+function clearRefImages() { for(let i=0;i<4;i++) removeRef({stopPropagation:()=>{}},i); }
+
+async function loadUrlAsRef(url, name) {
+    const slotIdx = refImages.findIndex(r=>!r);
+    const idx = slotIdx >= 0 ? slotIdx : 0;
+    try {
+        const resp = await fetch(url);
+        const blob = await resp.blob();
+        const mime = blob.type || 'image/png';
+        const reader = new FileReader();
+        reader.onload = e => {
+            const dataUrl = e.target.result;
+            refImages[idx] = { mime_type: mime, data: dataUrl.split(',')[1], dataUrl };
+            const slot = document.getElementById('ref-'+idx);
+            slot.classList.add('loaded');
+            slot.innerHTML = `
+                <input type="file" id="ref-input-${idx}" accept="image/*" style="display:none" onchange="loadRefImage(${idx},this)">
+                <img src="${dataUrl}">
+                <button class="ref-remove" aria-label="Remove this reference" onclick="removeRef(event,${idx})"><svg class="ic"><use href="#i-x"/></svg></button>
+            `;
+            document.querySelector('.creator-card').scrollIntoView({behavior:'smooth',block:'start'});
+            setTimeout(()=>document.getElementById('creator-prompt').focus(), 400);
+            toast(`"${name}" loaded as reference`, 'info');
+        };
+        reader.readAsDataURL(blob);
+    } catch(e) { toast('That picture could not be loaded.', 'err'); }
+}
+
+// Drag-and-drop
+['ref-0','ref-1','ref-2','ref-3'].forEach((id,i)=>{
+    const slot = document.getElementById(id);
+    if (!slot) return;
+    slot.addEventListener('dragover', e => { e.preventDefault(); slot.style.borderColor='#3b82f6'; });
+    slot.addEventListener('dragleave', ()=>{ slot.style.borderColor=''; });
+    slot.addEventListener('drop', e => {
+        e.preventDefault(); slot.style.borderColor='';
+        const file = e.dataTransfer.files[0];
+        if (!file||!file.type.startsWith('image/')) return;
+        loadRefImage(i, {files:[file]});
+    });
+});
+
+// ── Generate ───────────────────────────────────────────────────────
+async function generateImage() {
+    let prompt = document.getElementById('creator-prompt').value.trim();
+    if (!prompt) { toast('Describe the picture first.', 'err'); return; }
+
+    if (selectedStyle) prompt += ', ' + selectedStyle;
+
+    // For Google models, append quality hints to the prompt (only way to influence resolution)
+    const isHF = selectedModel.startsWith('hf:');
+    if (!isHF) {
+        if (selectedQuality==='high' && !/high.res|high resolution/i.test(prompt))
+            prompt += ', high-resolution print quality, sharp fine detail';
+        else if (selectedQuality==='ultra' && !/ultra/i.test(prompt))
+            prompt += ', ultra-high-resolution, photorealistic detail, maximum sharpness';
+    }
+
+    const imgs = refImages.filter(Boolean).map(r=>({mime_type:r.mime_type, data:r.data}));
+    if ((selectedModel.startsWith('imagen-') || isHF) && imgs.length>0)
+        if (!(await askWithoutRefs())) return;
+
+    showError('');
+    document.getElementById('creator-result').style.display = 'none';
+    document.getElementById('creator-loading').style.display = 'block';
+    document.getElementById('generate-btn').disabled = true;
+
+    const msgs = ['Making your picture...','Still working...'];
+    let mi = 0;
+    const msgTimer = setInterval(()=>{ document.getElementById('load-msg').textContent = msgs[mi++%msgs.length]; }, 4000);
+
+    try {
+        const resp = await fetch('/api/image-gen', {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ prompt, images:imgs, model:selectedModel, aspect:selectedAspect, quality:selectedQuality }),
+        });
+        const result = await readAnswer(resp);
+        if (!resp.ok || result.error || !result.images || !result.images.length) {
+            showError('No picture was made: ' + (result.error || (resp.status === 401 ? 'you are signed out. Sign in again.' : 'the server answered with error ' + resp.status + '.')));
+            return;
+        }
+
+        const img = result.images[0];
+        if (result.notice) toast(result.notice, 'info');
+        const originalPrompt = document.getElementById('creator-prompt').value.trim();
+        lastResult = {
+            dataUrl: img.url || `data:${img.mime_type};base64,${img.data}`,
+            base64:  img.data,
+            mime:    img.mime_type,
+            name:    originalPrompt.substring(0,50).replace(/[^a-zA-Z0-9 ]/g,'').trim() || 'AI Image',
+        };
+        if (!img.url) console.error('[ImageGen] No server url returned — image may be lost on page refresh');
+        else          console.log('[ImageGen] Saved to server:', img.url);
+
+        document.getElementById('result-img').src = lastResult.dataUrl;
+        document.getElementById('result-text').textContent = result.text || '';
+        document.getElementById('creator-result').style.display = 'block';
+        if (!img.url) showError('This picture could not be saved on the server. Download it now or it will be lost.');
+    } catch(e) {
+        showError('No picture was made. Check your connection and try again.');
+    } finally {
+        clearInterval(msgTimer);
+        document.getElementById('creator-loading').style.display = 'none';
+        document.getElementById('generate-btn').disabled = false;
+    }
+}
+
+async function readAnswer(resp) { try { return await resp.json(); } catch (e) { return {}; } }
+function showError(msg) { const el = document.getElementById('gen-error'); el.textContent = msg; el.classList.toggle('on', !!msg); }
+function askWithoutRefs() {
+    const dlg = document.getElementById('refDlg');
+    return new Promise(done => {
+        const end = ok => { dlg.classList.remove('on'); done(ok); };
+        document.getElementById('refYes').onclick = () => end(true);
+        document.getElementById('refNo').onclick = () => end(false);
+        dlg.onclick = e => { if (e.target === dlg) end(false); };
+        dlg.classList.add('on');
+    });
+}
+function currentResultName() { return lastResult?.name || 'AI Image'; }
+function generateVariation() { generateImage(); }
+
+function tweakImage() {
+    if (!lastResult) return;
+    refImages[0] = { mime_type: lastResult.mime||'image/png', data: lastResult.base64, dataUrl: lastResult.dataUrl };
+    const slot = document.getElementById('ref-0');
+    slot.classList.add('loaded');
+    slot.innerHTML = `
+        <input type="file" id="ref-input-0" accept="image/*" style="display:none" onchange="loadRefImage(0,this)">
+        <img src="${lastResult.dataUrl}">
+        <button class="ref-remove" aria-label="Remove this reference" onclick="removeRef(event,0)"><svg class="ic"><use href="#i-x"/></svg></button>
+    `;
+    document.getElementById('creator-result').style.display = 'none';
+    document.getElementById('creator-prompt').scrollIntoView({behavior:'smooth'});
+    setTimeout(()=>document.getElementById('creator-prompt').focus(), 300);
+    toast('Added as a reference. Change the words to edit it.', 'info');
+}
+
+function clearResult() {
+    document.getElementById('creator-result').style.display = 'none';
+    clearPrompt(); clearRefImages();
+    lastResult = null;
+}
+
+async function copyResultUrl() {
+    if (!lastResult) return;
+    if (lastResult.dataUrl.startsWith('data:')) { toast('This picture is not saved on the server yet.', 'err'); return; }
+    copyUrl(lastResult.dataUrl);
+}
+
+// ── Download ───────────────────────────────────────────────────────
+function _b64ToBlob(b64, mime) {
+    const bytes = atob(b64), arr = new Uint8Array(bytes.length);
+    for (let i=0;i<bytes.length;i++) arr[i]=bytes.charCodeAt(i);
+    return new Blob([arr],{type:mime});
+}
+async function downloadFromUrl(url, name) {
+    try {
+        const resp = await fetch(url);
+        const blob = await resp.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl; a.download = name;
+        document.body.appendChild(a); a.click();
+        document.body.removeChild(a);
+        setTimeout(()=>URL.revokeObjectURL(blobUrl), 2000);
+    } catch(e) { window.open(url,'_blank'); }
+}
+function downloadResult() {
+    if (!lastResult) return;
+    const ext = (lastResult.mime||'image/png').split('/')[1]||'png';
+    const name = (lastResult.name||'ai-image').replace(/\s+/g,'-') + '-' + Date.now() + '.' + ext;
+    if (lastResult.dataUrl.startsWith('data:')) {
+        const blob = _b64ToBlob(lastResult.base64, lastResult.mime||'image/png');
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href=blobUrl; a.download=name;
+        document.body.appendChild(a); a.click();
+        document.body.removeChild(a);
+        setTimeout(()=>URL.revokeObjectURL(blobUrl), 2000);
+    } else { downloadFromUrl(lastResult.dataUrl, name); }
+}
+
+// ── Gallery ────────────────────────────────────────────────────────
+let galleryItems = [];
+
+function _galleryCard(entry) {
+    const el = document.createElement('div');
+    el.className = 'gcard';
+    el.dataset.url = entry.url;
+    const name = entry.name || 'AI Image';
+    el.innerHTML = `
+        <div class="gcard-img"><img loading="lazy"></div>
+        <div class="gcard-body">
+            <div class="gcard-name"></div>
+            <div class="gcard-actions">
+                <button title="Use in Prompt" aria-label="Use in Prompt"><svg class="ic"><use href="#i-edit"/></svg></button>
+                <button title="Copy link" aria-label="Copy link"><svg class="ic"><use href="#i-copy"/></svg></button>
+                <button title="Download" aria-label="Download"><svg class="ic"><use href="#i-down"/></svg></button>
+                <button title="Remove from this list" aria-label="Remove from this list"><svg class="ic"><use href="#i-x"/></svg></button>
+            </div>
+        </div>`;
+    const img = el.querySelector('img');
+    img.src = entry.url; img.alt = name;
+    img.onclick = () => openLightbox(entry.url, name);
+    const label = el.querySelector('.gcard-name');
+    label.textContent = name; label.title = name;
+    const [use, copy, down, remove] = el.querySelectorAll('.gcard-actions button');
+    use.onclick = () => useLightboxUrlAsRef(entry.url, name);
+    copy.onclick = () => copyUrl(entry.url);
+    down.onclick = () => downloadFromUrl(entry.url, name + '.png');
+    remove.onclick = () => removeFromGallery(entry.url);
+    return el;
+}
+
+async function loadGallery() {
+    const err = document.getElementById('gallery-error');
+    try {
+        const resp = await fetch('/api/image-gen/saved');
+        if (!resp.ok) throw new Error(resp.status === 401 ? 'You are signed out. Sign in again to see your saved pictures.' : 'Your saved pictures could not be loaded (error ' + resp.status + ').');
+        galleryItems = await resp.json();
+        err.classList.remove('on');
+        renderGallery();
+    } catch(e) {
+        console.warn('[Gallery] Load failed:', e.message);
+        document.getElementById('gallery-error-msg').textContent = e instanceof TypeError || e instanceof SyntaxError ? 'Your saved pictures could not be loaded. Check your connection.' : e.message;
+        err.classList.add('on');
+        document.getElementById('gallery-empty').style.display = 'none';
+    }
+}
+
+function renderGallery() {
+    const grid = document.getElementById('gallery-grid');
+    const empty = document.getElementById('gallery-empty');
+    // Clear existing cards (keep empty placeholder)
+    grid.querySelectorAll('.gcard').forEach(c=>c.remove());
+    if (galleryItems.length === 0) { empty.style.display='block'; document.getElementById('gallery-count').textContent=''; return; }
+    empty.style.display = 'none';
+    document.getElementById('gallery-count').textContent = galleryItems.length + ' image' + (galleryItems.length===1?'':'s');
+    // Newest first
+    [...galleryItems].reverse().forEach(entry => grid.insertBefore(_galleryCard(entry), empty));
+}
+
+async function galleryCall(method, body) {
+    const resp = await fetch('/api/image-gen/saved', { method, headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    if (!resp.ok) throw new Error('error ' + resp.status);
+}
+
+async function saveToGallery() {
+    if (!lastResult) return;
+    const entry = { name: lastResult.name, url: lastResult.dataUrl, ts: Date.now() };
+    if (lastResult.dataUrl.startsWith('data:')) { toast('This picture is not saved on the server, so it cannot be listed. Download it instead.', 'err'); return; }
+    try {
+        await galleryCall('POST', entry);
+        galleryItems = galleryItems.filter(e => e.url !== entry.url).concat(entry);
+        renderGallery();
+        toast('Saved to your gallery.', 'ok');
+        document.querySelector('.gallery-section').scrollIntoView({behavior:'smooth',block:'start'});
+    } catch(e) { toast('It was not saved. Try again.', 'err'); }
+}
+
+// Removing only takes the picture off this list (the file stays in Uploads), and it can be undone.
+async function removeFromGallery(url) {
+    const entry = galleryItems.find(e => e.url === url);
+    try { await galleryCall('DELETE', { url }); }
+    catch(e) { toast('It was not removed. Try again.', 'err'); return; }
+    galleryItems = galleryItems.filter(e => e.url !== url);
+    renderGallery();
+    toast('Removed from the list.', 'info', async () => {
+        try { await galleryCall('POST', entry); galleryItems = galleryItems.concat(entry); renderGallery(); toast('Put back.', 'ok'); }
+        catch(e) { toast('It could not be put back. The picture is still in your Uploads.', 'err'); }
+    });
+}
+
+async function copyUrl(url) {
+    try { await navigator.clipboard.writeText(new URL(url, window.location.origin).href); toast('Link copied.', 'ok'); }
+    catch(e) { toast('Copying did not work on this device. Use Download instead.', 'err'); }
+}
+function useLightboxUrlAsRef(url, name) { loadUrlAsRef(url, name); closeLightbox(); }
+
+// ── Lightbox ───────────────────────────────────────────────────────
+let _lbUrl='', _lbName='';
+function openLightbox(src, name='') {
+    _lbUrl = src; _lbName = name;
+    document.getElementById('lightbox-img').src = src;
+    document.getElementById('lightbox').classList.add('open');
+}
+function closeLightbox() { document.getElementById('lightbox').classList.remove('open'); }
+function closeLightboxOnBg(e) { if(e.target===document.getElementById('lightbox')) closeLightbox(); }
+
+function copyLightboxUrl() { copyUrl(_lbUrl); }
+function downloadLightboxImg() { downloadFromUrl(_lbUrl, (_lbName||'image')+'.png'); }
+function useLightboxAsRef() { loadUrlAsRef(_lbUrl, _lbName); closeLightbox(); }
+
+// ── Toast ──────────────────────────────────────────────────────────
+let _toastTimer;
+function toast(msg, type='', undo=null) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    if (undo) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'sm-btn accent-blue'; b.textContent = 'Undo';
+        b.onclick = () => { el.className = ''; undo(); };
+        el.appendChild(b);
+    }
+    el.className = 'show' + (type?' '+type:'');
+    clearTimeout(_toastTimer);
+    _toastTimer = setTimeout(()=>el.className='', undo ? 10000 : 4000);
+}
+
+// ── Init ───────────────────────────────────────────────────────────
+loadGallery();
+</script>
+</body>
+</html>

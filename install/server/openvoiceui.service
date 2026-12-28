@@ -1,0 +1,26 @@
+# OpenVoiceUI as a systemd service.
+#
+# setup-sudo.sh in this folder writes and starts this service for you.
+# By hand: put your folder in place of /path/to/OpenVoiceUI (three lines) and
+# your Linux user name in place of YOUR_USER, then:
+#
+#   sudo cp install/server/openvoiceui.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now openvoiceui
+
+[Unit]
+Description=OpenVoiceUI voice agent server
+After=network.target
+
+[Service]
+Type=simple
+User=YOUR_USER
+WorkingDirectory=/path/to/OpenVoiceUI
+ExecStart=/path/to/OpenVoiceUI/venv/bin/python3 -m app.main
+Restart=on-failure
+RestartSec=10
+Environment=PATH=/usr/bin:/usr/local/bin
+EnvironmentFile=/path/to/OpenVoiceUI/.env
+
+[Install]
+WantedBy=multi-user.target

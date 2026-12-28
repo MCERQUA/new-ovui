@@ -1,0 +1,6 @@
+{
+  "id": "skill-runner",
+  "name": "Skill Runner",
+  "version": "1.0.0",
+  "description": "Internal document processing service in its own container: text extraction for PDF, DOCX, XLSX and PPTX, plus CSV analysis."
+}

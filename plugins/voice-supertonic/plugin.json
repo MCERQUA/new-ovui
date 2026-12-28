@@ -1,0 +1,6 @@
+{
+  "id": "voice-supertonic",
+  "name": "Voice Supertonic",
+  "version": "1.0.0",
+  "description": "Supertonic local text-to-speech engine: its container service and Python TTS wrapper."
+}

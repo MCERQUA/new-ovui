@@ -1,0 +1,6 @@
+{
+  "id": "hearing-parakeet",
+  "name": "Hearing Parakeet",
+  "version": "1.0.0",
+  "description": "Local CPU speech-to-text service (NVIDIA Parakeet TDT 0.6B) in its own container, with /transcribe and /health endpoints."
+}

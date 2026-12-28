@@ -1,0 +1,14 @@
+{
+  "id": "websites",
+  "name": "Websites",
+  "version": "1.0.0",
+  "description": "Website Creator setup page for website projects.",
+  "pages": [
+    {
+      "file": "pages/website-setup.html",
+      "name": "Website Creator",
+      "title": "Website Creator",
+      "icon": "globe"
+    }
+  ]
+}

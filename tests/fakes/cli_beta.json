@@ -1,0 +1,11 @@
+{
+  "name": "fake-beta",
+  "install": "builtin test fake",
+  "launch": ["python3", "tests/fakes/fake_cli_beta.py"],
+  "ready": ["(?m)^beta\\$\\s*$"],
+  "busy": ["\\[BETA-BUSY\\]"],
+  "needs_login": ["(?i)sign in required"],
+  "submit": "Enter",
+  "instructions_file": "AGENTS.md",
+  "env": {}
+}

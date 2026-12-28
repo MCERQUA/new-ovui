@@ -1,0 +1,15 @@
+{
+  "id": "chatgpt-import",
+  "name": "ChatGPT Import",
+  "version": "1.0.0",
+  "description": "Import conversations from ChatGPT export archives.",
+  "routes": [
+    {
+      "module": "register.py",
+      "register": "register_chatgpt_import_plugin"
+    }
+  ],
+  "default_pages": [
+    "chatgpt-import.html"
+  ]
+}

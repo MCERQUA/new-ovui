@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JamFlow — System &amp; Helpers Board</title>
+<link rel="icon" href="/favicon.ico">
+<meta name="theme-color" content="#0b0f14">
+<link rel="stylesheet" href="/plugins/jamflow/ui/style.css">
+<link rel="stylesheet" href="/plugins/jamflow/ui/watch.css">
+<link rel="stylesheet" href="/plugins/jamflow/ui/watch-views.css">
+<link rel="stylesheet" href="/plugins/jamflow/ui/tabs.css">
+</head>
+<body>
+<div id="topbar">
+  <div id="logo" title="Overview">JamFlow</div>
+  <div id="sw-shell-nav" role="navigation" aria-label="JamFlow pages">
+    <div id="sw-primary-nav">
+      <button id="sw-tab-overview" class="mode" data-sw-page="overview" title="The state of this install on one page">
+        <svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z"/></svg>
+        <span class="tx">Overview</span>
+      </button>
+      <button id="mode-ops" class="mode" title="Configured agent gateways and live bridge status">
+        <svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-3.5 2.5-6 6-6s6 2.5 6 6M16 4.5a3.5 3.5 0 010 6.5M17.5 14.3c2.2.8 3.5 2.9 3.5 5.7"/></svg>
+        <span class="tx">Agents</span>
+      </button>
+      <button id="sw-tab-resources" class="mode" data-sw-page="resources" title="CPU, memory, and disk usage of this machine">
+        <svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4zM9 20h6M12 16v4"/></svg>
+        <span class="tx">Machines</span>
+      </button>
+      <button id="mode-gpu" class="mode" title="Local model, speech-to-text, and voice endpoints on this install">
+        <svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v10H4zM8 10h3v4H8zM14 10h3v4h-3zM7 17v3M12 17v3M17 17v3"/></svg>
+        <span class="tx">Local AI</span>
+      </button>
+      <button id="sw-tab-alerts" class="mode" data-sw-page="alerts" title="Active issues, failed helpers, and late jobs">
+        <svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></svg>
+        <span class="tx">Alerts</span> <span id="sw-alerts-badge" class="sw-nav-badge" hidden>0</span>
+      </button>
+      <button id="mode-kpi" class="mode" title="Measured node, helper, storage, and resource numbers">
+        <svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M21 20H3"/></svg>
+        <span class="tx">Numbers</span>
+      </button>
+      <button id="mode-watch" class="mode" data-sw-page="map" title="Live interactive map of nodes and helpers">
+        <svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg>
+        <span class="tx">Map</span>
+      </button>
+      <span class="sw-nav-sep" aria-hidden="true"></span>
+      <button id="mode-run" class="mode" data-sw-page="run" title="Build and run workflows on this install">
+        <svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l12 8-12 8z"/></svg>
+        <span class="tx">Builder</span>
+      </button>
+    </div>
+  </div>
+  <button id="sidebar-toggle" class="panel-toggle" title="Retract the left panel">◂</button>
+  <button id="inspector-toggle" class="panel-toggle" title="Retract the right panel">▸</button>
+  <div id="kpi-title"></div>
+  <div id="watch-title">System Watch <small>— live map of this install · cards tint by live health · flows pulse on real events</small></div>
+  <button id="btn-watch-lock" type="button" aria-pressed="true" title="Layout lock — loading…"><span class="lk-ico"></span><span class="lk-txt">Locked</span></button>
+  <select id="wf-select" title="Open saved workflow"><option value="">workflows…</option></select>
+  <button id="btn-new" type="button" title="New workflow">New</button>
+  <input id="wf-name" type="text" placeholder="workflow name" spellcheck="false">
+  <button id="btn-save" type="button" class="primary">Save</button>
+  <button id="btn-run" type="button" class="run">▶ Run</button>
+  <span id="run-status"></span>
+  <span class="spacer"></span>
+</div>
+
+<div id="main">
+  <div id="sidebar">
+    <input id="lib-search" placeholder="Search nodes &amp; helpers…" spellcheck="false">
+    <div id="library"></div>
+    <div id="watch-rail">
+      <div id="watch-counts">
+        <div class="wc"><span id="wc-live">–</span><label>live</label></div>
+        <div class="wc"><span id="wc-down">–</span><label>down</label></div>
+        <div class="wc"><span id="wc-epm">–</span><label>ev/min</label></div>
+        <div class="wc"><span id="wc-last">–</span><label>last event</label></div>
+      </div>
+      <div id="watch-legend"></div>
+      <div id="watch-alerts" title="nodes that are down or failed — click a row to jump to it">
+        <div id="watch-alerts-head">alerts <span id="wa-count"></span></div>
+        <div id="watch-alerts-list"></div>
+      </div>
+      <div id="watch-layout-bar" hidden title="layout is saved on the server and survives reloads">
+        <span>✎ custom layout (saved)</span>
+        <button id="btn-watch-reset" title="discard tweaks, back to auto-layout">↺ auto-layout</button>
+      </div>
+      <div id="watch-proof-bar" hidden></div>
+      <canvas id="watch-minimap" title="minimap — click to jump anywhere on the live map"></canvas>
+      <div id="watch-ticker-head">LIVE FIRES <span id="watch-conn">●</span></div>
+      <div id="watch-ticker"></div>
+    </div>
+    <div id="sidebar-resize" class="resize-handle resize-v" title="drag to resize"></div>
+  </div>
+
+  <div id="canvas-wrap">
+    <div id="watch-stale-banner" hidden></div>
+    <svg id="edge-layer"></svg>
+    <div id="canvas"></div>
+    <div id="canvas-hint">click a block in the library to add it · click output→input ports to connect · drag nodes to arrange</div>
+  </div>
+
+  <div id="inspector">
+    <div id="inspector-resize" class="resize-handle resize-v" title="drag to resize"></div>
+    <div id="inspector-empty">Select a node to inspect its state or edit its parameters.</div>
+    <div id="inspector-body" hidden></div>
+    <div id="watch-inspector"></div>
+  </div>
+</div>
+
+<div id="drawer">
+  <div id="drawer-resize" class="resize-handle resize-h" title="drag to resize"></div>
+  <div id="drawer-tabs">
+    <button class="dtab active" type="button" data-tab="log">Run log</button>
+    <button class="dtab" type="button" data-tab="output">Step output</button>
+    <span id="drawer-watch-title">LIVE EVENT DRAWER</span>
+    <span id="drawer-title"></span>
+    <button id="drawer-toggle" title="Drop the live drawer down / open it back up">▾</button>
+  </div>
+  <pre id="drawer-log" class="dpane"></pre>
+  <pre id="drawer-output" class="dpane" hidden></pre>
+  <div id="drawer-watch-row">
+    <div id="drawer-watch-col">
+      <div class="drawer-col-head">EVENTS <small>— every real fire, newest last</small></div>
+      <pre id="drawer-watch" class="dpane"></pre>
+    </div>
+    <div id="drawer-flows-col">
+      <div class="drawer-col-head">FLOWS <small>— each flow start→finish, nodes in order</small></div>
+      <div id="drawer-flows" class="dpane"></div>
+    </div>
+  </div>
+  <div id="drawer-doc-head" class="drawer-col-head" hidden></div>
+  <pre id="drawer-doc" class="dpane" hidden></pre>
+</div>
+
+<!-- ═══ Overview / Machines / Alerts shell (#watch/overview, #watch/resources, #watch/alerts) ═══ -->
+<div id="sw-view" aria-live="polite">
+  <div id="sw-scroll" class="jf-scroll"><div class="jf-inner" id="sw-page"></div></div>
+</div>
+
+<!-- ═══ Agents shell (#ops) ═══ -->
+<div id="ops-view" aria-live="polite">
+  <div id="ops-main" class="jf-scroll"><div class="jf-inner" id="ops-page"></div></div>
+</div>
+
+<!-- ═══ Local AI shell (#gpu) ═══ -->
+<div id="gpu-view" aria-live="polite">
+  <div id="gpu-main" class="jf-scroll"><div class="jf-inner" id="gpu-page"></div></div>
+</div>
+
+<!-- ═══ Numbers shell (#kpi) ═══ -->
+<div id="kpi-view" aria-live="polite">
+  <div id="kpi-main" class="jf-scroll">
+    <div class="jf-inner">
+      <div class="kpi-hero" id="kpi-hero"></div>
+      <div class="kpi-body">
+        <div class="kpi-col" id="kpi-col-left"></div>
+        <div class="kpi-col" id="kpi-col-mid"></div>
+        <div class="kpi-col" id="kpi-col-right"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+window.JAMFLOW_API_BASE = "/plugins/jamflow/api/watch";
+window.JAMFLOW_PLUGIN_API = "/plugins/jamflow/api";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const WRITE_HDR = { "X-JamFlow-Write": "1" };
+const api = async (path, opts = {}) => {
+  const m = String(opts.method || "GET").toUpperCase();
+  const headers = { "Content-Type": "application/json",
+    ...(m === "GET" || m === "HEAD" ? {} : WRITE_HDR), ...(opts.headers || {}) };
+  const r = await fetch(path, { ...opts, headers });
+  if (!r.ok) {
+    let msg = r.status + " " + r.statusText;
+    try { msg = (await r.json()).error || msg; } catch (e) {}
+    throw new Error(msg);
+  }
+  return r.json();
+};
+const inWatchMode = () => document.body.classList.contains("watch-mode");
+const toast = (msg, ms = 3200) => {
+  const t = $("#toast"); if (!t) return;
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), ms);
+};
+const S = { view: { x: 40, y: 40, s: 1 }, sel: null, msel: new Set() };
+const canvas = $("#canvas"), edgeLayer = $("#edge-layer"), wrap = $("#canvas-wrap");
+function applyView() {
+  const t = `translate(${S.view.x}px,${S.view.y}px) scale(${S.view.s})`;
+  canvas.style.transform = t; edgeLayer.style.transform = t;
+  if (window.jfViewChanged) window.jfViewChanged();
+}
+function screenToCanvas(cx, cy) {
+  const r = wrap.getBoundingClientRect();
+  return { x: (cx - r.left - S.view.x) / S.view.s, y: (cy - r.top - S.view.y) / S.view.s };
+}
+function edgePath(a, b) {
+  const dx = Math.max(40, Math.abs(b.x - a.x) / 2);
+  return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
+}
+function render() {
+  if (window.JFBuilder && document.body.classList.contains("builder-mode")) {
+    window.JFBuilder.render();
+  }
+}
+function renderInspector() {
+  if (window.JFBuilder && document.body.classList.contains("builder-mode")) {
+    window.JFBuilder.renderInspector();
+  }
+}
+</script>
+<script src="/plugins/jamflow/ui/watch-views.js"></script>
+<script src="/plugins/jamflow/ui/watch.js"></script>
+<script src="/plugins/jamflow/ui/builder.js"></script>
+<script src="/plugins/jamflow/ui/tabs.js"></script>
+</body>
+</html>

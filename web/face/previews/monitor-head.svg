@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" width="120" height="80">
+  <rect width="120" height="80" fill="#060610"/>
+  <!-- shoulders, shirt, tie -->
+  <path d="M27 80 Q29 64 41 60 L54 55 H66 L79 60 Q91 64 93 80 Z" fill="#262b3b"/>
+  <path d="M52 55 H68 L61 80 H59 Z" fill="#e6e6ea"/>
+  <path d="M52 55 L45 60 L58 80 H60 Z" fill="#30364a"/>
+  <path d="M68 55 L75 60 L62 80 H60 Z" fill="#30364a"/>
+  <path d="M57 58 H63 L62 62 L64 75 L60 80 L56 75 L58 62 Z" fill="#1f6fe0"/>
+  <rect x="55" y="51" width="10" height="6" fill="#12141c"/>
+  <!-- monitor -->
+  <rect x="32" y="5" width="56" height="48" rx="6" fill="#cdb78f"/>
+  <rect x="37" y="9" width="46" height="35" rx="7" fill="#8b8570"/>
+  <rect x="39" y="11" width="42" height="31" rx="6" fill="#07100f"/>
+  <circle cx="73" cy="48.500" r="1.200" fill="#7df08a"/>
+  <rect x="77" y="47.300" width="7" height="2.600" rx="1" fill="#a8966f"/>
+  <!-- eyes and mouth -->
+  <ellipse cx="53" cy="22" rx="5" ry="5.500" fill="#eaf4fa"/>
+  <ellipse cx="67" cy="22" rx="5" ry="5.500" fill="#eaf4fa"/>
+  <circle cx="53.500" cy="22" r="2.200" fill="#0a0a0a"/>
+  <circle cx="67.500" cy="22" r="2.200" fill="#0a0a0a"/>
+  <path d="M48 34 Q60 36 72 34" fill="none" stroke="#25d0d0" stroke-width="1.300"/>
+</svg>

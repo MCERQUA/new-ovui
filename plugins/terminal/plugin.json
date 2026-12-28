@@ -1,0 +1,15 @@
+{
+  "id": "terminal",
+  "name": "Sandboxed Terminal",
+  "version": "1.0.0",
+  "description": "Sandboxed PTY terminal over /ws/terminal.",
+  "sockets": [
+    {
+      "module": "socket_handler.py",
+      "register": "register_terminal_ws"
+    }
+  ],
+  "default_pages": [
+    "terminal.html"
+  ]
+}

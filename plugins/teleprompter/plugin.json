@@ -1,0 +1,12 @@
+{
+  "id": "teleprompter",
+  "name": "Teleprompter",
+  "version": "1.0.0",
+  "description": "Teleprompter script API routes.",
+  "routes": [
+    {
+      "module": "register.py",
+      "register": "register_teleprompter_plugin"
+    }
+  ]
+}

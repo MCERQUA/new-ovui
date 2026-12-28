@@ -1,0 +1,20 @@
+{
+  "id": "openclaw",
+  "name": "OpenClaw",
+  "version": "1.0.0",
+  "provides": "gateway",
+  "gateway_class": "OpenClawGateway",
+  "requires_env": [],
+  "description": "Connects OpenVoiceUI to an OpenClaw gateway over a persistent WebSocket.",
+  "routes": [
+    {
+      "module": "register.py",
+      "register": "register_openclaw_plugin"
+    }
+  ],
+  "app_hooks": {
+    "module": "register.py",
+    "setup": "register_openclaw_hooks",
+    "bind_app": "bind_openclaw_app"
+  }
+}

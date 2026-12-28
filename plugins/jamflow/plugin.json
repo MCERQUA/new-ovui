@@ -1,0 +1,14 @@
+{
+  "id": "jamflow",
+  "name": "JamFlow Board",
+  "version": "1.0.0",
+  "description": "Live operational map and helpers board for this OpenVoiceUI install.",
+  "routes": [
+    {
+      "module": "routes/jamflow.py",
+      "blueprint": "jamflow_bp"
+    }
+  ],
+  "pages": [],
+  "faces": []
+}

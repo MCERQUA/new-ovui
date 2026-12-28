@@ -1,0 +1,18 @@
+{
+  "id": "business",
+  "name": "Business Backend & Hub",
+  "version": "1.0.0",
+  "description": "Per-tenant business database (/api/biz/v1), /jb/v1/ SDK, /hub/ UI, connectors, intake, and forms.",
+  "routes": [
+    {
+      "module": "register.py",
+      "register": "register_business_plugin"
+    }
+  ],
+  "app_hooks": {
+    "module": "register.py",
+    "setup": "register_business_hooks",
+    "bind_app": "bind_business_app"
+  },
+  "schemas_dir": "schemas"
+}

@@ -1,0 +1,64 @@
+{
+  "name": "openvoiceui",
+  "version": "2026.9.29",
+  "description": "Voice-powered AI assistant platform — connect any LLM, any TTS, with a live web canvas, music generation, and agent orchestration",
+  "bin": {
+    "openvoiceui": "install/npm/index.js"
+  },
+  "scripts": {
+    "setup": "node install/npm/index.js setup",
+    "start": "node install/npm/index.js start",
+    "stop": "node install/npm/index.js stop",
+    "status": "node install/npm/index.js status",
+    "logs": "node install/npm/index.js logs"
+  },
+  "keywords": [
+    "voice-ai",
+    "openvoiceui",
+    "tts",
+    "stt",
+    "ai-assistant",
+    "voice-agent",
+    "ai-canvas",
+    "llm",
+    "speech-to-text",
+    "text-to-speech",
+    "voice-interface",
+    "ai-music",
+    "docker"
+  ],
+  "author": "MCERQUA",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MCERQUA/OpenVoiceUI.git"
+  },
+  "homepage": "https://github.com/MCERQUA/OpenVoiceUI",
+  "bugs": {
+    "url": "https://github.com/MCERQUA/OpenVoiceUI/issues"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "files": [
+    "install/",
+    "agent/",
+    "plugins/",
+    "compose.yml",
+    "Dockerfile",
+    "requirements.txt",
+    ".env.example",
+    "docs/",
+    "web/",
+    "app/",
+    "README.md",
+    "LICENSE",
+    "!**/__pycache__",
+    "!**/*.pyc"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "voice-elevenlabs",
+  "name": "Voice ElevenLabs",
+  "version": "1.0.0",
+  "description": "ElevenLabs Conversational and hybrid voice bridge with browser voice adapter scripts.",
+  "routes": [
+    {
+      "module": "plugins.voice-elevenlabs.elevenlabs_hybrid",
+      "blueprint": "elevenlabs_hybrid_bp"
+    }
+  ]
+}

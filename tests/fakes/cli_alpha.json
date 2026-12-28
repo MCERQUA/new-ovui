@@ -1,0 +1,11 @@
+{
+  "name": "fake-alpha",
+  "install": "builtin test fake",
+  "launch": ["python3", "tests/fakes/fake_cli_alpha.py"],
+  "ready": ["(?m)^alpha>\\s*$"],
+  "busy": ["WORKING\\.\\.\\."],
+  "needs_login": ["(?i)please run /login"],
+  "submit": "Enter",
+  "instructions_file": "CLAUDE.md",
+  "env": {}
+}

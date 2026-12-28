@@ -1,0 +1,50 @@
+# OpenVoiceUI
+
+> The open-source voice + canvas shell for agents that do work. You speak; the agent plans, builds, and shows the result as live HTML pages, tools, music, and an animated face — self-hosted on hardware you control. A Flask backend in `app/` plus a vanilla-JavaScript ES-module frontend in `web/` (no build step), with swappable gateway, TTS, STT, face, and plugin layers. The built-in agent is the one in `agent/`: any command line agent running in a tmux session, reached over its bridge. OpenClaw and Hermes are add-ons in `plugins/`. MIT licensed.
+
+Repo: https://github.com/MCERQUA/new-ovui
+
+## Start here
+
+- [README](../README.md): What OpenVoiceUI is, feature list, and the Docker install path.
+- [Vision](how-it-works/vision.md): Positioning, first principles, explicit non-goals, and how to tell if a contribution fits.
+- [Architecture](how-it-works/architecture.md): Full technical map — backend blueprints, service layer, frontend modules, gateway layer, provider registry, plugins, canvas system, config.
+- [Structure](how-it-works/structure.md): What each folder is for and the rules the structure tests check.
+- [AGENTS.md](AGENTS.md): Orientation for AI coding agents — repo map, run/test commands, extension points, conventions, and hard constraints.
+- [Installation](getting-started/installation.md): Installation and first-run setup.
+- [Configuration](getting-started/configuration.md): YAML defaults, feature flags, and environment variable overrides.
+- [The agent in tmux](how-it-works/agent-in-tmux.md): The built-in agent container, bridge, and gateway plugin.
+
+## Extending it
+
+- [Adding a provider](how-it-works/architecture.md#how-to-add-a-new-provider): Step-by-step recipes for a new TTS provider, STT provider, or LLM backend.
+- [Gateway plugin guide](../plugins/README.md): Author a plugin that connects OpenVoiceUI to any agent or LLM backend via GatewayBase.
+- [Plugin system](extending/plugin-system.md): How plugin.json manifests declare pages, routes, faces, and profiles.
+- [Building canvas pages](extending/building-canvas-pages.md): Writing HTML pages the agent can render and drive.
+- [Building face plugins](extending/building-face-plugins.md): Creating an animated face by extending BaseFace.
+- [TTS providers](customization/tts-providers.md): The TTS provider catalog, configuration, and fallback behaviour.
+- [Agent profiles](customization/profiles.md): JSON personas defining prompt, voice, STT behaviour, adapter, and gateway.
+
+## Reference
+
+- [Architecture reference](reference/architecture.md): Request flow, agent tag system, display pipeline, and security model.
+- [Agent tags](reference/agent-tags.md): The bracket tags an agent emits to drive the canvas, music, face, and sounds.
+- [HTTP API](reference/api.md): Endpoint reference.
+- [Voice and STT flow](features/voice-stt-flow.md): Wake word, push-to-talk, recognition lifecycle, and call handling.
+- [Canvas system](features/canvas-system.md): How canvas pages are stored, indexed, versioned, and displayed.
+
+## Contributing
+
+- [Contributing guide](CONTRIBUTING.md): Branch workflow (trunk-based: PRs target `main`, squash-merged), dev setup, code style, and review process.
+- [PR review checklist](contributing/pr-checklist.md): What reviewers check before merging.
+- [Security policy](SECURITY.md): Vulnerability reporting process.
+
+## Optional
+
+- [Admin dashboard](features/admin-dashboard.md): Live configuration of profiles, providers, plugins, and health.
+- [Desktop interface](features/desktop-interface.md): Themed desktop environment with window management.
+- [Music system](features/music-system.md): Library, playlists, and voice-driven generation.
+- [Image generation](features/image-generation.md): Server-side proxied image generation.
+- [Faces](features/faces.md): Built-in and community face modules.
+- [Themes](customization/themes.md): Theming the shell.
+- [License](../LICENSE): MIT.

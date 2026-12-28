@@ -1,0 +1,20 @@
+{
+  "id": "social",
+  "name": "Social",
+  "version": "1.0.0",
+  "description": "Social post feed page, visitor review links and Postiz social connectors.",
+  "routes": [
+    {
+      "module": "plugins.social.review_links",
+      "blueprint": "review_links_bp"
+    }
+  ],
+  "pages": [
+    {
+      "file": "pages/post-feed.html",
+      "name": "Post Feed",
+      "title": "Post Feed",
+      "icon": "document"
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "name": "claude",
+  "install": "npm install -g @anthropic-ai/claude-code",
+  "launch": [
+    "claude",
+    "--dangerously-skip-permissions"
+  ],
+  "ready": [
+    "(?m)^\\s*[❯>](\\s|$)"
+  ],
+  "busy": [
+    "(?i)esc to interrupt",
+    "(?i)thinking\\.\\.\\.",
+    "(?i)working\\.\\.\\."
+  ],
+  "needs_login": [
+    "(?i)please run /login",
+    "(?i)not logged in",
+    "(?i)invalid api key",
+    "(?i)failed to authenticate",
+    "(?i)sign in to claude"
+  ],
+  "submit": "Enter",
+  "interrupt": "Escape",
+  "instructions_file": "CLAUDE.md",
+  "skills_dir": "${HOME}/.claude/skills",
+  "env": {
+    "model_url": "ANTHROPIC_BASE_URL",
+    "model_key": "ANTHROPIC_API_KEY",
+    "model_key_with_url": "ANTHROPIC_AUTH_TOKEN",
+    "model": [
+      "ANTHROPIC_MODEL",
+      "ANTHROPIC_DEFAULT_SONNET_MODEL",
+      "ANTHROPIC_DEFAULT_OPUS_MODEL",
+      "ANTHROPIC_DEFAULT_HAIKU_MODEL"
+    ]
+  },
+  "unset_with_model_url": [
+    "ANTHROPIC_API_KEY",
+    "CLAUDE_CODE_OAUTH_TOKEN"
+  ],
+  "extra_env": {
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "DISABLE_AUTOUPDATER": "1",
+    "API_TIMEOUT_MS": "3000000"
+  },
+  "seed_json": {
+    "${HOME}/.claude.json": {
+      "hasCompletedOnboarding": true,
+      "bypassPermissionsModeAccepted": true,
+      "hasTrustDialogAccepted": true,
+      "projects": {
+        "${AGENT_WORKSPACE}": {
+          "hasTrustDialogAccepted": true
+        }
+      }
+    },
+    "${HOME}/.claude/settings.json": {
+      "skipDangerousModePermissionPrompt": true,
+      "env": {
+        "DISABLE_AUTOUPDATER": "1"
+      }
+    }
+  }
+}

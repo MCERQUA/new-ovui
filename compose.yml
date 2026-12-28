@@ -1,0 +1,99 @@
+services:
+  supertonic:
+    build: plugins/voice-supertonic/container
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8765/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  agent:
+    image: new-ovui/agent:dev
+    build:
+      context: agent
+      args:
+        AGENT_CLI: ${AGENT_CLI:-claude}
+        CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-2.1.358}
+    init: true
+    environment:
+      - AGENT_CLI=${AGENT_CLI:-claude}
+      - AGENT_COMMAND=${AGENT_COMMAND:-}
+      - AGENT_MODEL_URL=${AGENT_MODEL_URL:-}
+      - AGENT_MODEL_KEY=${AGENT_MODEL_KEY:-}
+      - AGENT_MODEL=${AGENT_MODEL:-}
+      - AGENT_API_KEY=${AGENT_API_KEY:-}
+      - OPENVOICEUI_URL=http://openvoiceui:5001
+      - AGENT_BRIDGE_HOST=0.0.0.0
+      - AGENT_BRIDGE_PORT=18797
+      - AGENT_TOKEN_FILE=/run/agent-bridge/token
+    ports:
+      - "127.0.0.1:${AGENT_BRIDGE_HOST_PORT:-18798}:18797"
+    volumes:
+      - agent-bridge-token:/run/agent-bridge
+      - agent-workspace:/workspace
+      - agent-state:/var/lib/agent-bridge
+      # Bundled agent skills, read-only; entrypoint.sh links them into the CLI's skills folder.
+      - ./agent/skills:/usr/local/share/agent/skills:ro
+      - canvas-pages:/workspace/canvas-pages
+      - uploads:/workspace/uploads
+      - transcripts:/workspace/transcripts
+      - generated-music:/workspace/generated_music
+      - music:/workspace/music
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import pathlib, urllib.request; tok = pathlib.Path('/run/agent-bridge/token').read_text().strip(); req = urllib.request.Request('http://127.0.0.1:18797/health', headers={'Authorization': 'Bearer ' + tok}); r = urllib.request.urlopen(req, timeout=5); assert r.status == 200",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  openvoiceui:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - SUPERTONIC_API_URL=http://supertonic:8765
+      - AGENT_BRIDGE_URL=http://agent:18797
+      - AGENT_TOKEN_FILE=/run/agent-bridge/token
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-5001}:${PORT:-5001}"
+    volumes:
+      - openvoiceui-runtime:/app/runtime
+      # The same work folder the agent works in: START.md, knowledge/, projects/ ...
+      - agent-workspace:/app/runtime/workspace
+      - agent-bridge-token:/run/agent-bridge:ro
+      - canvas-pages:/app/runtime/canvas-pages
+      - uploads:/app/runtime/uploads
+      - transcripts:/app/runtime/transcripts
+      - generated-music:/app/runtime/generated_music
+      - music:/app/runtime/music
+    depends_on:
+      supertonic:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5001/health/ready', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  openvoiceui-runtime:
+  agent-bridge-token:
+  agent-workspace:
+  agent-state:
+  canvas-pages:
+  uploads:
+  transcripts:
+  generated-music:
+  music:

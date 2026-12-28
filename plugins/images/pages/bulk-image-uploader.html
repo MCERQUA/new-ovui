@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<!-- openvoiceui-version: 2026-12-27-quiet-when-closed -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="page-icon" content="upload">
+<title>Upload Center</title>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0a0a;--bg-1:#111113;--bg-2:#19191b;--bg-3:#222225;
+  --border:#2a2a2d;--border-h:#3a3a3d;
+  --tx:#ececef;--tx-2:#a0a0a6;--tx-3:#6e6e76;
+  --blue:#3b82f6;--blue-dim:rgba(59,130,246,.1);--blue-glow:rgba(59,130,246,.08);
+  --green:#22c55e;--green-dim:rgba(34,197,94,.1);
+  --red:#ef4444;--red-dim:rgba(239,68,68,.1);
+  --amber:#f59e0b;--amber-dim:rgba(245,158,11,.1);
+  --cyan:#06b6d4;--cyan-dim:rgba(6,182,212,.1);
+  --r:8px;--r-lg:12px;
+}
+html{font-size:15px;background:var(--bg)}
+body{
+  font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  background:var(--bg);color:var(--tx-2);
+  min-height:100vh;padding:16px;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ── Layout ── */
+.container{max-width:920px;margin:0 auto}
+
+/* ── Header ── */
+.hdr{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.hdr-left{display:flex;align-items:center;gap:12px}
+.hdr-icon{width:38px;height:38px;background:var(--blue-dim);border:1px solid rgba(59,130,246,.2);border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.hdr-icon svg{width:20px;height:20px;stroke:var(--blue);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hdr h1{font-size:1.15rem;font-weight:600;color:var(--tx);letter-spacing:-.01em}
+.hdr-sub{font-size:.75rem;color:var(--tx-3)}
+.stor{display:flex;align-items:center;gap:8px;font-size:.73rem;color:var(--tx-3)}
+.stor-bar{width:80px;height:4px;background:var(--bg-3);border-radius:2px;overflow:hidden}
+.stor-fill{height:100%;background:var(--blue);border-radius:2px;transition:width .4s}
+
+/* ── Drop Zone ── */
+.drop{
+  border:1.5px dashed var(--border);border-radius:var(--r-lg);
+  padding:36px 20px;text-align:center;cursor:pointer;
+  transition:all .2s;position:relative;margin-bottom:20px;
+  background:var(--bg-1);
+}
+.drop:hover,.drop.hover{border-color:var(--blue);background:var(--blue-glow)}
+.drop.hover{border-style:solid;box-shadow:0 0 0 4px rgba(59,130,246,.06)}
+.drop-ic{
+  width:48px;height:48px;margin:0 auto 12px;
+  background:var(--bg-2);border:1px solid var(--border);border-radius:12px;
+  display:flex;align-items:center;justify-content:center;
+}
+.drop-ic svg{width:22px;height:22px;stroke:var(--tx-3);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:stroke .2s}
+.drop:hover .drop-ic svg,.drop.hover .drop-ic svg{stroke:var(--blue)}
+.drop h2{font-size:.92rem;color:var(--tx);font-weight:600;margin-bottom:2px}
+.drop p{font-size:.78rem;color:var(--tx-3);margin-bottom:14px}
+.drop-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.btn{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:7px 16px;border-radius:6px;border:1px solid var(--border);
+  background:var(--bg-2);color:var(--tx);font-size:.78rem;font-weight:500;
+  cursor:pointer;transition:all .15s;white-space:nowrap;
+}
+.btn:hover{border-color:var(--border-h);background:var(--bg-3)}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.pri:hover{background:#2563eb}
+.btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.drop-hint{font-size:.68rem;color:var(--tx-3);margin-top:10px}
+.drop-hint kbd{background:var(--bg-3);border:1px solid var(--border);border-radius:3px;padding:0 4px;font-family:inherit;font-size:.9em}
+input[type="file"]{display:none}
+
+/* ── Queue ── */
+.queue{margin-bottom:20px;display:none}
+.queue.on{display:block}
+.lbl{font-size:.72rem;font-weight:600;color:var(--tx-3);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.lbl .ct{background:var(--blue-dim);color:var(--blue);padding:0 7px;border-radius:8px;font-size:.85em}
+.q-list{display:flex;flex-direction:column;gap:4px}
+.qi{
+  display:grid;grid-template-columns:36px 1fr auto auto;align-items:center;gap:10px;
+  background:var(--bg-1);border:1px solid var(--border);border-radius:var(--r);
+  padding:8px 12px;transition:border-color .15s;
+}
+.qi:hover{border-color:var(--border-h)}
+.qi-ic{
+  width:36px;height:36px;border-radius:6px;
+  display:flex;align-items:center;justify-content:center;
+  overflow:hidden;flex-shrink:0;
+}
+.qi-ic img{width:100%;height:100%;object-fit:cover;border-radius:6px}
+.qi-ic svg{width:18px;height:18px;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.qi-ic.t-img{background:var(--blue-dim)}.qi-ic.t-img svg{stroke:var(--blue)}
+.qi-ic.t-doc{background:var(--cyan-dim)}.qi-ic.t-doc svg{stroke:var(--cyan)}
+.qi-ic.t-aud{background:var(--amber-dim)}.qi-ic.t-aud svg{stroke:var(--amber)}
+.qi-ic.t-vid{background:var(--red-dim)}.qi-ic.t-vid svg{stroke:var(--red)}
+.qi-ic.t-code{background:var(--green-dim)}.qi-ic.t-code svg{stroke:var(--green)}
+.qi-ic.t-3d{background:rgba(0,136,255,.12)}.qi-ic.t-3d svg{stroke:#0088ff}
+.qi-ic.t-oth{background:rgba(255,255,255,.04)}.qi-ic.t-oth svg{stroke:var(--tx-3)}
+.qi-body{min-width:0}
+.qi-name{font-size:.8rem;color:var(--tx);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qi-row{display:flex;align-items:center;gap:8px;margin-top:3px}
+.qi-size{font-size:.7rem;color:var(--tx-3);white-space:nowrap}
+.qi-bar{flex:1;height:3px;background:var(--bg-3);border-radius:2px;overflow:hidden;min-width:60px}
+.qi-bar-f{height:100%;border-radius:2px;transition:width .12s linear;background:var(--blue)}
+.qi-bar-f.ok{background:var(--green)}.qi-bar-f.err{background:var(--red)}
+.qi-st{font-size:.72rem;font-weight:600;white-space:nowrap;min-width:36px;text-align:right}
+.qi-st.up{color:var(--blue)}.qi-st.ok{color:var(--green)}.qi-st.err{color:var(--red)}
+.q-btn{
+  width:26px;height:26px;display:flex;align-items:center;justify-content:center;
+  border-radius:5px;border:none;background:none;color:var(--tx-3);cursor:pointer;transition:all .12s;
+}
+.q-btn:hover{background:var(--bg-3);color:var(--tx)}
+.q-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ── Filters ── */
+.gal-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.tabs{display:flex;gap:2px;background:var(--bg-1);border:1px solid var(--border);border-radius:var(--r);padding:2px;flex-wrap:wrap}
+.tab{
+  padding:5px 12px;border-radius:6px;border:none;
+  background:none;color:var(--tx-3);font-size:.75rem;font-weight:500;
+  cursor:pointer;transition:all .15s;white-space:nowrap;
+}
+.tab:hover{color:var(--tx-2)}
+.tab.on{background:var(--bg-3);color:var(--tx)}
+.tab .n{font-size:.85em;opacity:.6;margin-left:3px}
+.search{
+  display:flex;align-items:center;gap:6px;
+  background:var(--bg-1);border:1px solid var(--border);border-radius:var(--r);
+  padding:5px 10px;transition:border-color .15s;
+}
+.search:focus-within{border-color:var(--blue)}
+.search svg{width:14px;height:14px;stroke:var(--tx-3);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.search input{background:none;border:none;outline:none;color:var(--tx);font-size:.78rem;width:120px}
+.search input::placeholder{color:var(--tx-3)}
+
+/* ── Gallery Grid ── */
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(140px,1fr));
+  gap:8px;margin-bottom:20px;
+}
+.card{
+  background:var(--bg-1);border:1px solid var(--border);border-radius:var(--r);
+  overflow:hidden;cursor:pointer;transition:all .15s;
+}
+.card:hover{border-color:var(--border-h);transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.card-thumb{
+  width:100%;aspect-ratio:1;background:var(--bg-2);
+  display:flex;align-items:center;justify-content:center;
+  overflow:hidden;position:relative;
+}
+.card-thumb img{width:100%;height:100%;object-fit:cover}
+.card-thumb .ct-ic{display:flex;flex-direction:column;align-items:center;gap:4px}
+.card-thumb .ct-ic svg{width:28px;height:28px;fill:none;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.card-thumb .ct-ext{font-size:.6rem;font-weight:700;text-transform:uppercase;padding:1px 5px;border-radius:3px}
+.card-info{padding:7px 9px}
+.card-name{font-size:.72rem;color:var(--tx);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-meta{font-size:.65rem;color:var(--tx-3);display:flex;justify-content:space-between;margin-top:1px}
+.vid-tile{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:#000}
+.vid-tile .play{width:40px;height:40px;border-radius:50%;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.4);display:flex;align-items:center;justify-content:center}
+.vid-tile .play svg{width:16px;height:16px;fill:var(--red);stroke:none;margin-left:2px}
+.vid-tile .vt-l{font-size:.62rem;color:var(--tx-3)}
+.more{display:none;width:100%;min-height:44px;margin:0 0 20px;justify-content:center}
+.more.on{display:flex}
+.card-badge{
+  position:absolute;top:5px;right:5px;padding:1px 6px;border-radius:3px;
+  font-size:.58rem;font-weight:700;text-transform:uppercase;
+  background:rgba(0,0,0,.6);backdrop-filter:blur(4px);
+}
+
+/* Type colors */
+.c-img{color:var(--blue);stroke:var(--blue)}.bg-img{background:var(--blue-dim)}
+.c-doc{color:var(--cyan);stroke:var(--cyan)}.bg-doc{background:var(--cyan-dim)}
+.c-aud{color:var(--amber);stroke:var(--amber)}.bg-aud{background:var(--amber-dim)}
+.c-vid{color:var(--red);stroke:var(--red)}.bg-vid{background:var(--red-dim)}
+.c-code{color:var(--green);stroke:var(--green)}.bg-code{background:var(--green-dim)}
+.c-oth{color:var(--tx-3);stroke:var(--tx-3)}.bg-oth{background:rgba(255,255,255,.04)}
+
+/* ── Empty ── */
+.empty{text-align:center;padding:48px 20px;color:var(--tx-3)}
+.empty svg{width:40px;height:40px;stroke:var(--border);fill:none;stroke-width:1.2;margin-bottom:10px;stroke-linecap:round;stroke-linejoin:round}
+.empty p{font-size:.82rem}
+
+/* ── Storage ── */
+.stor-card{background:var(--bg-1);border:1px solid var(--border);border-radius:var(--r-lg);padding:14px 16px;margin-bottom:20px}
+.stor-main{width:100%;height:6px;background:var(--bg-3);border-radius:3px;overflow:hidden;display:flex;margin-top:8px}
+.stor-main>div{height:100%;transition:width .4s}
+.stor-rows{display:flex;flex-direction:column;gap:4px;margin-top:10px}
+.stor-row{display:flex;align-items:center;gap:8px;font-size:.73rem}
+.stor-row .d{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.stor-row .l{flex:1;color:var(--tx-2)}
+.stor-row .v{color:var(--tx-3);font-variant-numeric:tabular-nums}
+
+/* ── Lightbox ── */
+.lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;z-index:200;backdrop-filter:blur(4px)}
+.lb.on{display:flex}
+.lb img,.lb video,.lb audio{max-width:90vw;max-height:82vh;border-radius:6px}
+.lb-x{position:absolute;top:14px;right:14px;width:32px;height:32px;background:rgba(255,255,255,.08);border:none;border-radius:6px;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.lb-x svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.lb-bar{
+  position:absolute;bottom:14px;left:50%;transform:translateX(-50%);
+  background:var(--bg-1);border:1px solid var(--border);border-radius:var(--r);
+  padding:8px 14px;display:flex;align-items:center;gap:10px;font-size:.78rem;
+}
+.lb-bar .nm{color:var(--tx);font-weight:500}
+.lb-bar .sz{color:var(--tx-3)}
+.lb-btn{
+  padding:4px 10px;border-radius:5px;border:1px solid var(--border);
+  background:var(--bg-2);color:var(--tx);font-size:.75rem;cursor:pointer;
+  display:inline-flex;align-items:center;gap:4px;text-decoration:none;transition:all .12s;
+}
+.lb-btn:hover{border-color:var(--border-h);background:var(--bg-3)}
+.lb-btn svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ── Toast ── */
+.toast{
+  position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(60px);
+  background:var(--bg-2);border:1px solid var(--border);color:var(--tx);
+  padding:8px 18px;border-radius:var(--r);font-size:.78rem;font-weight:500;
+  box-shadow:0 8px 24px rgba(0,0,0,.5);transition:transform .25s;z-index:300;pointer-events:none;
+}
+.toast.on{transform:translateX(-50%) translateY(0)}
+
+/* ── Waiting for the phone to hand over the picked file ── */
+.pick-wait{display:none;align-items:center;gap:10px;background:var(--bg-1);border:1px solid rgba(59,130,246,.35);border-radius:var(--r);padding:10px 12px;margin-bottom:20px}
+.pick-wait.on{display:flex}
+.pick-wait .spin{width:18px;height:18px;border:2px solid var(--bg-3);border-top-color:var(--blue);border-radius:50%;animation:pw-spin .8s linear infinite;flex-shrink:0}
+.pick-wait.stuck .spin{animation:none;border-color:var(--amber)}
+.pick-wait .pw-t{flex:1;min-width:0;font-size:.78rem;color:var(--tx)}
+.pick-wait .pw-s{display:block;font-size:.7rem;color:var(--tx-3);margin-top:2px}
+.pick-wait .btn{min-height:36px}
+@keyframes pw-spin{to{transform:rotate(360deg)}}
+
+/* ── Responsive ── */
+@media(max-width:640px){
+  body{padding:12px}
+  .hdr{flex-direction:column;align-items:flex-start}
+  .drop{padding:28px 16px}
+  .drop-btns{flex-direction:column;align-items:stretch}
+  .btn{justify-content:center}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
+  .gal-hdr{flex-direction:column;align-items:stretch}
+  .tabs{overflow-x:auto;flex-wrap:nowrap}
+  .search input{width:100%}
+  .qi{grid-template-columns:32px 1fr auto;gap:8px}
+  .qi .q-btn{display:none}
+}
+@media(max-width:380px){
+  .grid{grid-template-columns:repeat(2,1fr)}
+}
+
+/* ── Touch and reading sizes ── */
+.btn,.tab,.lb-btn{min-height:44px}
+.tab{min-width:44px;font-size:.8rem}
+.lb-btn{font-size:.8rem;padding:4px 14px}
+.q-btn{width:44px;height:44px;flex-shrink:0}
+.q-btn svg{width:18px;height:18px}
+.hdr-sub,.stor,.lbl,.drop-hint,.card-name,.card-meta,.stor-row,.qi-size,.pick-wait .pw-s{font-size:.8rem}
+.card-badge,.card-thumb .ct-ext,.vid-tile .vt-l{font-size:.8rem}
+.search{min-height:44px}
+.search input{font-size:16px;min-height:44px}
+.lb-x{width:44px;height:44px}
+.pick-wait .btn{min-height:44px}
+.gal-hdr .tabs{max-width:100%}
+.tabs .tab{flex:0 0 auto}
+.toast{visibility:hidden;transition:transform .25s,visibility .25s}
+.toast.on{visibility:visible}
+.empty p{font-size:.9rem;line-height:1.5}
+.qi-err{grid-column:1/-1;display:none;font-size:.8rem;color:var(--red);line-height:1.4;overflow-wrap:anywhere}
+.qi.failed .qi-err{display:block}
+.err-line{display:none;background:var(--red-dim);border:1px solid rgba(239,68,68,.35);border-radius:var(--r);color:var(--tx);padding:10px 12px;margin-bottom:16px;font-size:.85rem;align-items:center;gap:10px;justify-content:space-between}
+.err-line.on{display:flex}
+.toast{max-width:calc(100vw - 32px);text-align:center;font-size:.85rem}
+.lb-bar{max-width:calc(100vw - 20px);width:max-content;flex-wrap:wrap;justify-content:center}
+.lb-bar .nm{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;padding:20px;z-index:400}
+.dlg.on{display:flex}
+.dlg-box{background:var(--bg-1);border:1px solid var(--border-h);border-radius:var(--r-lg);padding:18px;width:100%;max-width:420px}
+.dlg-box h3{font-size:1rem;color:var(--tx);margin-bottom:6px}
+.dlg-box p{font-size:.85rem;margin-bottom:12px;line-height:1.45}
+.dlg-box input{width:100%;min-height:44px;font-size:16px;background:var(--bg);border:1px solid var(--border-h);border-radius:var(--r);color:var(--tx);padding:8px 12px;margin-bottom:12px}
+.dlg-btns{display:flex;gap:8px;justify-content:flex-end}
+@media(max-width:640px){
+  .gal-hdr{flex-wrap:nowrap}
+  .qi{grid-template-columns:32px minmax(0,1fr) auto auto}
+  .qi .q-btn{display:flex}
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+<!-- Header -->
+<div class="hdr">
+  <div class="hdr-left">
+    <div class="hdr-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7.5 13v2.5a2 2 0 0 0 2 2h5a2 2 0 0 0 2-2V13"/><line x1="12" y1="15" x2="12" y2="7.5"/><polyline points="9 10 12 7 15 10"/></svg></div>
+    <div><h1>Upload Center</h1><div class="hdr-sub">Get files into your workspace</div></div>
+  </div>
+  <div class="stor" id="storPill"><span id="storLabel"></span></div>
+</div>
+
+<!-- Drop Zone -->
+<div class="drop" id="drop" tabindex="0" role="button" aria-label="Drop files here or click to browse">
+  <div class="drop-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7.5 13v2.5a2 2 0 0 0 2 2h5a2 2 0 0 0 2-2V13"/><line x1="12" y1="15" x2="12" y2="7.5"/><polyline points="9 10 12 7 15 10"/></svg></div>
+  <h2>Drop files here</h2>
+  <p>Photos, documents, audio and video from this device</p>
+  <div class="drop-btns">
+    <button class="btn pri" onclick="pickOpen('fi')"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Browse Files</button>
+    <button class="btn" onclick="pickOpen('fo')"><svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Folder</button>
+    <button class="btn" onclick="urlImport()"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Web address</button>
+  </div>
+  <div class="drop-hint">You can also drag files here or paste them</div>
+  <input type="file" id="fi" multiple>
+  <input type="file" id="fo" webkitdirectory multiple>
+</div>
+
+<!-- Waiting for the phone to hand over what was picked (iPhone videos take a while) -->
+<div class="pick-wait" id="pickWait" role="status" aria-live="polite"><div class="spin"></div><div class="pw-t"><span id="pwMsg">Getting your file from your phone...</span><span class="pw-s" id="pwSub"></span></div><button class="btn" onclick="pickDone()">Hide</button></div>
+
+<!-- Upload Queue -->
+<div class="queue" id="queue">
+  <div class="lbl">Uploading <span class="ct" id="qCt">0</span></div>
+  <div class="q-list" id="qList"></div>
+</div>
+
+<!-- Storage -->
+<div class="stor-card" id="storCard" style="display:none">
+  <div class="lbl">Storage</div>
+  <div class="stor-main" id="storBar"></div>
+  <div class="stor-rows" id="storRows"></div>
+</div>
+
+<div class="err-line" id="loadErr" role="alert"><span id="loadErrMsg"></span><button class="btn" onclick="init()">Try again</button></div>
+
+<!-- Gallery -->
+<div class="gal-hdr">
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" id="srch" placeholder="Search files..." aria-label="Search files"></div>
+</div>
+<div class="grid" id="grid"></div>
+<button class="btn more" id="more" onclick="showMore()">Load more images</button>
+<div class="empty" id="empty" style="display:none"><svg viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg><p id="emptyMsg">No files yet. Tap Browse Files above to add the first one.</p></div>
+
+<!-- Lightbox -->
+<div class="lb" id="lb"><button class="lb-x" onclick="lbClose()" aria-label="Close"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button><div id="lbC"></div><div class="lb-bar" id="lbBar"></div></div>
+
+<div class="dlg" id="urlDlg" role="dialog" aria-modal="true" aria-labelledby="urlTitle">
+  <form class="dlg-box" id="urlForm">
+    <h3 id="urlTitle">Add a file from a web address</h3>
+    <p>Paste the link to the file itself. Some websites do not allow copying; if so, save the file to this device and use Browse Files.</p>
+    <input type="url" id="urlIn" placeholder="https://..." autocomplete="off">
+    <div class="dlg-btns"><button type="button" class="btn" id="urlCancel">Cancel</button><button type="submit" class="btn pri">Add file</button></div>
+  </form>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+</div>
+
+<!-- a sound or video left playing here is paused when the app closes the canvas -->
+<script src="/pages/_shared/song-kit.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const IMG=new Set('jpg jpeg png gif webp bmp tiff svg heic heif avif'.split(' '));
+const DOC=new Set('pdf docx xlsx pptx txt md csv log'.split(' '));
+const AUD=new Set('mp3 wav ogg flac m4a aac'.split(' '));
+const VID=new Set('mp4 webm mov avi mkv m4v 3gp hevc'.split(' '));
+const COD=new Set('py js ts json yaml yml html css'.split(' '));
+const D3D=new Set('glb gltf obj fbx stl 3ds dae ply usdz blend mtl hdr exr'.split(' '));
+
+let files=[],filter='all',qid=0,ups=[];
+
+function ext(n){return(n.split('.').pop()||'').toLowerCase()}
+function cat(e){return IMG.has(e)?'img':D3D.has(e)?'3d':DOC.has(e)?'doc':AUD.has(e)?'aud':VID.has(e)?'vid':COD.has(e)?'code':'oth'}
+function sz(b){if(!b)return'0 B';const k=1024,s=['B','KB','MB','GB'],i=Math.floor(Math.log(b)/Math.log(k));return(b/Math.pow(k,i)).toFixed(i?1:0)+' '+s[i]}
+function ago(t){const d=Date.now()/1000-t;return d<60?'now':d<3600?Math.floor(d/60)+'m':d<86400?Math.floor(d/3600)+'h':d<604800?Math.floor(d/86400)+'d':new Date(t*1000).toLocaleDateString()}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+let _toastT=null;
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(_toastT);_toastT=setTimeout(()=>t.classList.remove('on'),4e3)}
+async function copyText(text){
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const ta=document.createElement('textarea');
+  ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
+  document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy')}finally{ta.remove()}
+}
+async function mintShareUrl(pathOrUrl){
+  let path=String(pathOrUrl||'').trim();
+  if(/^https?:\/\//i.test(path)){
+    try{path=decodeURIComponent(new URL(path).pathname)}catch(e){}
+  }
+  const r=await (window.authFetch||fetch)('/api/uploads/share-link',{
+    method:'POST',
+    credentials:'same-origin',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({path})
+  });
+  if(r.status===204){
+    const abs=path.startsWith('/')?location.origin+path:location.origin+'/uploads/'+path;
+    return {url:abs,ttl_s:0,signed:false};
+  }
+  let d={};try{d=await r.json()}catch(e){}
+  if(!r.ok||!d.url){
+    const msg=d.error||(r.status===401?'Sign in again to copy a signed link':'Could not create signed link ('+r.status+')');
+    const err=new Error(msg);err.status=r.status;throw err;
+  }
+  return {url:d.url,ttl_s:d.ttl_s||0,signed:true};
+}
+async function cpUrl(pathOrUrl){
+  try{
+    let minted;
+    if(navigator.clipboard&&navigator.clipboard.write&&typeof ClipboardItem==='function'){
+      const p=mintShareUrl(pathOrUrl);
+      try{
+        await navigator.clipboard.write([new ClipboardItem({'text/plain':p.then(d=>new Blob([d.url],{type:'text/plain'}))})]);
+        minted=await p;
+      }catch(_clipErr){
+        minted=await p;
+        await copyText(minted.url);
+      }
+    }else{
+      minted=await mintShareUrl(pathOrUrl);
+      await copyText(minted.url);
+    }
+    if(minted.signed){
+      const days=minted.ttl_s?Math.round(minted.ttl_s/86400):0;
+      toast(days>=1?'Signed link copied ('+days+'d)':'Signed link copied');
+    }else{
+      toast('Web address copied');
+    }
+  }catch(err){
+    toast((err&&err.message)||'Could not copy signed link');
+  }
+}
+
+// SVG icons per type
+const IC={
+  img:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+  doc:'<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+  aud:'<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+  vid:'<svg viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>',
+  code:'<svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
+  '3d':'<svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>',
+  oth:'<svg viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>'
+};
+const COLORS={img:'var(--blue)',doc:'var(--cyan)',aud:'var(--amber)',vid:'var(--red)',code:'var(--green)','3d':'#0088ff',oth:'var(--tx-3)'};
+
+// ── Drag & Drop ──
+let dc=0;const dz=$('drop');
+document.addEventListener('dragenter',e=>{e.preventDefault();dc++;dz.classList.add('hover')});
+document.addEventListener('dragleave',e=>{e.preventDefault();dc--;if(dc<=0){dc=0;dz.classList.remove('hover')}});
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',e=>{e.preventDefault();dc=0;dz.classList.remove('hover');if(e.dataTransfer.files.length)handle(e.dataTransfer.files)});
+dz.addEventListener('click',e=>{if(!e.target.closest('button,input'))pickOpen('fi')});
+dz.addEventListener('keydown',e=>{if(e.target===dz&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pickOpen('fi')}});
+// ── File picker ──
+// iPhone: after the checkmark in the Photos picker, iOS still has to get a VIDEO ready (copy it out
+// of the library, download it from iCloud if it is not on the phone) before the page is given the
+// file. Photos come back at once; a video can take many seconds, and if iOS gives up it hands back
+// nothing. The page used to show nothing at all during that wait, so a video looked like a dead tap.
+// Now a "getting your file" row shows once the picker has closed, and stays until the file arrives,
+// the picker reports a cancel, or the person hides it.
+let pick=null;
+function pickOpen(which){pickDone();pick={back:0,t:setInterval(pickTick,500)};$(which).click()}
+function pickTick(){
+  if(!pick)return;
+  if(document.hidden){pick.back=0;return}                 // picker sheet still up
+  if(!pick.back){pick.back=Date.now();return}
+  const s=Math.round((Date.now()-pick.back)/1000);if(s<2)return;
+  const w=$('pickWait');w.classList.add('on');
+  if(s<120){
+    w.classList.remove('stuck');
+    $('pwMsg').textContent='Getting your file from your phone... '+s+'s';
+    $('pwSub').textContent='Videos can take a minute while your phone gets them ready. Keep this page open — the upload starts by itself.';
+  }else{
+    w.classList.add('stuck');
+    $('pwMsg').textContent='Nothing has come through from your phone yet';
+    $('pwSub').textContent='If the video is stored in iCloud, open it in the Photos app first so it downloads, then pick it again.';
+  }
+}
+function pickDone(){if(pick){clearInterval(pick.t);pick=null}const w=$('pickWait');if(w)w.classList.remove('on','stuck')}
+function onPicked(e){
+  const inp=e.target;
+  if(!inp.files||!inp.files.length)return;              // 'input' and 'change' both fire; take the first
+  pickDone();
+  try{handle(inp.files)}catch(err){toast('Could not add that file: '+(err&&err.message||err))}
+  inp.value='';
+}
+['fi','fo'].forEach(k=>{
+  $(k).addEventListener('change',onPicked);
+  $(k).addEventListener('input',onPicked);
+  $(k).addEventListener('cancel',()=>{pickDone();toast('Nothing was selected')});
+});
+
+// ── Clipboard ──
+document.addEventListener('paste',e=>{
+  const items=e.clipboardData?.items;if(!items)return;
+  const f=[];for(const i of items)if(i.kind==='file'){const file=i.getAsFile();if(file)f.push(file)}
+  if(f.length){e.preventDefault();handle(f)}
+});
+
+// ── URL Import ──
+function urlImport(){$('urlIn').value='';$('urlDlg').classList.add('on');$('urlIn').focus()}
+function urlClose(){$('urlDlg').classList.remove('on')}
+$('urlCancel').onclick=urlClose;
+$('urlDlg').onclick=e=>{if(e.target===$('urlDlg'))urlClose()};
+$('urlForm').onsubmit=e=>{e.preventDefault();const u=$('urlIn').value.trim();if(!u)return;urlClose();urlFetch(u)};
+function urlFetch(u){
+  const id=++qid,name=u.split('/').pop().split('?')[0]||'download';
+  addQI(id,name,0,'oth');
+  setQI(id,-1,'dl');
+  fetch(u).then(r=>{if(!r.ok)throw new Error('That address answered with error '+r.status);return r.blob()},
+    ()=>{throw new Error('That website does not let this page copy the file. Save it to this device, then use Browse Files.')})
+  .then(b=>{upload(new File([b],name,{type:b.type}),id)})
+  .catch(e=>setQI(id,0,'err',e.message));
+}
+
+// ── Concurrency-limited upload queue (max 3 simultaneous) ──
+const MAX_CONCURRENT=3;
+let activeUploads=0;
+const pendingQueue=[];
+
+function handle(fl){Array.from(fl).forEach(f=>{
+  const id=++qid;
+  try{addQI(id,f.name||'upload',f.size,cat(ext(f.name||'')),f);enqueue(f,id)}
+  catch(err){if(!$('qi'+id))addQI(id,f.name||'upload',f.size||0,'oth');setQI(id,0,'err',(err&&err.message)||'Could not add this file')}
+})}
+
+function enqueue(file,id,retries){
+  pendingQueue.push({file,id,retries:retries||0});
+  drainQueue();
+}
+
+function drainQueue(){
+  if(Date.now()<pauseUntil)return;   // the server asked us to wait: see tryLater
+  while(activeUploads<MAX_CONCURRENT&&pendingQueue.length>0){
+    const job=pendingQueue.shift();
+    activeUploads++;
+    upload(job.file,job.id,job.retries);
+  }
+}
+
+// ── Upload ──
+// WebKit bug 319985 (Safari/iOS 26.5+): a picker File handed to fetch/XHR can go out as
+// Content-Length: 0 with no error (iPhone uploads on tenant-i 2026-09-30 all arrived empty).
+// The page can still read the bytes, so send a copy of them, never the File itself.
+// 2026-11-14: a Blob made from those bytes and put in FormData still went out EMPTY on WebKit
+// (iPhone-emulated WebKit, canary tenant: 5 of 10 uploads landed as 0-byte files while the page said
+// "Done", and every >90 MB slice was refused as "Empty slice"). So the request body is now built
+// by hand as one plain byte array (multipart/form-data) — no Blob anywhere on the way out — and
+// a "Done" is only shown when the server says it received the same number of bytes.
+async function readIntoMemory(file){
+  const name=file.name||'upload';let buf;
+  try{buf=await file.arrayBuffer()}catch(e){throw new Error(name+' could not be read — re-attach it and try again')}
+  if(!buf.byteLength)throw new Error(name+' came back empty — re-attach it and try again');
+  return buf;
+}
+function multipartBody(fields,fileName,bytes,type){
+  const bd='----ovuUpload'+Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,'0')).join('');
+  const enc=new TextEncoder(),q=s=>String(s).replace(/["\r\n]/g,'_'),parts=[];
+  fields.forEach(([k,v])=>parts.push(enc.encode(`--${bd}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`)));
+  parts.push(enc.encode(`--${bd}\r\nContent-Disposition: form-data; name="file"; filename="${q(fileName)}"\r\nContent-Type: ${type||'application/octet-stream'}\r\n\r\n`));
+  parts.push(new Uint8Array(bytes));
+  parts.push(enc.encode(`\r\n--${bd}--\r\n`));
+  const out=new Uint8Array(parts.reduce((n,p)=>n+p.byteLength,0));let o=0;
+  parts.forEach(p=>{out.set(p,o);o+=p.byteLength});
+  return{body:out,contentType:'multipart/form-data; boundary='+bd};
+}
+// ── Large files (phone videos): sliced upload ──
+// The front door (Cloudflare) refuses any single request over ~100 MB, so a file bigger than
+// CHUNK_OVER goes up as CHUNK_SIZE slices to /api/upload/chunk, which stitches them together on
+// the server. Each slice is read into memory on its own (same WebKit empty-body workaround as
+// above), so a 1 GB video never has to fit in the phone's memory at once.
+// The upload is STARTED first (/api/upload/chunk/start), with the grant the server embedded in
+// this page when it served it to a signed-in viewer (plus the session token / cookie when there
+// is one). Start fixes the file's size and returns a signed upload_id; the slices carry only
+// that id, so an upload that outlives the login token still finishes.
+const CHUNK_OVER=90*1024*1024, CHUNK_SIZE=8*1024*1024;
+// ── A refused or lost upload ──
+// Sign-in being renewed, a limit, no room, no signal: a pause can cure these, so the queue waits and carries on by
+// itself. What still does not go up is named, kept, and offered again. Nothing chosen is ever dropped silently.
+const PAUSES=[5,15,30,60,60,60,60,60];   // seconds, for as long as not one file gets through
+let pauses=0,pauseUntil=0,pauseT=null,waitingWhy='';
+const waitsOf=new Map();                 // id -> times this file has waited
+const notSent=new Map();                 // id -> {file,why}
+function tryLater(file,id,why){
+  const waits=(waitsOf.get(id)||0)+1;waitsOf.set(id,waits);
+  if(waits>20)return false;
+  if(Date.now()>=pauseUntil){
+    if(pauses>=PAUSES.length)return false;
+    const ms=PAUSES[pauses++]*1000;pauseUntil=Date.now()+ms;
+    clearTimeout(pauseT);pauseT=setTimeout(()=>{pauseUntil=0;showMissing();drainQueue()},ms);
+  }
+  pendingQueue.push({file,id,retries:0});
+  setQI(id,0,'up');const s=$('qs'+id);if(s)s.textContent='Waiting';
+  waitingWhy=why;showMissing();
+  return true;
+}
+function keepForRetry(file,id,why){
+  if(!$('qi'+id))return;                 // the owner removed it from the list
+  setQI(id,0,'err','Not sent');notSent.set(id,{file,why});showMissing();
+}
+function sent(id){pauses=0;notSent.delete(id);showMissing()}
+function sendMissing(){
+  const list=[...notSent];notSent.clear();pauses=0;pauseUntil=0;
+  list.forEach(([id,x])=>{waitsOf.delete(id);setQI(id,0,'up');enqueue(x.file,id,0)});
+  showMissing();
+}
+function showMissing(){
+  let box=$('missing');
+  const waiting=pendingQueue.length>0&&Date.now()<pauseUntil;
+  if(!notSent.size&&!waiting){if(box)box.remove();return}
+  if(!box){
+    box=document.createElement('div');box.id='missing';box.setAttribute('role','alert');
+    box.style.cssText='border:1px solid var(--red);border-radius:var(--r);padding:10px 12px;margin-bottom:8px;font-size:.85rem;line-height:1.45;overflow-wrap:anywhere';
+    $('queue').insertBefore(box,$('qList'));
+  }
+  box.textContent='';
+  const line=t=>{const p=document.createElement('div');p.textContent=t;box.appendChild(p)};
+  if(waiting)line(waitingWhy+'. Trying again by itself shortly ('+pendingQueue.length+' waiting).');
+  if(!notSent.size)return;
+  line(notSent.size===1?'1 file is not uploaded:':notSent.size+' files are not uploaded:');
+  const byWhy=new Map();
+  notSent.forEach(x=>{if(!byWhy.has(x.why))byWhy.set(x.why,[]);byWhy.get(x.why).push(x.file.name||'upload')});
+  byWhy.forEach((names,why)=>line(names.join(', ')+' ('+why+')'));
+  if(window.parent===window){
+    const a=document.createElement('a');a.href='/';a.target='_blank';a.rel='noopener';a.textContent='Sign in';
+    a.style.cssText='color:inherit;display:inline-flex;align-items:center;min-height:44px;margin-right:12px';box.appendChild(a);
+  }
+  const again=document.createElement('button');again.type='button';again.textContent='Try these again';
+  again.style.cssText='min-height:44px;padding:0 14px';again.onclick=sendMissing;box.appendChild(again);
+}
+function uploadChunked(file,id){
+  let uid='';
+  const job={id,xhr:null,cancelled:false};ups.push(job);
+  const done=(ok,msg,res)=>{
+    if(job.finished)return;job.finished=true;
+    ups=ups.filter(u=>u.id!==id);activeUploads--;
+    if(ok){
+      setQI(id,100,'ok',null,res);
+      const e=ext(res.original_name||file.name);
+      files.unshift({name:res.original_name||file.name,url:res.url,size:file.size,ext:e,cat:cat(e),modified:Date.now()/1000});
+      renderThrottled();updateStorThrottled();sent(id);
+    }else if(msg==='Cancelled')setQI(id,0,'err',msg);
+    else if(!(job.wait&&tryLater(file,id,msg)))keepForRetry(file,id,msg);
+    drainQueue();
+  };
+  const sendSlice=(offset,tries)=>{
+    if(job.cancelled)return done(false,'Cancelled');
+    const end=Math.min(offset+CHUNK_SIZE,file.size);
+    file.slice(offset,end).arrayBuffer().then(buf=>{
+      if(job.cancelled)return done(false,'Cancelled');
+      if(!buf.byteLength)throw new Error(file.name+' came back empty — re-attach it and try again');
+      const xhr=new XMLHttpRequest();job.xhr=xhr;
+      xhr.upload.onprogress=e=>{if(e.lengthComputable)setQI(id,Math.min(99,Math.round((offset+e.loaded)/file.size*100)),'up')};
+      const retry=why=>{if(tries<5){setTimeout(()=>sendSlice(offset,tries+1),1500*(tries+1))}else done(false,why)};
+      xhr.onload=()=>{
+        let r={};try{r=JSON.parse(xhr.responseText)}catch(e){}
+        if(xhr.status===200&&r.url)return done(true,null,r);
+        if(xhr.status===200&&typeof r.received==='number')return sendSlice(r.received,0);
+        if(xhr.status===409&&typeof r.received==='number')return sendSlice(r.received,tries+1);
+        if(xhr.status===404||xhr.status===405)return done(false,'Files over 90 MB need a server update');
+        if(xhr.status>=400&&xhr.status<500&&xhr.status!==408&&xhr.status!==429)return done(false,r.error||('Error '+xhr.status));
+        if(xhr.status===507)job.wait=true;
+        retry(r.error||('Error '+xhr.status));
+      };
+      xhr.timeout=120000;
+      xhr.ontimeout=()=>retry('Upload timed out');
+      xhr.onerror=()=>retry('Network error');
+      xhr.onabort=()=>done(false,'Cancelled');
+      const mp=multipartBody([['upload_id',uid],['size',String(file.size)],['offset',String(offset)]],file.name,buf,'application/octet-stream');
+      xhr.open('POST','/api/upload/chunk');
+      xhr.setRequestHeader('Content-Type',mp.contentType);
+      if(window._canvasAuthToken)xhr.setRequestHeader('Authorization','Bearer '+window._canvasAuthToken);
+      xhr.send(mp.body);
+    }).catch(err=>done(false,err.message||(file.name+' could not be read — re-attach it and try again')));
+  };
+  const start=tries=>{
+    if(job.cancelled)return done(false,'Cancelled');
+    const xhr=new XMLHttpRequest();job.xhr=xhr;
+    const retry=why=>{if(tries<3){setTimeout(()=>start(tries+1),1500*(tries+1))}else done(false,why)};
+    xhr.onload=()=>{
+      let r={};try{r=JSON.parse(xhr.responseText)}catch(e){}
+      if(xhr.status===200&&r.upload_id){uid=r.upload_id;return sendSlice(0,0)}
+      if([401,429,507].includes(xhr.status)){
+        job.wait=true;return done(false,xhr.status===401?'Please sign in, your file is still here':xhr.status===429?'Too many at once':r.error||'No room right now');
+      }
+      if(xhr.status===404||xhr.status===405)return done(false,'Files over 90 MB need a server update');
+      if(xhr.status>=400&&xhr.status<500&&xhr.status!==408&&xhr.status!==429)return done(false,r.error||('Error '+xhr.status));
+      retry(r.error||('Error '+xhr.status));
+    };
+    xhr.timeout=30000;
+    xhr.ontimeout=()=>retry('Upload timed out');
+    xhr.onerror=()=>retry('Network error');
+    xhr.onabort=()=>done(false,'Cancelled');
+    xhr.open('POST','/api/upload/chunk/start');
+    xhr.setRequestHeader('Content-Type','application/json');
+    if(window._canvasAuthToken)xhr.setRequestHeader('Authorization','Bearer '+window._canvasAuthToken);
+    xhr.send(JSON.stringify({name:file.name,size:file.size,grant:window._canvasUploadGrant||''}));
+  };
+  setQI(id,0,'up');start(0);
+}
+// A refusal that a pause can cure: what to tell the owner, else ''.
+function curable(xhr){
+  if([401,429,507].indexOf(xhr.status)<0)return '';
+  try{const r=JSON.parse(xhr.responseText);if(r.code&&r.error)return r.error}catch(e){}
+  return xhr.status===429?'Too many at once':'';
+}
+function upload(file,id,retries){
+  if(file.size>CHUNK_OVER)return uploadChunked(file,id);
+  retries=retries||0;
+  const xhr=new XMLHttpRequest();ups.push({id,xhr});
+  xhr.upload.onprogress=e=>{if(e.lengthComputable)setQI(id,Math.round(e.loaded/e.total*100),'up')};
+  xhr.onabort=()=>{activeUploads--;drainQueue()};   // removed from the list while sending: free its slot
+  xhr.onload=()=>{
+    ups=ups.filter(u=>u.id!==id);
+    activeUploads--;
+    if(xhr.status>=200&&xhr.status<300){
+      let r=null;try{r=JSON.parse(xhr.responseText)}catch(e){}
+      if(r&&typeof r.file_size==='number'&&file.size&&r.file_size!==file.size){
+        // the server got fewer bytes than the file has: never call that "Done"
+        if(retries<2){setQI(id,-1,'up');setTimeout(()=>{enqueue(file,id,retries+1)},1000*(retries+1));return}
+        keepForRetry(file,id,'Arrived incomplete');drainQueue();return;
+      }
+      try{
+        if(!r||!r.url)throw new Error('no file');
+        setQI(id,100,'ok',null,r);
+        const e=ext(r.original_name||file.name);
+        files.unshift({name:r.original_name||file.name,url:r.url,size:file.size,ext:e,cat:cat(e),modified:Date.now()/1000});
+        renderThrottled();updateStorThrottled();sent(id);
+      }catch(e){keepForRetry(file,id,'The file did not arrive')}
+    }else if(curable(xhr)){
+      if(!tryLater(file,id,curable(xhr)))keepForRetry(file,id,curable(xhr));
+    }else if(retries<2&&xhr.status!==413&&xhr.status!==415){
+      setQI(id,-1,'up');
+      setTimeout(()=>{enqueue(file,id,retries+1)},1000*(retries+1));
+      return;
+    }else{
+      let m='Error '+xhr.status;try{m=JSON.parse(xhr.responseText).error||m}catch(e){}
+      keepForRetry(file,id,m);
+    }
+    drainQueue();
+  };
+  xhr.onerror=()=>{
+    ups=ups.filter(u=>u.id!==id);
+    activeUploads--;
+    if(retries<2){
+      setQI(id,-1,'up');
+      setTimeout(()=>{enqueue(file,id,retries+1)},1000*(retries+1));
+    }else if(!tryLater(file,id,'The connection dropped')){
+      keepForRetry(file,id,'Network error');
+    }
+    drainQueue();
+  };
+  readIntoMemory(file).then(buf=>{
+    if(!ups.some(u=>u.id===id)){activeUploads--;drainQueue();return} // cancelled while reading
+    const mp=multipartBody([],file.name||'upload',buf,file.type);
+    xhr.open('POST','/api/upload');
+    xhr.setRequestHeader('Content-Type',mp.contentType);
+    if(window._canvasAuthToken)xhr.setRequestHeader('Authorization','Bearer '+window._canvasAuthToken);
+    xhr.send(mp.body);
+  }).catch(err=>{
+    ups=ups.filter(u=>u.id!==id);activeUploads--;
+    keepForRetry(file,id,err.message);drainQueue();
+  });
+}
+
+// ── Queue UI ──
+function addQI(id,name,size,c,file){
+  $('queue').classList.add('on');
+  let th='';
+  if(file&&file.type&&file.type.startsWith('image/')){const u=URL.createObjectURL(file);th=`<img src="${u}" onload="try{URL.revokeObjectURL(this.src)}catch(e){}">`}
+  else th=IC[c]||IC.oth;
+  const el=document.createElement('div');el.className='qi';el.id='qi'+id;
+  el.innerHTML=`<div class="qi-ic t-${c}">${th}</div><div class="qi-body"><div class="qi-name">${esc(name)}</div><div class="qi-row"><span class="qi-size">${sz(size)}</span><div class="qi-bar"><div class="qi-bar-f" id="qb${id}"></div></div></div></div><div class="qi-st up" id="qs${id}">0%</div><button class="q-btn" title="Cancel" aria-label="Cancel or remove from this list" onclick="cancelQ(${id})"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button><div class="qi-err" id="qe${id}"></div>`;
+  $('qList').prepend(el);updQCt();
+}
+
+function setQI(id,pct,st,msg,res){
+  const b=$('qb'+id),s=$('qs'+id);if(!b||!s)return;
+  const row=$('qi'+id);if(row)row.classList.toggle('failed',st==='err');
+  if(st==='up'){b.style.width=pct+'%';b.className='qi-bar-f';s.textContent=pct+'%';s.className='qi-st up'}
+  else if(st==='dl'){b.style.width='50%';s.textContent='Fetching';s.className='qi-st up'}
+  else if(st==='ok'){
+    b.style.width='100%';b.className='qi-bar-f ok';s.textContent='Done';s.className='qi-st ok';
+    const el=$('qi'+id);if(el&&res){const a=el.querySelector('.q-btn');if(a){const b=document.createElement('button');b.className='q-btn';b.title='Copy link';b.setAttribute('aria-label','Copy link');b.innerHTML='<svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';b.onclick=()=>cpUrl(res.url);a.replaceWith(b)}}
+  }
+  else if(st==='err'){b.style.width='100%';b.className='qi-bar-f err';s.textContent='Failed';s.className='qi-st err';$('qe'+id).textContent=msg||'The upload did not finish.'}
+  updQCt();
+}
+
+function cancelQ(id){const u=ups.find(x=>x.id===id);if(u){u.cancelled=true;if(u.xhr)u.xhr.abort();ups=ups.filter(x=>x.id!==id)}const i=pendingQueue.findIndex(j=>j.id===id);if(i>=0)pendingQueue.splice(i,1);notSent.delete(id);const el=$('qi'+id);if(el)el.remove();showMissing();updQCt()}
+function updQCt(){const active=document.querySelectorAll('.qi-st.up').length;$('qCt').textContent=active;if(!document.querySelectorAll('.qi').length)$('queue').classList.remove('on')}
+
+// ── Tabs ──
+const TABS=[{k:'all',l:'All'},{k:'img',l:'Images'},{k:'3d',l:'3D Models'},{k:'doc',l:'Docs'},{k:'aud',l:'Audio'},{k:'vid',l:'Video'},{k:'code',l:'Code'}];
+function renderTabs(){
+  const cts={all:files.length};TABS.forEach(t=>{if(t.k!=='all')cts[t.k]=files.filter(f=>f.cat===t.k).length});
+  $('tabs').innerHTML=TABS.map(t=>`<button class="tab${filter===t.k?' on':''}" data-f="${t.k}" role="tab" aria-selected="${filter===t.k}">${t.l}<span class="n">${cts[t.k]||0}</span></button>`).join('');
+}
+$('tabs').onclick=e=>{const t=e.target.closest('.tab');if(!t)return;filter=t.dataset.f;shown=PAGE;render()};
+$('srch').oninput=()=>{shown=PAGE;render()};
+
+// ── Gallery ──
+// Throttled render: the upload path calls render() on EVERY completed file, and
+// render() rebuilds the ENTIRE grid innerHTML. With a large existing library
+// (100+ files) plus 3 concurrent uploads finishing rapidly, that is a full
+// 100+-card DOM teardown several times a second — it froze the tab on a bulk
+// upload to a tenant that already had 100+ images (tenant-b, 2026-07-23). Coalesce
+// the burst: at most one rebuild per ~150ms, and always render the final state.
+let _renderT=null;
+function renderThrottled(){
+  if(_renderT)return;
+  _renderT=setTimeout(()=>{_renderT=null;render();},150);
+}
+let _storT=null;
+function updateStorThrottled(){
+  if(_storT)clearTimeout(_storT);
+  _storT=setTimeout(()=>{_storT=null;updateStor();},600);
+}
+// Paged, video-free gallery (2026-12-01). The grid used to draw EVERY file in Uploads at once and
+// every video as a live <video preload=metadata src="...#t=0.1">. On a tenant with 1,352 files
+// (302 videos) an iPhone opening this page started fetching all 302 videos at once: 2.3 GB went
+// down to the phone in bursts of up to 720 MB a minute, the 200/minute limit on /uploads/ answered
+// thousands of 429s that WebKit retried (~8,000 requests a minute), and the owner's photo upload
+// never reached the server. Now the grid draws one page of cards at a time ("Show more" adds the
+// next), and a video card is a still tile that loads NOTHING; the video plays in the lightbox when
+// tapped. Images keep loading="lazy", so only cards on screen fetch.
+const PAGE=60;let shown=PAGE;
+function showMore(){shown+=PAGE;render()}
+function render(){
+  renderTabs();
+  const s=$('srch').value.toLowerCase();
+  let list=files;
+  if(filter!=='all')list=list.filter(f=>f.cat===filter);
+  if(s)list=list.filter(f=>f.name.toLowerCase().includes(s));
+  const more=$('more');
+  if(!list.length){$('grid').innerHTML='';$('empty').style.display='block';more.classList.remove('on');
+    $('emptyMsg').textContent=files.length?'Nothing here matches. Try All, or clear the search box.':'No files yet. Tap Browse Files above to add the first one.';return}
+  $('empty').style.display='none';
+  const page=list.slice(0,shown);
+  $('grid').innerHTML=page.map((f,i)=>{
+    const isImg=f.cat==='img';const e=f.ext.toUpperCase();
+    // Images render a lazy <img>; audio a compact player with preload=none (no bytes until played);
+    // videos a still tile with no media element at all, so the grid never downloads a video.
+    // event.stopPropagation keeps the audio controls from opening the lightbox.
+    let thumb;
+    if(isImg){
+      thumb=`<img src="${esc(f.url)}" loading="lazy" decoding="async" alt="">`;
+    }else if(f.cat==='vid'){
+      thumb=`<div class="vid-tile"><div class="play"><svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg></div><span class="vt-l">Tap to play</span></div>`;
+    }else if(f.cat==='aud'){
+      thumb=`<div class="ct-ic" style="width:100%;padding:0 10px">${IC.aud.replace(/stroke-width="[^"]*"/,'stroke-width="1.4"').replace(/<svg/,`<svg style="stroke:${COLORS.aud}"`)}<audio src="${esc(f.url)}" controls preload="none" onclick="event.stopPropagation()" style="width:100%;max-width:130px"></audio></div>`;
+    }else{
+      thumb=`<div class="ct-ic">${IC[f.cat]?.replace(/stroke-width="[^"]*"/,'stroke-width="1.4"').replace(/<svg/,`<svg style="stroke:${COLORS[f.cat]}"`)}<span class="ct-ext bg-${f.cat} c-${f.cat}">${e}</span></div>`;
+    }
+    return`<div class="card" onclick="lbOpen(${i},'${filter}','${s.replace(/'/g,"\\'")}')" role="button" tabindex="0" aria-label="${esc(f.name)}">
+      <div class="card-thumb">${thumb}<div class="card-badge c-${f.cat}">${e}</div></div>
+      <div class="card-info"><div class="card-name">${esc(f.name)}</div><div class="card-meta"><span>${sz(f.size)}</span><span>${ago(f.modified)}</span></div></div></div>`}).join('');
+  const left=list.length-page.length;
+  if(left>0){more.textContent='Show '+Math.min(PAGE,left)+' more ('+left+' not shown)';more.classList.add('on')}
+  else more.classList.remove('on');
+}
+
+// ── Lightbox ──
+function lbOpen(i,flt,srch){
+  let list=files;if(flt!=='all')list=list.filter(f=>f.cat===flt);if(srch)list=list.filter(f=>f.name.toLowerCase().includes(srch));
+  const f=list[i];if(!f)return;
+  const c=$('lbC'),bar=$('lbBar');
+  if(f.cat==='img')c.innerHTML=`<img src="${esc(f.url)}" alt="${esc(f.name)}">`;
+  else if(f.cat==='vid')c.innerHTML=`<video src="${esc(f.url)}" controls autoplay style="max-width:90vw;max-height:80vh"></video>`;
+  else if(f.cat==='aud')c.innerHTML=`<div style="background:var(--bg-1);padding:32px 48px;border-radius:12px;text-align:center"><div style="opacity:.4;margin-bottom:12px">${IC.aud.replace(/<svg/,'<svg style="width:48px;height:48px;stroke:var(--tx-3)"')}</div><div style="color:var(--tx);font-weight:500;margin-bottom:14px">${esc(f.name)}</div><audio src="${esc(f.url)}" controls autoplay style="width:100%"></audio></div>`;
+  else c.innerHTML=`<div style="background:var(--bg-1);padding:32px 48px;border-radius:12px;text-align:center"><div style="opacity:.3;margin-bottom:10px">${(IC[f.cat]||IC.oth).replace(/<svg/,'<svg style="width:48px;height:48px;stroke:var(--tx-3)"')}</div><div style="color:var(--tx);font-weight:500">${esc(f.name)}</div><div style="color:var(--tx-3);font-size:.82rem;margin-top:4px">${f.ext.toUpperCase()} &middot; ${sz(f.size)}</div></div>`;
+  bar.innerHTML=`<span class="nm">${esc(f.name)}</span><span class="sz">${sz(f.size)}</span><button class="lb-btn" id="lbCopyBtn" title="Copy link"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Copy link</button><a class="lb-btn" href="${esc(f.url)}" download="${esc(f.name)}" style="text-decoration:none"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Download</a>`;
+  const cpBtn=$('lbCopyBtn');if(cpBtn)cpBtn.onclick=()=>cpUrl(f.url);
+  $('lb').classList.add('on');
+}
+function lbClose(){$('lb').classList.remove('on');$('lb').querySelectorAll('video,audio').forEach(e=>{e.pause();e.src=''});$('lbC').innerHTML=''}
+$('lb').onclick=e=>{if(e.target===$('lb'))lbClose()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')lbClose()});
+
+// ── Storage ──
+async function updateStor(){
+  try{
+    const r=await (window.authFetch||fetch)('/api/workspace/browse?path=Uploads');if(!r.ok)return;
+    const d=await r.json();
+    let tot=0;const bk={img:0,doc:0,aud:0,vid:0,code:0,oth:0};
+    (d.entries||[]).filter(e=>e.type==='file').forEach(e=>{
+      const c=cat(ext(e.name)),s=e.size||0;tot+=s;bk[c]+=s;
+    });
+    $('storLabel').textContent=sz(tot)+' used';
+    $('storCard').style.display=tot?'':'none';
+    const colors={img:'var(--blue)',doc:'var(--cyan)',aud:'var(--amber)',vid:'var(--red)',code:'var(--green)',oth:'var(--tx-3)'};
+    const names={img:'Images',doc:'Documents',aud:'Audio',vid:'Video',code:'Code',oth:'Other'};
+    let bHtml='',rHtml='';
+    for(const[k,v]of Object.entries(bk)){if(!v)continue;
+      bHtml+=`<div style="width:${Math.max(1,v/Math.max(tot,1)*100)}%;background:${colors[k]}"></div>`;
+      rHtml+=`<div class="stor-row"><div class="d" style="background:${colors[k]}"></div><div class="l">${names[k]}</div><div class="v">${sz(v)}</div></div>`;
+    }
+    $('storBar').innerHTML=bHtml;$('storRows').innerHTML=rHtml;
+  }catch(e){$('storLabel').textContent=''}
+}
+
+// ── Load existing ──
+async function load(){
+  try{
+    const r=await (window.authFetch||fetch)('/api/workspace/browse?path=Uploads');
+    if(!r.ok&&r.status!==404)throw new Error(r.status===401?'You are signed out. Sign in again to see your files.':'Your files could not be loaded (error '+r.status+').');
+    const d=r.ok?await r.json():{};
+    $('loadErr').classList.remove('on');
+    files=(d.entries||[]).filter(e=>e.type==='file').map(e=>{
+      const x=ext(e.name);return{name:e.name,url:'/uploads/'+e.name,size:e.size||0,ext:x,cat:cat(x),modified:e.modified||0}
+    }).sort((a,b)=>b.modified-a.modified);
+    render();
+  }catch(e){
+    $('loadErrMsg').textContent=e instanceof TypeError||e instanceof SyntaxError?'Your files could not be loaded. Check your connection.':e.message;
+    $('loadErr').classList.add('on');
+  }
+}
+
+// Wait briefly for auth token from parent before loading (token arrives via postMessage).
+// If no token arrives within 200ms (e.g. auth disabled), proceed without it.
+function init(){load();updateStor()}
+if(window._canvasAuthToken){init()}else{
+  let inited=false;
+  const origHandler=window.onmessage;
+  window.addEventListener('message',function onAuth(e){
+    if(e.origin===location.origin&&e.source===window.parent&&e.data&&e.data.type==='auth-token'&&!inited){inited=true;init()}
+  });
+  setTimeout(()=>{if(!inited){inited=true;init()}},200);
+}
+</script>
+</body>
+</html>
