@@ -15,7 +15,7 @@ One folder with `plugin.json`. It may bring: routes, pages, a menu entry, an adm
 agent, a voice or speech service, an agent program, its own tables, its own settings and the names of the keys it needs.
 
 * The core never names a plugin. Menus, admin screens, health and the agent's tool list are built from what is installed and on.
-* A plugin uses the core through one documented interface (`services/plugin_api.py`), never through the core's inner files. Plugins
+* A plugin uses the core through its documented helpers (`app/files/` for paths and safe I/O, `app/plugins/plugins.py` for hooks, `app/talk/gateways/base.py` for gateways), never through the core's inner files. Plugins
   talk to each other only through events and that interface, and say in `plugin.json` what they need.
 * Off means off: no route, no menu entry, no line in the agent's instructions, no background work. Its data stays.
 * A plugin that breaks is switched off with a message; the app starts without it.

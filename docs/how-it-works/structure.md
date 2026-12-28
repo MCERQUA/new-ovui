@@ -49,16 +49,13 @@ plugins/<name>/
 
 1. `app/` and `web/` never name a plugin. A plugin may use `app/`. A plugin uses another plugin only if its `plugin.json` says so.
 2. With an empty `plugins/` folder except one agent, the app starts and a person can talk to it.
-3. No code file over 800 lines. What is longer today is listed with its length in `tools/structure/too-long.txt`; a number there may only go down.
+3. No code file over 800 lines. Files that are longer today are split one at a time; the number may only go down.
 4. No name, address, account or path of any one person's installation.
 5. One way to do a thing: one file store, one place for keys, one health answer.
 6. Every folder of `app/` has a README of a few lines: its job, its door (the functions others may call).
 
 ## How we get there
 
-`tools/structure/moves.tsv` gives every file of the starting copy its place ("-" = it stays behind, on the branch `starting-copy`). `check.py` fails when a file has no place, `ties.py` lists where the core still leans on a plugin.
+The clean tree was built from a moves table and a builder script, both removed once the switch was done: every file of the starting copy got its place in the new layout, the core's imports of plugins were cut one plugin at a time with tests green after each, and the builder wrote the tree into an empty folder and ran all tests there. The clean tree is now `main`.
 
-1. **Cut the ties** in the old layout, one plugin at a time, tests green after each: OpenClaw, music, images, business, social, the rest. The core asks the plugin loader; it never imports.
-2. **Build the clean tree**: `tools/structure/build.py` writes it from the moves into an empty folder, with the imports and paths rewritten, and runs all tests there. It can run as often as needed; nothing is moved by hand.
-3. **Switch**: when all tests pass in the clean tree, it becomes `main`.
-4. **Split the long files** (`app.js`, `conversation.py`, `canvas.py`, `vault.py`, `admin`), one per change.
+Remaining work: split the long files (`app.js`, `conversation.py`, `canvas.py`, `vault.py`, `admin`), one per change.

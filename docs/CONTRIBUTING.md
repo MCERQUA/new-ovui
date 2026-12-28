@@ -10,9 +10,12 @@ Please read the [Code of Conduct](CODE_OF_CONDUCT.md) before taking part.
 
 ## Before you start
 
-The voice pipeline needs a running agent gateway. The default is [OpenClaw](https://openclaw.ai),
-but any gateway plugin works, including the `example-gateway` echo stub for offline development.
-Without a gateway you can still work on:
+The voice pipeline needs a gateway to an agent. The built-in agent runs in the `agent/` container
+and is reached through the bundled tmux-agent gateway (`plugins/tmux-agent/`). Every other
+framework is an add-on plugin with its own folder and its own page: OpenClaw
+(`plugins/openclaw/`), Hermes (`plugins/hermes-agent/`), and OpenRouter
+(`plugins/openrouter/`). For offline work, the `plugins/example-gateway/` echo stub needs no
+external service. Without a gateway you can still work on:
 
 - the frontend (face, settings, music player, desktop, canvas pages)
 - TTS/STT provider implementations (unit-testable in isolation)
@@ -20,10 +23,10 @@ Without a gateway you can still work on:
 
 Useful orientation:
 
-- [docs/ARCHITECTURE.md](how-it-works/architecture.md): how the system is built, subsystem by subsystem
-- [docs/VISION.md](how-it-works/vision.md): positioning and explicit non-goals
+- [docs/how-it-works/architecture.md](how-it-works/architecture.md): how the system is built, subsystem by subsystem
+- [docs/how-it-works/vision.md](how-it-works/vision.md): positioning and explicit non-goals
 - [AGENTS.md](AGENTS.md): orientation for AI coding agents working in this repo
-- [docs/STRUCTURE.md](how-it-works/structure.md): where things live and why
+- [docs/how-it-works/structure.md](how-it-works/structure.md): where things live and why
 
 ---
 
@@ -35,7 +38,7 @@ The repository is **trunk-based**. There is one long-lived branch, `main`.
 - Open your pull request against `main`. Nobody pushes to `main` directly, and the `test` CI check
   must pass.
 - Pull requests are **squash-merged**, and the branch is deleted on merge.
-- Releases are CalVer tags (`vYYYY.M.D`) cut from `main`. See [docs/RELEASING.md](contributing/releasing.md).
+- Releases are CalVer tags (`vYYYY.M.D`) cut from `main`. See [docs/contributing/releasing.md](contributing/releasing.md).
 
 ---
 
@@ -47,11 +50,15 @@ cd new-ovui
 python3 -m venv venv
 venv/bin/pip install -r requirements.txt
 cp .env.example .env
-# Edit .env: point CLAWDBOT_GATEWAY_URL / CLAWDBOT_AUTH_TOKEN at your gateway
-venv/bin/python3 server.py
+# Edit .env: set SECRET_KEY and the built-in agent settings (AGENT_CLI, AGENT_MODEL_URL,
+# AGENT_MODEL_KEY, AGENT_MODEL). The agent itself needs the agent container: docker compose up --build
+venv/bin/python3 -m app.main
 ```
 
 Open `http://localhost:5001`. The admin dashboard is at `http://localhost:5001/admin`.
+
+The full stack (app, built-in agent, supertonic voice service) runs with `docker compose up --build`
+from the repository root; see [installation.md](getting-started/installation.md).
 
 CI runs Python 3.11; the Docker image uses Python 3.12.
 
@@ -77,27 +84,37 @@ env -i PATH="$PATH" HOME="$HOME" venv/bin/python3 -m pytest tests/ -q
 
 ## Project structure
 
-The short version is below; [docs/STRUCTURE.md](how-it-works/structure.md) has the full map.
+The short version is below; [docs/how-it-works/structure.md](how-it-works/structure.md) has the full map.
 
 ```
-server.py, app.py   Flask entry point and app factory
-routes/             Flask blueprints, one file per feature area
-services/           Backend services (gateways, auth, paths, TTS, plugins, vault, ...)
-  gateways/         Gateway implementations (OpenClaw) + compatibility shims
-providers/          LLM/STT/TTS provider registry and base classes
-tts_providers/      TTS provider implementations
-src/                Frontend: vanilla JS ES modules, no build step
-  adapters/         Voice/agent adapters (+ _template.js)
-  core/             EventBus, VoiceSession, EmotionEngine
-  shell/            Bridges between the agent's tags and the UI
-  ui/, face/        App shell, settings, themes, face renderers
-default-pages/      Canvas pages shipped with the app (desktop, file explorer, ...)
-plugins/            Plugin catalog stubs + the example gateway
-skills/             Agent skills bundled for OpenClaw (installed by install-skills.js; docs/SKILLS.md)
-profiles/           Agent profile schema + default profile
-prompts/            Voice system prompt (hot-reloaded)
-config/             Server config YAML/JSON
-deploy/             Container builds for OpenClaw, Supertonic and optional services
+app/                Flask package; start with app/main.py and app/factory.py
+  talk/             a voice turn: conversation route, gateways, TTS, STT providers, tools, voices
+  pages/            canvas pages, versions, styles, faces, icons, themes
+  people/           sign-in, identity, onboarding, profiles
+  files/            paths, uploads and static files, workspace, db pool
+  keys/             credential vault, key page, durable keys
+  connect/          connectors and MCP
+  plugins/          plugin loading, routes, registry, extensions
+  safety/           access-log redaction, CSP, rate limits, public address
+  admin/            admin API, service catalog, health, reports, updates
+  config/           YAML/JSON configuration and loader with env overrides
+web/                Vanilla JS ES modules, no build step
+  core/             EventBus, EventBridge, VoiceSession, EmotionEngine
+  shell/            bridges and orchestrator between adapters and UI
+  talk/             browser STT/TTS and the gateway-backed adapter
+  face/, ui/        faces, app shell, settings, themes
+  start/, shared/   canvas pages shipped with the app and shared page modules
+  admin/            admin panel page
+agent/              built-in agent container: Dockerfile, bridge, CLIs, bundled skills
+plugins/            optional pieces, one folder each
+  tmux-agent/       bundled default gateway to the built-in agent
+  openclaw/         OpenClaw gateway add-on
+  hermes-agent/     Hermes gateway add-on
+  openrouter/       OpenRouter/OpenAI-compatible gateway add-on
+  example-gateway/  echo gateway for tests and offline development
+install/            non-Docker install scripts
+pinokio/            Pinokio launcher scripts
+tools/              developer tools
 tests/              pytest suite (tests/js holds standalone JS checks)
 docs/               Documentation (the Docusaurus site builds from here)
 ```
@@ -106,13 +123,13 @@ docs/               Documentation (the Docusaurus site builds from here)
 
 ## Adding a TTS provider
 
-1. Copy `app/talk/voices/base_provider.py` as a starting point.
-2. Implement `generate(text, voice, speed) -> bytes` (raw PCM or MP3).
-3. Register it in `app/talk/voices/providers_config.json`.
+1. Copy `app/talk/voices/base_provider.py` as a starting point, in `app/talk/voices/<name>_provider.py`.
+2. Implement `generate_speech(text, **kwargs) -> bytes` (raw PCM or MP3), `list_voices()`, and `get_info()`.
+3. Register the class in `app/talk/voices/__init__.py` (`_PROVIDERS`) and add its metadata to `app/talk/voices/providers_config.json`.
 4. Add any required env vars to `.env.example` with a comment.
 5. Update the TTS provider table in `README.md`.
 
-See [docs/ARCHITECTURE.md](how-it-works/architecture.md#how-to-add-a-new-provider) for the full recipe.
+See [docs/how-it-works/architecture.md](how-it-works/architecture.md#how-to-add-a-new-provider) for the full recipe.
 
 ## Adding a frontend adapter
 
@@ -123,13 +140,14 @@ See [docs/ARCHITECTURE.md](how-it-works/architecture.md#how-to-add-a-new-provide
 
 ## Adding a gateway plugin
 
-Gateway plugins connect the server to any LLM backend and run alongside OpenClaw.
+Gateway plugins connect the server to any agent framework or LLM backend. Each framework is an
+add-on plugin folder, not part of the core; the bundled tmux-agent is the default one.
 
 1. Copy `plugins/example-gateway/` to `plugins/my-gateway/`.
 2. Edit `plugin.json`: set your `id` and any required env vars in `requires_env`.
 3. Implement `gateway.py`: subclass `GatewayBase` and implement `stream_to_queue()`.
 4. Restart the server. Plugins are auto-discovered on startup.
-5. Set `"gateway_id": "my-gateway"` in a profile's `adapter_config` to route traffic to it.
+5. Set `"gateway_id": "my-gateway"` in a profile's `adapter_config` to route traffic to it, or set `AGENT_GATEWAY`.
 
 See [plugins/README.md](../plugins/README.md) for the event protocol and `gateway_manager.ask()`.
 
@@ -147,7 +165,7 @@ See [plugins/README.md](../plugins/README.md) for the event protocol and `gatewa
 **JavaScript**
 - Vanilla ES modules, no build step.
 - Use the EventBus for cross-component communication.
-- Keep adapters self-contained: no direct DOM manipulation outside `ui/`.
+- Keep adapters self-contained: no direct DOM manipulation outside `web/ui/`.
 - Never persist app state in `localStorage`/`sessionStorage`; state lives on the server.
 
 ---
@@ -161,7 +179,7 @@ See [plugins/README.md](../plugins/README.md) for the event protocol and `gatewa
 5. Open the PR against `main` and fill out the PR template.
 
 Before submitting a security-related PR, read:
-- [docs/ARCHITECTURE.md](how-it-works/architecture.md): how the systems connect
+- [docs/how-it-works/architecture.md](how-it-works/architecture.md): how the systems connect
 - [docs/contributing/pr-checklist.md](contributing/pr-checklist.md): what reviewers check
 - [SECURITY.md](SECURITY.md): vulnerability reporting policy
 

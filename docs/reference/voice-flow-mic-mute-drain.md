@@ -70,4 +70,4 @@ Things to watch after deploy:
 
 - `web/talk/WebSpeechSTT.js` — `mute()` / `resume()` semantics (no changes here)
 - `web/core/VoiceSession.js` — `onSpeakingChange` handler (no changes here)
-- Server-side TTS chunk timing — see openclaw response chunking + Groq Orpheus provider in OpenVoiceUI/`tts_providers/`
+- Server-side TTS chunk timing — see the response chunking in `app/talk/` and the Groq Orpheus provider in `app/talk/voices/groq_provider.py`

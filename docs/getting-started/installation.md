@@ -7,18 +7,19 @@ title: Installation
 
 OpenVoiceUI runs as a set of Docker containers. **[Docker](https://docs.docker.com/get-docker/) must be installed and running for all install methods.**
 
-There are four ways to install, from simplest to most customizable:
+There are four ways to install. **Use Docker Compose for now:** the Pinokio entry and the `openvoiceui` npm package are published
+from the earlier project and install that one, not this repository. Their sections describe how both will work once they are published from here.
 
 | Method | Best For | Requirements |
 |--------|----------|--------------|
-| [Pinokio](#pinokio-one-click) | Trying it out, non-technical users | Pinokio app |
-| [npm CLI](#npm-cli) | Standard install with interactive setup | Node.js 20+, Python 3.10+, Docker |
+| [Pinokio](#pinokio-one-click) (not published from here yet) | Trying it out, non-technical users | Pinokio app |
+| [npm CLI](#npm-cli) (not published from here yet) | Standard install with interactive setup | Node.js 20+, Python 3.10+, Docker |
 | [Docker Compose](#docker-compose) | Manual control, custom configuration | Docker, Docker Compose |
 | [VPS / Production](#vps--production) | Public-facing deployments with SSL | Ubuntu server, Docker, nginx |
 
 ## Pinokio (One-Click)
 
-The fastest way to try OpenVoiceUI.
+Not published from this repository yet; today the store entry installs the earlier project.
 
 1. Install [Pinokio](https://pinokio.co) if you don't have it
 2. Search **"OpenVoiceUI"** in the Pinokio app store
@@ -28,7 +29,9 @@ Pinokio handles Docker, dependencies, API key configuration, and image building 
 
 ## npm CLI
 
-The CLI provides an interactive setup wizard that walks you through API key configuration, builds Docker images, and manages the container lifecycle.
+Not published from this repository yet; today `npx openvoiceui` fetches the earlier project. From a clone of this repository, `node install/npm/index.js setup` runs the same wizard.
+
+The CLI provides an interactive setup wizard that walks you through configuration, builds Docker images, and manages the container lifecycle.
 
 ### Setup
 
@@ -38,10 +41,10 @@ npx openvoiceui setup
 
 The wizard prompts for:
 
-1. **Groq API key** (required) -- for Orpheus TTS. [Get a free key](https://console.groq.com).
-2. **Deepgram API key** (optional) -- for streaming STT. Falls back to browser-native Web Speech if skipped.
-3. **AI provider key** -- at least one of: Z.AI, Anthropic, or OpenAI.
-4. **Optional keys** -- Gemini (vision), OpenRouter, Suno (music).
+1. **Model for the built-in agent** -- the endpoint, key, and model name (`AGENT_MODEL_URL`, `AGENT_MODEL_KEY`, `AGENT_MODEL`) for the command line agent in `AGENT_CLI`.
+2. **Groq API key** -- for Orpheus TTS. [Get a free key](https://console.groq.com). Supertonic runs locally with no key.
+3. **Deepgram API key** (optional) -- for streaming STT. Falls back to browser-native Web Speech if skipped.
+4. **Optional keys** -- Gemini (vision), Suno (music), and add-on gateways such as OpenClaw.
 5. **Port** -- defaults to 5001.
 
 The wizard generates a `.env` file and builds the Docker images.
@@ -52,7 +55,7 @@ The wizard generates a `.env` file and builds the Docker images.
 npx openvoiceui start
 ```
 
-This starts all three containers and injects device identity if available. Open **http://localhost:5001** and start talking.
+This starts the `openvoiceui`, `agent`, and `supertonic` containers and injects device identity if available. Open **http://localhost:5001** and start talking.
 
 ### Other Commands
 
@@ -62,7 +65,7 @@ npx openvoiceui restart    # stop + start
 npx openvoiceui status     # show container status
 npx openvoiceui logs       # tail container logs (Ctrl+C to stop)
 npx openvoiceui update     # pull latest source and rebuild images
-npx openvoiceui config     # print the OpenClaw control panel URL
+npx openvoiceui config     # print the control panel URL of the installed gateway add-on (OpenClaw: http://localhost:18791)
 ```
 
 ## Docker Compose
@@ -77,27 +80,25 @@ cd new-ovui
 cp .env.example .env
 ```
 
-Edit `.env` with your API keys. At minimum:
+Edit `.env` with your model and secret. At minimum:
 
 ```bash
-CLAWDBOT_AUTH_TOKEN=your-openclaw-gateway-token
-GROQ_API_KEY=your-groq-api-key
+AGENT_CLI=claude
+AGENT_MODEL_URL=https://api.z.ai/api/anthropic
+AGENT_MODEL_KEY=your-model-api-key
+AGENT_MODEL=glm-5.3-flash
 SECRET_KEY=any-random-string-here
 ```
 
+`AGENT_MODEL_URL` is any Anthropic-compatible model service (for example Z.AI at `https://api.z.ai/api/anthropic`, model `glm-5.3-flash`). The app still starts without a model and says that no model is connected yet.
+
 See [Configuration](/getting-started/configuration) for the full list of environment variables.
 
-### 2. Optional: enable coding agent
+### 2. Optional: choose the agent CLI
 
-The coding-agent skill lets the AI write code, create files, and run commands autonomously. Set `CODING_CLI` in `.env` before building:
+The built-in agent runs a command line agent inside tmux. `AGENT_CLI` defaults to `claude`; for a custom command set `AGENT_CLI=custom` and `AGENT_COMMAND`. To change the Claude Code version installed in the image, set `CLAUDE_CODE_VERSION` before building.
 
-```bash
-# Choose one (or leave unset to skip):
-CODING_CLI=codex      # OpenAI Codex -- also needs OPENAI_API_KEY
-CODING_CLI=claude     # Anthropic Claude Code -- also needs ANTHROPIC_API_KEY
-CODING_CLI=opencode   # OpenCode
-CODING_CLI=pi         # Pi coding agent
-```
+Other agent frameworks are add-on plugins, each with its own folder and page: OpenClaw (`plugins/openclaw/`), Hermes (`plugins/hermes-agent/`), and OpenRouter (`plugins/openrouter/`). You do not need any of them for a stock install.
 
 ### 3. Build and start
 
@@ -113,43 +114,9 @@ To stop:
 docker compose down
 ```
 
-### Connecting to an existing OpenClaw gateway
+### Using the OpenClaw add-on
 
-If you already have an OpenClaw gateway running outside of Docker Compose, you can point OpenVoiceUI at it instead of starting the bundled one.
-
-1. Make sure your existing OpenClaw gateway has `bind: "lan"` and the required auth settings:
-
-   ```json
-   {
-     "gateway": {
-       "bind": "lan",
-       "auth": { "mode": "token" },
-       "controlUi": {
-         "dangerouslyDisableDeviceAuth": true,
-         "dangerouslyAllowHostHeaderOriginFallback": true
-       }
-     }
-   }
-   ```
-
-2. Share the canvas-pages directory between OpenClaw and OpenVoiceUI (both need read/write access):
-
-   ```bash
-   mkdir -p canvas-pages
-   echo '{"pages":{},"categories":{},"order":[]}' > canvas-manifest.json
-   ```
-
-3. Set `CLAWDBOT_GATEWAY_URL` in `.env`:
-
-   ```bash
-   CLAWDBOT_GATEWAY_URL=ws://192.168.1.10:18791
-   ```
-
-4. Start only the OpenVoiceUI and Supertonic services:
-
-   ```bash
-   docker compose up --build openvoiceui supertonic
-   ```
+OpenClaw is a gateway add-on, not part of the stock stack. Its folder is `plugins/openclaw/`. The add-on page lists version and gateway settings in [`plugins/openclaw/REQUIREMENTS.md`](../../plugins/openclaw/REQUIREMENTS.md), and `plugins/openclaw/compose.yml` runs its container. Install the add-on, set its settings in `.env` as described there, and select its gateway id in the profile or through `AGENT_GATEWAY`. Hermes and OpenRouter have their own pages in `plugins/hermes-agent/README.md` and `plugins/openrouter/plugin.json`.
 
 ## VPS / Production
 
@@ -168,11 +135,15 @@ Edit `.env`:
 ```bash
 PORT=5001
 DOMAIN=your-domain.com
-SECRET_KEY=$(python3 -c "import secrets; print(secrets.token_hex(32))")
-CLAWDBOT_AUTH_TOKEN=your-openclaw-gateway-token
-CLAWDBOT_GATEWAY_URL=ws://127.0.0.1:18791
+SECRET_KEY=any-random-string-here
+AGENT_CLI=claude
+AGENT_MODEL_URL=https://api.z.ai/api/anthropic
+AGENT_MODEL_KEY=your-model-api-key
+AGENT_MODEL=glm-5.3-flash
 GROQ_API_KEY=your-groq-api-key
 ```
+
+The built-in agent runs in the `agent/` container from Docker Compose. A bare VPS install of the Flask app alone needs an installed gateway add-on (or the agent container from `compose.yml`) to hold a conversation.
 
 ### 2. Create virtual environment
 
@@ -185,7 +156,7 @@ venv/bin/pip install -r requirements.txt
 
 ```bash
 set -a && source .env && set +a
-venv/bin/python3 server.py
+venv/bin/python3 -m app.main
 ```
 
 Open `http://your-server-ip:5001` to verify, then press Ctrl+C.
@@ -215,7 +186,11 @@ sudo journalctl -u openvoiceui -f
 
 Open `https://your-domain.com` in your browser.
 
+<<<<<<< HEAD
 See [`install/server/`](https://github.com/MCERQUA/new-ovui/tree/main/install/server) in the repository for the server setup scripts.
+=======
+See the [`install/`](https://github.com/MCERQUA/new-ovui/tree/main/install) directory in the repository for production install scripts.
+>>>>>>> Rewrite docs for the clean app/web/agent/plugins layout
 
 ## Container Architecture
 
@@ -227,7 +202,7 @@ Docker Compose starts three containers that work together:
 | `agent` | Internal 18797; published on `127.0.0.1:${AGENT_BRIDGE_HOST_PORT:-18798}` | Built-in agent container, built from `agent/`. Runs your chosen CLI (`AGENT_CLI`, default `claude`) against the provider settings in `.env`, and serves the agent bridge on port 18797. |
 | `openvoiceui` | `${PORT:-5001}` on `${BIND_ADDRESS:-127.0.0.1}` | Voice UI, canvas system, admin dashboard, and all API endpoints, built from the repository root `Dockerfile`. Connects to the agent bridge at `http://agent:18797` and to Supertonic at `http://supertonic:8765`. |
 
-The `agent` and `openvoiceui` containers share one agent workspace: the named volume `agent-workspace` is mounted at `/workspace` in the agent container and at `/app/runtime/workspace` in the `openvoiceui` container, so the agent reads and writes the same files the app sees. A shared bridge token is stored in the `agent-bridge-token` volume (read-write in the agent, read-only in the app) at `/run/agent-bridge/token`. The `openvoiceui` container waits for the `supertonic` health check before starting.
+The `agent` and `openvoiceui` containers share one agent workspace: the named volume `agent-workspace` is mounted at `/workspace` in the agent container and at `/app/runtime/workspace` in the `openvoiceui` container, so the agent reads and writes the same files the app sees. A shared bridge token is stored in the `agent-bridge-token` volume (read-write in the agent, read-only in the app) at `/run/agent-bridge/token`. The `openvoiceui` container waits for the `supertonic` health check before starting. Add-on gateway containers, such as OpenClaw, join the same stack through their own compose file.
 
 Data is stored in Docker named volumes:
 - `agent-workspace` -- shared work folder mounted at `/workspace` in the agent container and `/app/runtime/workspace` in `openvoiceui`: agent files, knowledge, projects
@@ -242,14 +217,14 @@ All commands are available via `npx openvoiceui <command>` or, if installed glob
 
 | Command | Description |
 |---------|-------------|
-| `setup` | Interactive wizard. Configures API keys, generates `.env`, builds Docker images. |
+| `setup` | Interactive wizard. Configures model and API keys, generates `.env`, builds Docker images. |
 | `start` | Start all containers (`docker compose up -d`). Injects device identity. |
 | `stop` | Stop all containers (`docker compose down`). |
 | `restart` | Stop and start all containers. |
 | `status` | Show container status (`docker compose ps`). |
 | `logs` | Stream container logs in real time. Ctrl+C to stop. |
 | `update` | Pull latest source (if git clone) and rebuild Docker images. Restarts containers if they were running. |
-| `config` | Print the OpenClaw control panel URL (`http://localhost:18791`). |
+| `config` | Print the control panel URL of the installed gateway add-on (OpenClaw: `http://localhost:18791`). |
 
 ## Upgrading from Pre-2.0
 
@@ -281,5 +256,6 @@ Docker users: `docker compose down`, pull the latest code, then `docker compose 
 ## Next Steps
 
 - [Configuration](/getting-started/configuration) -- environment variables and API keys
-- [OpenClaw Requirements](/getting-started/openclaw-requirements) -- gateway version and settings
+- [OpenClaw Requirements](../../plugins/openclaw/REQUIREMENTS.md) -- the OpenClaw add-on's version and settings
+- [The agent in tmux](../how-it-works/agent-in-tmux.md) -- how the built-in agent container works
 - [Admin Dashboard](/features/admin-dashboard) -- manage profiles, providers, and plugins from the browser
