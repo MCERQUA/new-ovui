@@ -236,8 +236,6 @@ KNOWN_TENANT_PLUGIN_MODULES_WITHOUT_REPO_MANIFEST = {
 # host-side scan of <clients-root>/*/openvoiceui/plugins.
 UNSCANNED_TENANT_PLUGIN_MODULES = {
     'hermes-agent/routes/hermes.py': 'catalog stub only; review 4 scan: no finding',
-    'seo-platform/routes/seo.py': 'catalog stub only; review 4 scan: no finding',
-    'twenty-crm/routes/crm.py': 'catalog stub only; review 4 scan: no finding',
     'desktop-native/routes.py': 'not in the repo; review 4 scan: no finding',
     'ovui-core/routes.py': 'not in the repo (3 tenant variants); review 4 scan: no finding',
     'housecall-pro/routes/housecall_pro.py': 'not in the repo; review 4 scan: no finding',
