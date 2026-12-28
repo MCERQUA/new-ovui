@@ -33,7 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from agent_io_scan import SCAN, Scanner, spawn_sites, unclassified  # noqa: E402
+from agent_io_scan import SCAN, Scanner, _load_modules, spawn_sites, unclassified  # noqa: E402
 
 # 'file::function::sink' -> why it is safe without services/safe_open.
 ALLOWLIST = {
@@ -248,6 +248,14 @@ UNSCANNED_TENANT_PLUGIN_MODULES = {
 }
 
 
+def _route_module_file(plugin_id, module):
+    """The file below plugins/ that a manifest's route module names. A manifest gives either a
+    path inside its own folder (routes/new.py) or a dotted import (plugins.images.fal)."""
+    if module.startswith('plugins.') and not module.endswith('.py'):
+        return '/'.join(module.split('.')[1:]) + '.py'
+    return f'{plugin_id}/{module}'
+
+
 def _repo_manifest_route_modules(root):
     import json
     out = set()
@@ -255,14 +263,15 @@ def _repo_manifest_route_modules(root):
         m = json.loads(pj.read_text())
         for r in m.get('routes', []):
             if r.get('module'):
-                out.add(f'{pj.parent.name}/{r["module"]}')
+                out.add(_route_module_file(pj.parent.name, r['module']))
         if m.get('provides') == 'gateway':   # services/gateway_manager.py execs <plugin>/gateway.py
             out.add(f'{pj.parent.name}/gateway.py')
     return out
 
 
 def _scanned_plugin_modules(root):
-    return {rel[len('plugins/'):] for rel in Scanner(root).modules if rel.startswith('plugins/')}
+    # only the list of files the scanner reads; building its engines for that takes a minute a call
+    return {rel[len('plugins/'):] for rel in _load_modules(Path(root)) if rel.startswith('plugins/')}
 
 
 def _unscanned_plugin_modules(root):
@@ -297,6 +306,13 @@ def test_plugin_scope_check_fires_on_an_unscanned_module(tmp_path):
     (tmp_path / 'plugins' / 'newplug' / 'routes').mkdir()
     (tmp_path / 'plugins' / 'newplug' / 'routes' / 'new.py').write_text('x = 1\n')
     assert 'newplug/routes/new.py' not in _unscanned_plugin_modules(tmp_path)
+    # the same check for a manifest that names its module as a dotted import
+    (tmp_path / 'plugins' / 'new-dotted').mkdir()
+    (tmp_path / 'plugins' / 'new-dotted' / 'plugin.json').write_text(
+        json.dumps({'routes': [{'module': 'plugins.new-dotted.web', 'blueprint': 'bp'}]}))
+    assert 'new-dotted/web.py' in _unscanned_plugin_modules(tmp_path)
+    (tmp_path / 'plugins' / 'new-dotted' / 'web.py').write_text('x = 1\n')
+    assert 'new-dotted/web.py' not in _unscanned_plugin_modules(tmp_path)
     # the out-of-repo tenant modules are reported unless listed as known-unscanned
     assert set(_unscanned_plugin_modules(tmp_path)) == (
         KNOWN_TENANT_PLUGIN_MODULES_WITHOUT_REPO_MANIFEST - set(UNSCANNED_TENANT_PLUGIN_MODULES))
