@@ -109,3 +109,16 @@ def test_a_module_the_core_imports_is_named_in_full():
              for r in json.loads((d / "plugin.json").read_text(encoding="utf-8")).get("routes", [])
              if r["module"].endswith(".py") and f"plugins.{d.name}.{r['module'][:-3].replace('/', '.')}" in core]
     assert twice == []
+
+
+def test_every_file_a_manifest_names_is_there():
+    """A plugin that only stands for a catalog entry says so ("from_catalog": true); every other one ships what it names."""
+    gone = []
+    for folder in _plugin_folders():
+        manifest = json.loads((folder / "plugin.json").read_text(encoding="utf-8"))
+        if manifest.get("from_catalog"):
+            continue
+        named = [page.get("file") for page in manifest.get("pages", [])]
+        named += [r["module"] for r in manifest.get("routes", []) + manifest.get("sockets", []) if r["module"].endswith(".py")]
+        gone += [f"{folder.name}: {f}" for f in named if f and not (folder / f).is_file()]
+    assert gone == []
