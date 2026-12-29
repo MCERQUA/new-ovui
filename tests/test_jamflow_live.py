@@ -180,3 +180,24 @@ def test_start_is_written_with_the_state_of_every_node(board):
     assert row["kind"] == "boot" and row["by_node"]["core:app"] == "ok"
     assert board.get_node_history("core:app")["stats"] is None, "nothing changed yet, and it says no change"
     assert board.get_history_summary()["rows"] == 0
+
+
+def test_side_panel_names_the_neighbours_and_what_went_through(board):
+    client = _make_app(board).test_client()
+    before = client.get(f"{API}/node/core:app").get_json()
+    assert before["proof"] == {"status": "wired"} and before["last"] is None
+    board.run_helper("workspace-backup", runner=lambda: (True, "packed"))
+    d = client.get(f"{API}/node/core:app").get_json()
+    assert {"id": "core:agent", "label": "Agent", "kind": "agent", "line": "agent"}.items() <= next(
+        n for n in d["neighbors"]["out"] if n["id"] == "core:agent").items()
+    assert d["last"]["label"].endswith("ok: packed") and len(d["recent"]) == 2
+    assert d["proof"]["status"] == "proven" and d["proof"]["first_label"].endswith("working")
+    again = board.mod.JamFlowBoard(runtime_dir=board.runtime_dir, plugins_dir=board.plugins_dir, canvas_dir=board.canvas_dir)
+    assert again.snapshot()["proof"]["core:app"] == "proven", "remembered over a restart"
+    assert again.snapshot()["proof"]["core:pages"] == "wired"
+
+
+def test_a_page_that_opens_wakes_the_look_out(board):
+    board._somebody_came.clear()
+    board.subscribe()
+    assert board._somebody_came.is_set()

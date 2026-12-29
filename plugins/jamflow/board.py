@@ -357,6 +357,9 @@ class JamFlowBoard:
         self._usage_db = Path(os.getenv("OVUI_DB_PATH") or (self.runtime_dir / "usage.db"))
         self._last_turn_row: Optional[int] = None
         self._agent_busy: Optional[bool] = None
+        self._somebody_came = threading.Event()
+        self.proof_file = self.state_dir / "first-events.json"
+        self._first_events: dict[str, dict[str, str]] = self._load_first_events()
         self._helper_threads: dict[str, threading.Thread] = {}
         self._helper_runners: dict[str, Callable[[], tuple[bool, str]]] = {
             "workspace-backup": self._run_workspace_backup,
@@ -939,7 +942,9 @@ class JamFlowBoard:
         self._record_transitions(standing)
         graph = self.build_graph()
         layout = self.get_layout()
-        proven = sum(1 for v in standing.values() if v.get("state") == "ok")
+        # proven: something really went through this node on this install; wired: it is watched, nothing yet
+        proof = {nid: "proven" if nid in self._first_events else "wired" for nid in standing}
+        proven = sum(1 for v in proof.values() if v == "proven")
         return {
             "graph": graph,
             "node_status": node_status,
@@ -947,7 +952,7 @@ class JamFlowBoard:
             "layout": {"positions": layout["positions"], "saved": layout["saved"]},
             "layout_state": "ok",
             "feed": {"last_event_ts": self._last_event_ts, "server_ts": time.time()},
-            "proof": {},
+            "proof": proof,
             "proof_counts": {"proven": proven, "wired": len(standing) - proven, "dark": 0},
             "capabilities": {"available": False, "tenants": {}},
             "exercise": {},
@@ -975,11 +980,17 @@ class JamFlowBoard:
         if node is None:
             return None
         edges = snap["graph"]["edges"]
+
+        def card(nid: str, line: str) -> dict[str, Any]:
+            n = nodes[nid]
+            return {"id": nid, "label": n["label"], "kind": n["kind"], "line": line,
+                    "status": snap["node_status"].get(nid, "idle"), "standing": snap["standing"].get(nid, {}).get("state", "")}
+
         neighbors = {
-            "in": [e["from"] for e in edges if e["to"] == node_id],
-            "out": [e["to"] for e in edges if e["from"] == node_id],
+            "in": [card(e["from"], e["line"]) for e in edges if e["to"] == node_id],
+            "out": [card(e["to"], e["line"]) for e in edges if e["from"] == node_id],
         }
-        recent = [e for e in self._recent_events[-50:] if e.get("node") == node_id]
+        recent = [e for e in reversed(self.recent_events(EVENTS_KEPT)) if node_id in (e.get("hops") or [e.get("node")])][:50]
         history: list[dict[str, Any]] = []
         if node_id.startswith("helper:") and self.runs_log.is_file():
             hid = node_id.split(":", 1)[1]
@@ -997,9 +1008,9 @@ class JamFlowBoard:
             "neighbors": neighbors,
             "recent": recent,
             "history": history[-20:],
-            "last": history[-1] if history else None,
+            "last": {"ts": recent[0]["ts"], "label": recent[0]["label"]} if recent else None,
             "learnings_n": 0,
-            "proof": {},
+            "proof": {"status": snap["proof"].get(node_id, "dark"), **self._first_events.get(node_id, {})},
             "records_stat": {},
             "registry": {},
             "time": _utc_now(),
@@ -1493,7 +1504,8 @@ class JamFlowBoard:
                     logger.exception("JamFlow: could not look for turns")
                 with self._lock:
                     watched = bool(self._subscribers)
-                time.sleep(TURN_LOOK_S if watched else TURN_REST_S)
+                self._somebody_came.wait(TURN_LOOK_S if watched else TURN_REST_S)
+                self._somebody_came.clear()
 
         threading.Thread(target=turns, name="jamflow-turns", daemon=True).start()
         th = threading.Thread(target=loop, name="jamflow-schedule", daemon=True)
@@ -1638,11 +1650,25 @@ class JamFlowBoard:
         q: queue.Queue[tuple[str, dict[str, Any]]] = queue.Queue(maxsize=200)
         with self._lock:
             self._subscribers.add(q)
+        self._somebody_came.set()
         return q
 
     def unsubscribe(self, q: queue.Queue[tuple[str, dict[str, Any]]]) -> None:
         with self._lock:
             self._subscribers.discard(q)
+
+    def _load_first_events(self) -> dict[str, dict[str, str]]:
+        try:
+            data = json.loads(self.proof_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return {k: v for k, v in data.items() if isinstance(v, dict)} if isinstance(data, dict) else {}
+
+    def _remember_first(self, ev: dict[str, Any]) -> None:
+        new = [n for n in (ev.get("hops") or [ev.get("node")]) if n and n not in self._first_events]
+        if new:
+            self._first_events.update({n: {"first_ts": ev["ts"], "first_label": ev["label"]} for n in new})
+            _atomic_write_json(self.proof_file, self._first_events)
 
     def recent_events(self, n: int) -> list[dict[str, Any]]:
         with self._lock:
@@ -1658,6 +1684,7 @@ class JamFlowBoard:
                            "line": "helper" if payload.get("kind") == "helper" else "agent", **payload}
                 self._last_event_ts = now
                 self._recent_events = (self._recent_events + [payload])[-EVENTS_KEPT:]
+                self._remember_first(payload)
             subs = list(self._subscribers)
         for q in subs:
             try:
