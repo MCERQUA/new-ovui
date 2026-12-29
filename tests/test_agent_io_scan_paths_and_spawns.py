@@ -1,10 +1,4 @@
-"""Review 3 of PR #597 (non-author): blind spots of tests/agent_io_scan.py.
-
-Each case is a tiny synthetic route that opens/writes/deletes a path under an agent-writable
-root BY NAME (symlink-followable) -- exactly what the guard promises to "classify or fail".
-Every test asserts the guard FLAGS it; a FAIL is a blind spot. Cases marked REAL mirror a
-pattern that exists in this tree today (file:line in the id).
-"""
+"""Check how the I/O scanner handles paths, aliases and process calls."""
 import textwrap
 from pathlib import Path
 

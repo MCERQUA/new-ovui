@@ -250,13 +250,13 @@
  "tests/test_warmup_retry.py": 0.0,
  "tests/test_ws_origin_guard.py": 0.04,
  "tests/test_zai_direct.py": 0.01,
- "tests/test_zz_review3_booking_plugin_tmp.py": 51.05,
- "tests/test_zz_review3_canvas_page_mode.py": 0.0,
- "tests/test_zz_review3_conversation_image_intel.py": 0.52,
- "tests/test_zz_review3_guard_blindspots.py": 3.15,
- "tests/test_zz_review4_guard_blindspots.py": 0.09,
- "tests/test_zz_review4_page_mode_class.py": 0.0,
- "tests/test_zz_review4_tenant_plugins.py": 0.0,
- "tests/test_zz_review5_mode_class.py": 3.03,
- "tests/test_zz_review5_plugin_scope.py": 48.5
+ "tests/test_booking_config_tempfile.py": 51.05,
+ "tests/test_canvas_page_edit_permissions.py": 0.0,
+ "tests/test_conversation_image_sidecar.py": 0.52,
+ "tests/test_agent_io_scan_paths_and_spawns.py": 3.15,
+ "tests/test_agent_io_scan_indirect_paths.py": 0.09,
+ "tests/test_canvas_page_writer_permissions.py": 0.0,
+ "tests/test_installed_plugin_scan_coverage.py": 0.0,
+ "tests/test_safe_write_mode_preservation.py": 3.03,
+ "tests/test_plugin_entrypoint_scan_coverage.py": 48.5
 }

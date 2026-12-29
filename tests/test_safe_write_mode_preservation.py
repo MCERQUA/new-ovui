@@ -1,12 +1,4 @@
-"""Review 5 of PR #597 (non-author), R4-B1 CLASS: a server write must not re-lock a file the
-tenant agent edits in place, and the "keep the existing mode" semantics must not open a new
-hole (keep a planted special bit, copy a planted symlink target's mode, hang on a FIFO,
-write through a link swapped in between the O_EXCL miss and the reopen).
-
-Written from the threat model (agent uid 1000 owns uploads/, canvas-pages/, music/ ...; the
-server is uid 1001), not from the round-5 code. Every probe asserts the SECURE outcome:
-FAILED means the hole is real.
-"""
+"""Preserve ordinary write permissions without following links or copying special bits."""
 import os
 import stat
 import threading

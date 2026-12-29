@@ -1,15 +1,4 @@
-"""Review 4 of PR #597 (non-author): B1 at the CLASS level, not just _write_page_replacing.
-
-Host ruling (review 3, B1): a server-written canvas page must stay editable IN PLACE by the
-tenant agent (uid 1000, no group shared with the server's uid 1001; openclaw's write/edit
-tools do fs.writeFile = open(O_WRONLY|O_TRUNC)). 47d88bf fixed the page WRITE path (0666).
-
-The page RESTORE path (POST /api/canvas/versions/<page>/<ts>/restore ->
-services/canvas_versioning.restore_version) rewrites the same page through
-Anchored.write_bytes(), whose write_beneath() fchmod()s the EXISTING file to the default
-0644 on every write. On main the restore was Path.write_bytes() (O_TRUNC, the mode is kept),
-so a 0666 page stayed 0666. Asserts the SAFE outcome: a FAIL means the page is re-locked.
-"""
+"""All canvas writers must preserve in-place edit access for the workspace agent."""
 import os
 import stat
 

@@ -1,14 +1,4 @@
-"""Review 3 of PR #597 (non-author): in-process PLUGIN routes are outside the guard's scope.
-
-plugins/booking/routes/booking.py (byte-identical copy installed in /app/plugins on 18 tenants,
-sha256 f8542cf08524...) is loaded into the server process by app/plugins/plugins.py and
-registers /api/booking/* (not an admin prefix: the agent key reaches it). _save_config()
-writes a PREDICTABLE temp `uploads/booking-config.json.tmp` by name, then renames it -- the
-exact class review 2 found in _write_page_replacing. uploads/ is agent-writable: the agent
-pre-plants that name as a symlink and POST /api/booking/config writes agent-chosen JSON into
-any file the server can write (/app/*.py, vault, the 0700 private dir). No race needed.
-Asserts the SAFE outcome; a FAIL means the attack worked.
-"""
+"""Booking configuration writes must ignore a pre-existing temporary symlink."""
 import importlib.util
 from pathlib import Path
 

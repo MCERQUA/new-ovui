@@ -114,18 +114,18 @@ class _Recheck5Alias:
 sys.meta_path.append(_Recheck5Alias())
 
 
-# Review 3 of PR #597: the reviewer's probe files are kept byte-identical (cmp-checked).
+# The image sidecar regression retains the original test logic.
 # One probe locates the PRE-FIX line `_intel_path.write_text(` in routes/conversation.py by
 # text and asserts the guard flags it; the B2 fix removed that line, so on a fixed tree the
 # lookup raises StopIteration. It is marked xfail ONLY for that exception AND ONLY while the
-# FIXED line is present (review 4 of PR #597): if the fix is reverted or renamed, the
+# FIXED line is present: if the fix is reverted or renamed, the
 # marker is not applied and the probe runs as a plain test, so a missing fix FAILS instead
 # of xfailing. If the by-name line comes back and the guard misses it, the probe fails
 # with its own AssertionError either way.
 # The guard's coverage of the pattern is asserted by
 # tests/test_agent_writable_io_guard.py::test_scanner_flags_the_review3_b2_pattern.
 _PREFIX_LINE_PROBES = {
-    'test_zz_review3_conversation_image_intel.py::test_guard_does_not_see_the_sidecar_write',
+    'test_conversation_image_sidecar.py::test_guard_does_not_see_the_sidecar_write',
 }
 _B2_FIXED_LINE = "_img_file.sibling('.image-intel')"
 
@@ -139,8 +139,8 @@ def _b2_fix_present():
 
 
 # ── Verbatim probe records whose FAIL is the intended outcome on this tree ────────────────────────────────────────
-# The gate-4 re-check probe files (rounds 2-6, tests/test_claimcheck{2,3,4,5,6}_probes*.py) and the PR #597 review-4
-# blind-spot file (tests/test_zz_review4_guard_blindspots.py) are kept BYTE-IDENTICAL to the non-author reviewer's
+# The gate-4 re-check probe files (rounds 2-6, tests/test_claimcheck{2,3,4,5,6}_probes*.py) and the indirect path
+# blind-spot file (tests/test_agent_io_scan_indirect_paths.py) retain the logic of the original
 # files, so a probe whose outcome a fix or a host ruling changed is never edited; its expected outcome is recorded
 # here instead. Every entry is xfail(strict=True) with the exact exception the closed hole produces:
 #   * a HOLE probe of rounds 4-6 asserts the BAD outcome ("PASSED means the hole is real"); if the hole re-opens the
@@ -217,13 +217,13 @@ _INTENDED_FAILS = {
     'test_claimcheck6_probes.py::test_X4_approve_without_diff_sha_is_accepted':
         ('A', _R6 + ': approval without the diff sha256 -> 422'),
     'test_claimcheck6_probes_b.py::test_T1_HOLE_agent_key_opens_a_login_shell_in_the_ovu_container': ('A', _R6_T1),
-    'test_zz_review4_guard_blindspots.py::test_guard_flags_by_name_io[class_attribute_path]': ('A', _RV4),
-    'test_zz_review4_guard_blindspots.py::test_guard_flags_by_name_io[global_assigned_in_function]': ('A', _RV4),
-    'test_zz_review4_guard_blindspots.py::test_guard_flags_by_name_io[instance_attribute_across_methods]': ('A', _RV4),
-    'test_zz_review4_guard_blindspots.py::test_guard_flags_by_name_io[percent_format_runtime_uploads]': ('A', _RV4),
-    'test_zz_review4_guard_blindspots.py::test_guard_flags_by_name_io[str_format_runtime_uploads]': ('A', _RV4),
-    'test_zz_review4_guard_blindspots.py::test_guard_flags_by_name_io[tempfile_dir_in_root_subdir]': ('A', _RV4),
-    'test_zz_review4_guard_blindspots.py::test_spawn_guard_sees_spawn[exec_string]': ('A', _RV4),
+    'test_agent_io_scan_indirect_paths.py::test_guard_flags_by_name_io[class_attribute_path]': ('A', _RV4),
+    'test_agent_io_scan_indirect_paths.py::test_guard_flags_by_name_io[global_assigned_in_function]': ('A', _RV4),
+    'test_agent_io_scan_indirect_paths.py::test_guard_flags_by_name_io[instance_attribute_across_methods]': ('A', _RV4),
+    'test_agent_io_scan_indirect_paths.py::test_guard_flags_by_name_io[percent_format_runtime_uploads]': ('A', _RV4),
+    'test_agent_io_scan_indirect_paths.py::test_guard_flags_by_name_io[str_format_runtime_uploads]': ('A', _RV4),
+    'test_agent_io_scan_indirect_paths.py::test_guard_flags_by_name_io[tempfile_dir_in_root_subdir]': ('A', _RV4),
+    'test_agent_io_scan_indirect_paths.py::test_spawn_guard_sees_spawn[exec_string]': ('A', _RV4),
 }
 
 

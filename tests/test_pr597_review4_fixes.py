@@ -2,7 +2,7 @@
 level, with the legitimate behaviour kept. (R4-B2, the wan-video-studio plugin, was removed
 with the plugin on 2026-12-04.)
 
-The reviewer's probes (tests/test_zz_review4_*.py, byte-identical) assert the attacks
+The reviewer's probes (see the companion regression tests) assert the attacks
 fail; these pin the semantics the fix relies on and cover the plugin's fallback path
 (an OVU image without services/safe_open, which the probe does not reach).
 """
