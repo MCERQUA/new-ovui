@@ -118,17 +118,27 @@ def api_watch_events():
     board = get_board()
     q = board.subscribe()
     once = request.args.get("once") == "1"
+    try:
+        backlog = max(0, min(300, int(request.args.get("backlog", "0"))))
+    except ValueError:
+        backlog = 0
+
+    def _message(ev_name, payload):
+        # The map reads what happens as plain messages; the standing of all nodes is a named event.
+        head = "" if ev_name == "fire" else f"event: {ev_name}\n"
+        return f"{head}data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
     def _gen():
         try:
-            init = board.status_only()
-            yield f"event: status\ndata: {json.dumps(init, ensure_ascii=False)}\n\n"
+            yield _message("status", board.status_only())
+            for ev in board.recent_events(backlog):
+                yield _message("fire", ev)
             if once:
                 return
             while True:
                 try:
                     ev_name, payload = q.get(timeout=15.0)
-                    yield f"event: {ev_name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                    yield _message(ev_name, payload)
                 except queue.Empty:
                     yield ": keepalive\n\n"
         finally:
@@ -173,13 +183,40 @@ def api_watch_node(node_id: str):
     return jsonify(detail)
 
 
+def _number(name: str, default: int, low: int, high: int) -> int:
+    try:
+        return max(low, min(high, int(request.args.get(name, default))))
+    except ValueError:
+        return default
+
+
+def _or_404(answer, error: str):
+    return (jsonify({"error": error}), 404) if answer is None else jsonify(answer)
+
+
+@jamflow_bp.route("/api/watch/node/<path:node_id>/history", methods=["GET"])
+def api_watch_node_history(node_id: str):
+    return _or_404(get_board().get_node_history(node_id, days=_number("days", 30, 1, 90)), "node_not_found")
+
+
+@jamflow_bp.route("/api/watch/node/<path:node_id>/log", methods=["GET"])
+def api_watch_node_log(node_id: str):
+    return _or_404(get_board().get_node_log(node_id, n=_number("n", 200, 1, 5000), src=_number("src", 0, 0, 9)), "node_not_found")
+
+
+@jamflow_bp.route("/api/watch/node/<path:node_id>/doc", methods=["GET"])
+def api_watch_node_doc(node_id: str):
+    return _or_404(get_board().get_node_doc(node_id, request.args.get("which", "inspection")), "node_not_found")
+
+
+@jamflow_bp.route("/api/watch/custody/<event_id>", methods=["GET"])
+def api_watch_custody(event_id: str):
+    return _or_404(get_board().get_custody(event_id), "event_not_kept")
+
+
 @jamflow_bp.route("/api/watch/history/summary", methods=["GET"])
 def api_watch_history_summary():
-    try:
-        days = int(request.args.get("days", "7"))
-    except ValueError:
-        days = 7
-    return jsonify(get_board().get_history_summary(days=max(1, min(90, days))))
+    return jsonify(get_board().get_history_summary(days=_number("days", 7, 1, 90), top=_number("top", 15, 1, 100)))
 
 
 # ── Helper controls (wake / switch off / run now) ────────────────────────────

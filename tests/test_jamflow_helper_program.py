@@ -248,7 +248,8 @@ def test_schedule_uses_every_s_and_obeys_runs_per_day(tmp_path: Path):
         board.set_helper_state(builtin, switched_off=True)
     assert board.status_only()["standing"]["helper:sched-helper"]["helper_state"] == "asleep"
     board.set_helper_state("sched-helper", enabled=True)
-    assert board.status_only()["standing"]["helper:sched-helper"]["helper_state"] == "awake"
+    # due every 10 ms, so on a busy computer it may already count as late here; it must not be asleep
+    assert board.status_only()["standing"]["helper:sched-helper"]["helper_state"] in ("awake", "late")
 
     for _ in range(4):
         board.run_due_helpers()

@@ -50,6 +50,10 @@ _TB_SPEC = importlib.util.spec_from_file_location(
 _TB_MOD = importlib.util.module_from_spec(_TB_SPEC)
 _TB_SPEC.loader.exec_module(_TB_MOD)
 
+_HI_SPEC = importlib.util.spec_from_file_location("plugin_jamflow_history", str(Path(__file__).resolve().parent / "history.py"))
+_HI_MOD = importlib.util.module_from_spec(_HI_SPEC)
+_HI_SPEC.loader.exec_module(_HI_MOD)
+
 NOT_BACKED_UP = frozenset({".server-keys", ".server-private", "__pycache__"})
 BACKUPS_KEPT = 7
 KNOWLEDGE_STALE_DAYS = 30
@@ -61,7 +65,22 @@ MD_LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 FENCE_RE = re.compile(r"```.*?```", re.S)
 _EMPTY_SOURCE_VALUES = frozenset({"", "[]", "none", "null", "n/a", "-"})
 
-UI_VERSION = "new-ovui-jamflow-1.0"
+
+
+def _ui_version() -> str:
+    """The version the screen itself carries. A page whose own version differs reloads, so there is only one."""
+    try:
+        text = (Path(__file__).resolve().parent / "ui" / "watch.js").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    found = re.search(r'const UI_VERSION = "([^"]+)"', text)
+    return found.group(1) if found else ""
+
+
+UI_VERSION = _ui_version()
+EVENTS_KEPT = 300            # what a page that opens now can still see
+TURN_LOOK_S = 1.0            # how often to look for a turn while somebody watches the board
+TURN_REST_S = 10.0           # and while nobody does
 
 
 def _one_line(value: Any) -> str:
@@ -334,6 +353,13 @@ class JamFlowBoard:
         self._working_helpers: dict[str, dict[str, Any]] = {}
         self._recent_events: list[dict[str, Any]] = []
         self._last_event_ts = 0.0
+        self._event_n = 0
+        self._usage_db = Path(os.getenv("OVUI_DB_PATH") or (self.runtime_dir / "usage.db"))
+        self._last_turn_row: Optional[int] = None
+        self._agent_busy: Optional[bool] = None
+        self._somebody_came = threading.Event()
+        self.proof_file = self.state_dir / "first-events.json"
+        self._first_events: dict[str, dict[str, str]] = self._load_first_events()
         self._helper_threads: dict[str, threading.Thread] = {}
         self._helper_runners: dict[str, Callable[[], tuple[bool, str]]] = {
             "workspace-backup": self._run_workspace_backup,
@@ -798,7 +824,6 @@ class JamFlowBoard:
                     row = {"ts": now, "node": nid, "was": prev, "now": cur, "why": info.get("why", "")}
                     self._append_jsonl(self.transitions_log, row)
                     self._emit_event("fire", {
-                        "ts": time.time(),
                         "node": nid,
                         "hops": [nid],
                         "kind": "health",
@@ -917,7 +942,9 @@ class JamFlowBoard:
         self._record_transitions(standing)
         graph = self.build_graph()
         layout = self.get_layout()
-        proven = sum(1 for v in standing.values() if v.get("state") == "ok")
+        # proven: something really went through this node on this install; wired: it is watched, nothing yet
+        proof = {nid: "proven" if nid in self._first_events else "wired" for nid in standing}
+        proven = sum(1 for v in proof.values() if v == "proven")
         return {
             "graph": graph,
             "node_status": node_status,
@@ -925,7 +952,7 @@ class JamFlowBoard:
             "layout": {"positions": layout["positions"], "saved": layout["saved"]},
             "layout_state": "ok",
             "feed": {"last_event_ts": self._last_event_ts, "server_ts": time.time()},
-            "proof": {},
+            "proof": proof,
             "proof_counts": {"proven": proven, "wired": len(standing) - proven, "dark": 0},
             "capabilities": {"available": False, "tenants": {}},
             "exercise": {},
@@ -953,11 +980,17 @@ class JamFlowBoard:
         if node is None:
             return None
         edges = snap["graph"]["edges"]
+
+        def card(nid: str, line: str) -> dict[str, Any]:
+            n = nodes[nid]
+            return {"id": nid, "label": n["label"], "kind": n["kind"], "line": line,
+                    "status": snap["node_status"].get(nid, "idle"), "standing": snap["standing"].get(nid, {}).get("state", "")}
+
         neighbors = {
-            "in": [e["from"] for e in edges if e["to"] == node_id],
-            "out": [e["to"] for e in edges if e["from"] == node_id],
+            "in": [card(e["from"], e["line"]) for e in edges if e["to"] == node_id],
+            "out": [card(e["to"], e["line"]) for e in edges if e["from"] == node_id],
         }
-        recent = [e for e in self._recent_events[-50:] if e.get("node") == node_id]
+        recent = [e for e in reversed(self.recent_events(EVENTS_KEPT)) if node_id in (e.get("hops") or [e.get("node")])][:50]
         history: list[dict[str, Any]] = []
         if node_id.startswith("helper:") and self.runs_log.is_file():
             hid = node_id.split(":", 1)[1]
@@ -975,63 +1008,68 @@ class JamFlowBoard:
             "neighbors": neighbors,
             "recent": recent,
             "history": history[-20:],
-            "last": history[-1] if history else None,
+            "last": {"ts": recent[0]["ts"], "label": recent[0]["label"]} if recent else None,
             "learnings_n": 0,
-            "proof": {},
+            "proof": {"status": snap["proof"].get(node_id, "dark"), **self._first_events.get(node_id, {})},
             "records_stat": {},
             "registry": {},
             "time": _utc_now(),
         }
 
-    def get_history_summary(self, days: int = 7) -> dict[str, Any]:
-        rows: list[dict[str, Any]] = []
-        if self.transitions_log.is_file():
-            for line in self.transitions_log.read_text(encoding="utf-8").splitlines():
-                if not line.strip():
-                    continue
-                try:
-                    rows.append(json.loads(line))
-                except ValueError:
-                    continue
-        if not rows:
-            return {
-                "days": days,
-                "generated_at": _utc_now(),
-                "history_begins": None,
-                "covers_window": False,
-                "rows": 0,
-                "nodes_with_transitions": 0,
-                "boots": [],
-                "flappers": [],
-                "into_bad": [],
-                "still_bad": [],
-                "time_in_bad": [],
-                "never_recovered": [],
-                "went_bad_together": [],
-                "note": "No transitions recorded on this install yet.",
-            }
-        nodes_seen = sorted({str(r.get("node") or "") for r in rows if r.get("node")})
-        into_bad_counts: dict[str, int] = {}
-        for r in rows:
-            if r.get("now") in ("bad", "fail"):
-                nid = str(r.get("node") or "")
-                into_bad_counts[nid] = into_bad_counts.get(nid, 0) + 1
-        return {
-            "days": days,
-            "generated_at": _utc_now(),
-            "history_begins": rows[0].get("ts"),
-            "covers_window": True,
-            "rows": len(rows),
-            "nodes_with_transitions": len(nodes_seen),
-            "boots": [],
-            "flappers": [],
-            "into_bad": [{"node": k, "count": v} for k, v in sorted(into_bad_counts.items(), key=lambda kv: -kv[1])],
-            "still_bad": [],
-            "time_in_bad": [],
-            "never_recovered": [],
-            "went_bad_together": [],
-            "note": f"Measured on this install ({len(rows)} transition(s)).",
-        }
+    def get_history_summary(self, days: int = 7, top: int = 15) -> dict[str, Any]:
+        return _HI_MOD.summary(self.transitions_log, days=days, top=top)
+
+    def get_node_history(self, node_id: str, days: int = 30) -> Optional[dict[str, Any]]:
+        if node_id not in {n["id"] for n in self.build_graph()["nodes"]}:
+            return None
+        return _HI_MOD.node_history(self.transitions_log, node_id, days=days)
+
+    def get_node_log(self, node_id: str, n: int = 200, src: int = 0) -> Optional[dict[str, Any]]:
+        """The rows of this node in the board's own records. Only files the board writes itself."""
+        if node_id not in {x["id"] for x in self.build_graph()["nodes"]}:
+            return None
+        key, _, name = node_id.partition(":")
+        files = [("changes", self.transitions_log, "node", node_id)]
+        if key == "helper":
+            files.insert(0, ("runs", self.runs_log, "helper", name))
+        sources = []
+        for i, (kind, path, _f, _v) in enumerate(files):
+            st = path.stat() if path.is_file() else None
+            sources.append({"i": i, "kind": kind, "path": str(path),
+                            "size": st.st_size if st else 0, "mtime": st.st_mtime if st else None})
+        src = src if 0 <= src < len(files) else 0
+        _kind, path, field, value = files[src]
+        rows = [r for r in _HI_MOD.read_rows(path)[0] if r.get(field) == value]
+        lines = [" ".join(str(r[k]) for k in ("ts", "status", "reason", "was", "now", "why") if r.get(k)) for r in rows]
+        return {"node": node_id, "sources": sources, "selected": src, "lines": lines[-n:], "truncated": len(lines) > n}
+
+    def get_node_doc(self, node_id: str, which: str) -> Optional[dict[str, Any]]:
+        """What this node is, in words. There are no written lessons on a fresh install, and it says so."""
+        node = next((n for n in self.build_graph()["nodes"] if n["id"] == node_id), None)
+        if node is None:
+            return None
+        if which == "learnings":
+            return {"node": node_id, "which": which, "text": "", "entries": []}
+        parts = [f"# {node['label']}", str(node.get("desc") or node.get("sub") or "")]
+        parts += [f"- {name}: {', '.join(v) if isinstance(v, list) else v}"
+                  for name, v in (("Needs", node.get("needs")), ("Runs", node.get("sub") if node.get("kind") == "helper" else None),
+                                  ("Writes", node.get("writes"))) if v]
+        return {"node": node_id, "which": which, "text": "\n".join(parts), "entries": []}
+
+    def get_custody(self, event_id: str) -> Optional[dict[str, Any]]:
+        """One event with the steps it took over the map. None when it is no longer kept."""
+        with self._lock:
+            ev = next((e for e in reversed(self._recent_events) if e.get("id") == event_id), None)
+        if ev is None:
+            return None
+        names = {n["id"]: n["label"] for n in self.build_graph()["nodes"]}
+        src = str((ev.get("detail") or {}).get("src") or "")
+        hops = ev.get("hops") or [ev.get("node")]
+        steps = [{"what": f"{names.get(a, a)} to {names.get(b, b)}" if b else f"{names.get(a, a)}",
+                  "who": names.get(a, a), "where": names.get(b, b) if b else names.get(a, a), "verified": None}
+                 for a, b in (list(zip(hops, hops[1:])) or [(hops[0], None)])]
+        steps[-1].update({"verified": True, "receipt": src} if src else {})
+        return {"event": ev, "steps": steps}
 
     # ── Helper controls & real runs ───────────────────────────────────────────
 
@@ -1449,12 +1487,98 @@ class JamFlowBoard:
                 time.sleep(every_s)
                 try:
                     self.run_due_helpers()
+                    self.snapshot()          # a change is recorded also when nobody has the board open
+                    self._append_jsonl(self.transitions_log, {"ts": _utc_now(), "kind": "alive"})
                 except Exception:
                     logger.exception("JamFlow helper schedule: this round failed")
 
+        def turns() -> None:
+            try:
+                self.mark_start()
+            except Exception:
+                logger.exception("JamFlow: the start could not be written to the record")
+            while True:
+                try:
+                    self.look_for_turns()
+                except Exception:
+                    logger.exception("JamFlow: could not look for turns")
+                with self._lock:
+                    watched = bool(self._subscribers)
+                self._somebody_came.wait(TURN_LOOK_S if watched else TURN_REST_S)
+                self._somebody_came.clear()
+
+        threading.Thread(target=turns, name="jamflow-turns", daemon=True).start()
         th = threading.Thread(target=loop, name="jamflow-schedule", daemon=True)
         th.start()
         return th
+
+    def mark_start(self) -> None:
+        """Write that the server started, with the state every node has now."""
+        snap = self.snapshot()
+        self._append_jsonl(self.transitions_log, {
+            "ts": _utc_now(), "kind": "boot",
+            "by_node": {k: v.get("state") for k, v in snap["standing"].items()},
+        })
+
+    # ── Turns: what the person said and what the agent answered ───────────────
+
+    def look_for_turns(self) -> int:
+        """Turn real turns into events. Reads two things that exist anyway: the bridge's own state and the
+        timing row the app writes after each answer. No words of the conversation are read or shown."""
+        found = 0
+        with self._lock:
+            watched = bool(self._subscribers)
+        url = self._bridge_url()
+        if url and watched:
+            ok, _code, data = _probe_http(url, "/health", token=self._bridge_token(), timeout=1.5)
+            busy = ok and data.get("state") == "busy"
+            if ok:
+                if busy and self._agent_busy is False:
+                    found += 1
+                    self._emit_event("fire", {
+                        "node": "core:agent", "hops": ["core:voice-in", "core:app", "core:agent"], "kind": "turn",
+                        "line": "agent", "label": "The agent started on a message",
+                        "detail": {"src": f"{url}/health", "status": "busy"},
+                    })
+                self._agent_busy = busy
+        else:
+            self._agent_busy = None      # not looked: the next look only learns the state
+        for row in self._new_turn_rows():
+            found += 1
+            secs = f" in {row['total_ms'] / 1000:.1f} s" if row["total_ms"] else ""
+            spoken = bool(row["tts_text_len"]) and bool(row["tts_success"])
+            self._emit_event("fire", {
+                "node": "core:agent" if row["error"] else "core:voice-out" if spoken else "core:app",
+                "hops": ["core:app", "core:agent"] if row["error"] else
+                        ["core:agent", "core:app"] + (["core:voice-out"] if spoken else []),
+                "kind": "turn", "line": "voice" if spoken else "agent",
+                "label": "A message got no answer" if row["error"] else f"The agent answered{secs}",
+                "detail": {"src": f"{self._usage_db.name}: conversation_metrics row {row['id']}",
+                           "status": "failed" if row["error"] else "ok", "spoken": spoken},
+            })
+        return found
+
+    def _new_turn_rows(self) -> list[sqlite3.Row]:
+        if not self._usage_db.is_file():
+            if self._last_turn_row is None:
+                self._last_turn_row = 0
+            return []
+        con = sqlite3.connect(f"file:{quote(str(self._usage_db))}?mode=ro", uri=True, timeout=1.0)
+        try:
+            con.row_factory = sqlite3.Row
+            if self._last_turn_row is None:       # first look: what is already there is not news
+                self._last_turn_row = con.execute("SELECT COALESCE(MAX(id), 0) FROM conversation_metrics").fetchone()[0]
+                return []
+            rows = con.execute(
+                "SELECT id, total_ms, tts_text_len, tts_success, error FROM conversation_metrics WHERE id > ? ORDER BY id LIMIT 50",
+                (self._last_turn_row,)).fetchall()
+        except sqlite3.OperationalError:          # no such table yet, or the file is locked: look again later
+            return []
+        finally:
+            con.close()
+        if rows:
+            self._last_turn_row = rows[-1]["id"]
+        return rows
 
     def run_helper(self, helper_id: str, runner: Optional[Callable[[], tuple[bool, str]]] = None) -> dict[str, Any]:
         helpers = {h["id"]: h for h in self._all_helpers()}
@@ -1467,7 +1591,6 @@ class JamFlowBoard:
             self._working_helpers[helper_id] = {"started_at": started}
         self._append_jsonl(self.runs_log, {"ts": started, "helper": helper_id, "status": "working", "reason": "started"})
         self._emit_event("fire", {
-            "ts": time.time(),
             "node": nid,
             "hops": ["core:app", nid],
             "kind": "helper",
@@ -1511,7 +1634,6 @@ class JamFlowBoard:
         record = {"ts": finished, "helper": helper_id, "status": status, "reason": reason}
         self._append_jsonl(self.runs_log, record)
         self._emit_event("fire", {
-            "ts": time.time(),
             "node": nid,
             "hops": ["core:app", nid],
             "kind": "helper",
@@ -1528,19 +1650,41 @@ class JamFlowBoard:
         q: queue.Queue[tuple[str, dict[str, Any]]] = queue.Queue(maxsize=200)
         with self._lock:
             self._subscribers.add(q)
+        self._somebody_came.set()
         return q
 
     def unsubscribe(self, q: queue.Queue[tuple[str, dict[str, Any]]]) -> None:
         with self._lock:
             self._subscribers.discard(q)
 
+    def _load_first_events(self) -> dict[str, dict[str, str]]:
+        try:
+            data = json.loads(self.proof_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return {k: v for k, v in data.items() if isinstance(v, dict)} if isinstance(data, dict) else {}
+
+    def _remember_first(self, ev: dict[str, Any]) -> None:
+        new = [n for n in (ev.get("hops") or [ev.get("node")]) if n and n not in self._first_events]
+        if new:
+            self._first_events.update({n: {"first_ts": ev["ts"], "first_label": ev["label"]} for n in new})
+            _atomic_write_json(self.proof_file, self._first_events)
+
+    def recent_events(self, n: int) -> list[dict[str, Any]]:
+        with self._lock:
+            return self._recent_events[-n:] if n > 0 else []
+
     def _emit_event(self, event_name: str, payload: dict[str, Any]) -> None:
         with self._lock:
             if event_name == "fire":
-                self._last_event_ts = time.time()
-                self._recent_events.append(payload)
-                if len(self._recent_events) > 200:
-                    self._recent_events = self._recent_events[-200:]
+                now = time.time()
+                self._event_n += 1
+                # the shape the screen reads: its own id with the time in it, and a time it can parse
+                payload = {"id": f"we-{int(now * 1000):013d}-{self._event_n}", "ts": _utc_now(),
+                           "line": "helper" if payload.get("kind") == "helper" else "agent", **payload}
+                self._last_event_ts = now
+                self._recent_events = (self._recent_events + [payload])[-EVENTS_KEPT:]
+                self._remember_first(payload)
             subs = list(self._subscribers)
         for q in subs:
             try:
