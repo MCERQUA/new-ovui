@@ -29,12 +29,12 @@ Switching off takes effect at once and keeps its data. Nothing wakes by itself b
 | Backup of the workspace | the storage folder | awake |
 | Knowledge check (old pages, dead links, facts without a source) | nothing, no model | awake |
 | Reminders and promises | nothing | not built yet |
-| Reflection of the day | a model | asleep |
-| Learning from corrections | a model | asleep |
-| Check mail | a mailbox | asleep |
-| Check text messages | a number | asleep |
-| Bookkeeper | receipts or an account | asleep |
-| Website and SEO watch | a website, the SEO plugin | asleep |
+| Reflection of the day | a model | not built yet |
+| Learning from corrections | a model | not built yet |
+| Check mail | a mailbox | not built yet |
+| Check text messages | a number | not built yet |
+| Bookkeeper | receipts or an account | not built yet |
+| Website and SEO watch | a website, the SEO plugin | not built yet |
 | Own helper | what the person says | made by "Add a helper" |
 
 ## Learning that is allowed to stay

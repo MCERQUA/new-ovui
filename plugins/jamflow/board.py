@@ -963,6 +963,9 @@ class JamFlowBoard:
 
     def status_only(self) -> dict[str, Any]:
         snap = self.snapshot()
+        statuses = snap["node_status"]
+        live = sum(1 for nid in snap["standing"] if statuses.get(nid) == "live")
+        down = sum(1 for nid in snap["standing"] if statuses.get(nid) == "down")
         return {
             "node_status": snap["node_status"],
             "standing": snap["standing"],
@@ -970,6 +973,8 @@ class JamFlowBoard:
             "proof": snap["proof"],
             "proof_counts": snap["proof_counts"],
             "onboard_cursors": {},
+            "live": live,
+            "down": down,
             "ui_version": UI_VERSION,
         }
 
