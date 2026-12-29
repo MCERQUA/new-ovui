@@ -280,7 +280,7 @@ def _board(tmp_path: Path):
 
 def test_a_helper_without_a_program_never_says_it_worked(tmp_path: Path):
     _, board = _board(tmp_path)
-    for hid in ("reminders", "check-mail", "bookkeeper"):
+    for hid in ("check-mail", "bookkeeper"):
         board.set_helper_state(hid, enabled=True, connect=["mail", "receipts"])
         assert board.status_only()["standing"][f"helper:{hid}"]["helper_state"] == "not_built"
         out = board.run_helper(hid)

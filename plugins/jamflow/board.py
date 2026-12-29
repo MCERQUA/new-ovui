@@ -54,6 +54,11 @@ _HI_SPEC = importlib.util.spec_from_file_location("plugin_jamflow_history", str(
 _HI_MOD = importlib.util.module_from_spec(_HI_SPEC)
 _HI_SPEC.loader.exec_module(_HI_MOD)
 
+_REM_SPEC = importlib.util.spec_from_file_location("plugin_jamflow_reminders", str(Path(__file__).resolve().parent / "reminders.py"))
+_REM_MOD = importlib.util.module_from_spec(_REM_SPEC)
+_REM_SPEC.loader.exec_module(_REM_MOD)
+
+NOTIFY_PER_DAY = 3
 NOT_BACKED_UP = frozenset({".server-keys", ".server-private", "__pycache__"})
 BACKUPS_KEPT = 7
 KNOWLEDGE_STALE_DAYS = 30
@@ -90,11 +95,16 @@ def _one_line(value: Any) -> str:
 class HelperContext(dict):
     """Small context handed to a plugin helper program.
 
-    The three values are available both as dict items and as attributes, with a
-    few convenient aliases for the folder names.  ``runtime_dir`` and
-    ``canvas_dir`` are Path objects; ``log`` is callable, has the usual logger
-    methods (``info``, ``warning``, ``error``), and is also a string path to the
-    helper's own log file.
+    The values are available both as dict items and as attributes, with a few
+    convenient aliases for the folder names.  ``runtime_dir``, ``canvas_dir``
+    and ``workspace_dir`` are Path objects; ``log`` is callable, has the usual
+    logger methods (``info``, ``warning``, ``error``), and is also a string
+    path to the helper's own log file.  ``ask(text, limit_seconds)`` puts one
+    question to the owner's agent program and returns its answer, or raises
+    ``RuntimeError`` saying "not connected".  ``notify(text)`` puts one line in
+    front of the owner.  The bridge address and password stay inside the board
+    (in closures), so ``str()``, ``repr()`` and a JSON dump of the context
+    never contain them.
     """
 
     _ALIASES = {
@@ -102,10 +112,30 @@ class HelperContext(dict):
         "runtime_folder": "runtime_dir",
         "canvas": "canvas_dir",
         "canvas_folder": "canvas_dir",
+        "workspace": "workspace_dir",
+        "workspace_folder": "workspace_dir",
     }
 
-    def __init__(self, runtime_dir: Path, canvas_dir: Path, log: Any) -> None:
-        super().__init__(runtime_dir=Path(runtime_dir), canvas_dir=Path(canvas_dir), log=log)
+    def __init__(
+        self,
+        runtime_dir: Path,
+        canvas_dir: Path,
+        log: Any,
+        *,
+        workspace_dir: Optional[Path] = None,
+        ask: Optional[Callable[[str, float], str]] = None,
+        notify: Optional[Callable[[str], bool]] = None,
+    ) -> None:
+        runtime_path = Path(runtime_dir)
+        workspace_path = Path(workspace_dir) if workspace_dir is not None else runtime_path / "workspace"
+        super().__init__(
+            runtime_dir=runtime_path,
+            canvas_dir=Path(canvas_dir),
+            workspace_dir=workspace_path,
+            ask=ask,
+            notify=notify,
+            log=log,
+        )
 
     def __getitem__(self, key: str) -> Any:
         return super().__getitem__(self._ALIASES.get(key, key))
@@ -202,13 +232,14 @@ BUILTIN_HELPERS: list[dict[str, Any]] = [
     {
         "id": "reminders",
         "name": "Reminders and promises",
-        "what": "Tracks due reminders and open promises.",
+        "what": "Reads workspace/reminders.jsonl and puts each due open reminder in front of the owner once.",
         "needs": [],
         "when": "every 15 min or by hand",
+        "every_s": 900,
         "model": "none",
         "limits": {"runs_per_day": 96, "max_s": 30},
-        "writes": "runtime/jamflow/helper-runs.jsonl",
-        "default_awake": True,
+        "writes": "runtime/jamflow/helper-runs.jsonl, runtime/jamflow/reminders-state.json, workspace/reminders.jsonl",
+        "default_awake": False,
     },
     {
         "id": "day-reflection",
@@ -344,6 +375,7 @@ class JamFlowBoard:
         self.helpers_state_file = self.state_dir / "helpers-state.json"
         self.runs_log = self.state_dir / "helper-runs.jsonl"
         self.transitions_log = self.state_dir / "transitions.jsonl"
+        self.notices_log = self.state_dir / "notices.jsonl"
         self.state_dir.mkdir(parents=True, exist_ok=True)
 
         self._started_at = time.time()
@@ -364,6 +396,7 @@ class JamFlowBoard:
         self._helper_runners: dict[str, Callable[[], tuple[bool, str]]] = {
             "workspace-backup": self._run_workspace_backup,
             "knowledge-check": self._run_knowledge_check,
+            "reminders": self._run_reminders,
         }
 
     # ── Config / live probes ──────────────────────────────────────────────────
@@ -564,7 +597,147 @@ class JamFlowBoard:
     def _helper_context(self, helper_id: str) -> HelperContext:
         safe_id = re.sub(r"[^A-Za-z0-9_.-]", "_", helper_id) or "helper"
         log_path = self.state_dir / "helper-logs" / f"{safe_id}.log"
-        return HelperContext(self.runtime_dir, self.canvas_dir, _HelperLog(self.runtime_dir, log_path, logger, helper_id))
+        log = _HelperLog(self.runtime_dir, log_path, logger, helper_id)
+
+        def ask(text: str, limit_seconds: float = 30.0) -> str:
+            return self._helper_ask(helper_id, text, limit_seconds)
+
+        def notify(text: str) -> bool:
+            return self._helper_notify(helper_id, text)
+
+        return HelperContext(
+            self.runtime_dir,
+            self.canvas_dir,
+            log,
+            workspace_dir=self.workspace_dir,
+            ask=ask,
+            notify=notify,
+        )
+
+    def _helper_ask(self, helper_id: str, text: str, limit_seconds: float = 30.0) -> str:
+        """Put one question to the owner's agent program and return its answer text.
+
+        The bridge address and password never leave the board and never appear in
+        errors: a helper may log or store what it gets back.
+        """
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("question text is empty")
+        try:
+            limit = float(limit_seconds)
+        except (TypeError, ValueError):
+            limit = 30.0
+        if limit <= 0:
+            raise RuntimeError("not connected: no time to wait for the agent")
+        url = self._bridge_url()
+        if not url:
+            raise RuntimeError("not connected: no agent bridge address configured")
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise RuntimeError("not connected: the agent bridge address is not usable")
+        token = self._bridge_token()
+        path = (parsed.path.rstrip("/") + "/turn") or "/turn"
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        body = json.dumps({"text": text, "speaker": f"helper:{helper_id}", "session": ""}).encode("utf-8")
+        headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        deadline = time.monotonic() + limit
+        cls = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
+        conn = cls(parsed.hostname, port, timeout=max(0.05, limit))
+        try:
+            conn.request("POST", path, body=body, headers=headers)
+            resp = conn.getresponse()
+            if resp.status != 200:
+                raise RuntimeError("not connected: the agent bridge did not accept the question")
+            said: list[str] = []
+            event = ""
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise RuntimeError("not connected: the agent bridge did not answer in time")
+                if conn.sock is not None:
+                    try:
+                        conn.sock.settimeout(remaining)
+                    except OSError:
+                        pass
+                raw = resp.readline()
+                if not raw:
+                    break
+                line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                if not line:
+                    event = ""
+                    continue
+                if line.startswith(":"):
+                    continue
+                if line.startswith("event:"):
+                    event = line.split(":", 1)[1].strip()
+                    continue
+                if not line.startswith("data:"):
+                    continue
+                data_raw = line.split(":", 1)[1].strip()
+                if event == "say":
+                    try:
+                        payload = json.loads(data_raw)
+                    except ValueError:
+                        payload = {}
+                    if isinstance(payload, dict) and isinstance(payload.get("text"), str):
+                        said.append(payload["text"])
+                elif event == "done":
+                    break
+                elif event == "error":
+                    raise RuntimeError("not connected: the agent bridge reported an error")
+            return " ".join(part for part in said if part).strip()
+        except RuntimeError:
+            raise
+        except (OSError, http.client.HTTPException, ValueError):
+            raise RuntimeError("not connected: the agent bridge could not be reached") from None
+        finally:
+            try:
+                conn.close()
+            except OSError:
+                pass
+
+    def _read_notices(self) -> list[dict[str, Any]]:
+        if not self.notices_log.is_file():
+            return []
+        notices: list[dict[str, Any]] = []
+        try:
+            for line in self.notices_log.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    notices.append(row)
+        except OSError:
+            return []
+        return notices
+
+    def recent_notices(self, n: int = 100) -> list[dict[str, Any]]:
+        """The owner's notice list: one line per helper notice, newest last."""
+        with self._lock:
+            rows = self._read_notices()
+        return rows[-n:] if n > 0 else []
+
+    def _helper_notify(self, helper_id: str, text: str) -> bool:
+        """Add one line to the owner's notice list. At most NOTIFY_PER_DAY per helper per UTC day."""
+        line = _one_line(text)
+        if not line:
+            raise ValueError("notice text is empty")
+        with self._lock:
+            now = _utc_now()
+            today = now[:10]
+            rows = self._read_notices()
+            used = sum(
+                1 for row in rows
+                if row.get("helper") == helper_id and str(row.get("ts") or "")[:10] == today
+            )
+            if used >= NOTIFY_PER_DAY:
+                return False
+            self._append_jsonl(self.notices_log, {"ts": now, "helper": helper_id, "text": line})
+            return True
 
     def _load_helpers_state(self) -> dict[str, dict[str, Any]]:
         if not self.helpers_state_file.is_file():
@@ -786,10 +959,13 @@ class JamFlowBoard:
                 }
                 node_status[nid] = "sleep"
             elif not h.get("default_awake") and hs.get("enabled") is not True:
+                why = "asleep — switch on to wake"
+                if last and last.get("status") == "ok":
+                    why += f"; last run: {last.get('reason') or 'ran'} ({last.get('ts', '')})"
                 standing[nid] = {
                     "state": "idle",
                     "helper_state": "asleep",
-                    "why": "asleep — switch on to wake",
+                    "why": why,
                     "src": str(self.helpers_state_file),
                 }
                 node_status[nid] = "sleep"
@@ -958,6 +1134,7 @@ class JamFlowBoard:
             "exercise": {},
             "onboard_cursors": {},
             "cache": {"hit": False},
+            "notices": self.recent_notices(),
             "ui_version": UI_VERSION,
         }
 
@@ -975,6 +1152,7 @@ class JamFlowBoard:
             "onboard_cursors": {},
             "live": live,
             "down": down,
+            "notices": snap["notices"],
             "ui_version": UI_VERSION,
         }
 
@@ -1415,6 +1593,9 @@ class JamFlowBoard:
 
         k_summary, _ = self._check_knowledge_dir()
         return True, f"{canvas_summary}; knowledge: {k_summary}"
+
+    def _run_reminders(self) -> tuple[bool, str]:
+        return _REM_MOD.run(self._helper_context("reminders"))
 
     # ── Helpers that run by themselves ────────────────────────────────────────
 

@@ -18,11 +18,21 @@ Add the helper under `helpers` in the plugin's `plugin.json`:
 - `needs`: optional connections or keys; `[]` means it needs nothing.
 - `writes`: where its result goes.
 
-The function receives a small context with three values:
+The function receives a small context. Values are available both as `ctx["name"]` and `ctx.name`:
 
+- `workspace_dir`: the workspace folder (`Path`), shared with the agent's own files. `ctx.workspace_folder` is an alias.
 - `runtime_dir`: the runtime folder (`Path`)
 - `canvas_dir`: the canvas pages folder (`Path`)
 - `log`: a callable log writer (also has `.info`, `.warning`, `.error`; it is also a path string)
+- `ask(text, limit_seconds)`: puts one question to the owner's agent program and returns its answer as text.
+  If no agent is reachable, or it does not answer within `limit_seconds`, it raises a `RuntimeError` whose
+  message says **not connected**.
+- `notify(text)`: puts one line in front of the owner (the board's notice list). It returns `True` when the
+  notice was added and `False` when this helper already used its notices for the UTC day (at most
+  `NOTIFY_PER_DAY` a day, kept in the board). Empty text raises `ValueError`. Newlines are folded into one line.
+
+The agent bridge address and password stay inside the board: `str(ctx)`, `repr(ctx)` and a JSON dump of the
+context contain neither of them, so a helper may log or store its context safely.
 
 It returns a pair `(ok, one line)`, for example `(True, "checked 2 page(s)")` or `(False, "folder missing")`.
 An exception or a return that is not a pair is recorded as failed.

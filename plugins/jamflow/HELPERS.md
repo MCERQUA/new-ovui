@@ -28,7 +28,7 @@ Switching off takes effect at once and keeps its data. Nothing wakes by itself b
 |---|---|---|
 | Backup of the workspace | the storage folder | awake |
 | Knowledge check (old pages, dead links, facts without a source) | nothing, no model | awake |
-| Reminders and promises | nothing | not built yet |
+| Reminders and promises | nothing | asleep |
 | Reflection of the day | a model | not built yet |
 | Learning from corrections | a model | not built yet |
 | Check mail | a mailbox | not built yet |
@@ -36,6 +36,27 @@ Switching off takes effect at once and keeps its data. Nothing wakes by itself b
 | Bookkeeper | receipts or an account | not built yet |
 | Website and SEO watch | a website, the SEO plugin | not built yet |
 | Own helper | what the person says | made by "Add a helper" |
+
+## Reminders and promises
+
+The helper `reminders` reads `reminders.jsonl` in the workspace folder
+(`WORKSPACE_DIR`, by default `runtime/workspace/`). The agent program can write the same file. One reminder per
+line, each a JSON object:
+
+    {"id": "dentist", "text": "Call the dentist", "due": "2026-12-30T09:00", "tz": "Europe/Amsterdam", "status": "open"}
+
+- `"id"`: unique name of the reminder; used to remember that it was noticed.
+- `"text"`: what to show the owner.
+- `"due"`: local date and time, without an offset.
+- `"tz"`: time zone name (IANA, for example `Europe/Amsterdam`); summer and winter clock changes are followed.
+- `"status"`: `"open"` (default), `"done"` or `"cancelled"`. Done and cancelled reminders give no notice.
+
+When the time is due, an open reminder is put in front of the owner exactly once through the notice list, also
+across a restart and after the app was off for a night; in the latter case it is noticed once and marked late
+(`Late reminder: ...`). What was sent is kept in `runtime/jamflow/reminders-state.json`.
+A line that cannot be read (not JSON, or missing `"id"`, `"text"`, `"due"` or `"tz"`, or an unknown time zone)
+is reported as **unreadable** with its line number on the helper's node, never dropped silently; the other
+lines still work.
 
 ## Learning that is allowed to stay
 
