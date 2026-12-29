@@ -63,3 +63,8 @@ def log_spend(route: str, model: str, n_calls: int = 1, cost_key: str | None = N
             f.write(json.dumps(row) + "\n")
     except Exception:  # noqa: BLE001 — tally must never break the feature
         logger.warning("metered_spend: failed to log row", exc_info=True)
+
+
+from app.plugins import services as _services  # noqa: E402
+_services.provide('images.log_spend',
+                  lambda route, model, n_calls=1, cost_key=None: log_spend(route, model, n_calls, cost_key))

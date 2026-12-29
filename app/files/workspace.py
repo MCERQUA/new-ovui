@@ -24,8 +24,9 @@ from app.files.safe_open import (
     read_beneath,
     scandir_beneath,
 )  # no-follow I/O (agent-writable dirs)
-from plugins.music.song_manager import (AUDIO_EXTENSIONS, NO_SAFE_RENAME, NoSafeRename,
+from app.files.audio_files import (AUDIO_EXTENSIONS, NO_SAFE_RENAME, NoSafeRename,
                                    deleted_name, rename_no_replace)
+from app.plugins import services as _services
 
 logger = logging.getLogger(__name__)
 
@@ -688,11 +689,11 @@ def write_file():
             if now != base:
                 return jsonify({'error': 'The file changed since you opened it. Nothing was saved. '
                                          'Copy your text, then open the file again.', 'changed': True}), 409
-        if _is_song(target):
+        add_song = _services.get('music.add_song') if _is_song(target) else None
+        if add_song is not None:
             # a song is never written over: a taken name gets the next free one
-            from plugins.music.music import song_manager
-            used = song_manager().add_file(target.root, target.rel,
-                                           lambda out: out.write(content.encode()))
+            used = add_song(target.root, target.rel,
+                            lambda out: out.write(content.encode()))
             # the path to hand back: the area as asked, then the folders really written to
             folders = target.rel.split('/')[1:-1]
             rel = '/'.join([rel.strip('/').split('/')[0], *folders, used])

@@ -68,7 +68,7 @@ More: [the agent in tmux](docs/how-it-works/agent-in-tmux.md) · [storage](docs/
 ## A small core, and plugins
 
 The core is talking, pages, sign-in, keys and files. Everything else lives in [`plugins/`](plugins/), one folder each.
-Still true today: the core loads music, images and social at the start, so these three folders have to stay. Hermes and the
+Hermes and the
 animated characters are entries for the [plugin catalog](https://github.com/MCERQUA/openvoiceui-plugins); their code comes from there when you install them.
 
 | For | Plugins |

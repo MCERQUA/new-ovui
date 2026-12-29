@@ -100,15 +100,24 @@ def test_every_plugin_manifest_loads_through_the_loader(tmp_path, monkeypatch):
 
 def test_a_module_the_core_imports_is_named_in_full():
     """"x.py" makes the loader run the file again as a second module, with its own locks, queues and threads; the full
-    name ("plugins.music.suno") gives it the module the core already runs."""
+    name ("plugins.images.gemini_guard") gives it the module the core already runs. Core code now reaches optional
+    plugins through app.plugins.services; the one remaining direct plugin import in core is the early Gemini guard."""
     core = set()
     for f in (ROOT / "app").rglob("*.py"):
-        core.update(re.findall(r"(?:from |import_module\(')(plugins\.[\w-]+\.\w+)", f.read_text(encoding="utf-8")))
-    assert "plugins.music.suno" in core and "plugins.voice-elevenlabs.elevenlabs_hybrid" in core
-    twice = [f"{d.name}: {r['module']}" for d in _plugin_folders()
-             for r in json.loads((d / "plugin.json").read_text(encoding="utf-8")).get("routes", [])
-             if r["module"].endswith(".py") and f"plugins.{d.name}.{r['module'][:-3].replace('/', '.')}" in core]
-    assert twice == []
+        core.update(re.findall(r"(?:from |import |import_module\(')(plugins\.[\w-]+\.\w+)", f.read_text(encoding="utf-8")))
+    assert "plugins.images.gemini_guard" in core
+    route_modules = {
+        f"plugins.{d.name}.{r['module'][:-3].replace('/', '.')}"
+        for d in _plugin_folders()
+        for r in json.loads((d / "plugin.json").read_text(encoding="utf-8")).get("routes", [])
+        if r["module"].endswith(".py")
+    }
+    assert not (core & route_modules), f"core imports plugin route modules directly: {sorted(core & route_modules)}"
+    for mod in sorted(core):
+        parts = mod.split(".")
+        assert len(parts) >= 3, f"core imports a plugin module by a short name: {mod}"
+        path = PLUGINS_DIR / parts[1] / Path(*parts[2:]).with_suffix(".py")
+        assert path.is_file(), f"core imports {mod} but {path} does not exist"
 
 
 def test_every_file_a_manifest_names_is_there():

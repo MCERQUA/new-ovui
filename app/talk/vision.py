@@ -25,7 +25,7 @@ from pathlib import Path
 
 import requests
 
-from plugins.images.gemini_guard import check_gemini_request, gemini_api_base
+from app.gemini_config import check_gemini_request, gemini_api_base
 from flask import Blueprint, jsonify, request
 
 logger = logging.getLogger(__name__)

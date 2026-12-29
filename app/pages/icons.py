@@ -35,7 +35,8 @@ from PIL import Image
 
 from app.files.paths import RUNTIME_DIR
 from app.files.safe_open import UnsafePath, read_beneath, open_beneath, write_beneath, lstat_beneath
-from plugins.images.gemini_guard import GeminiGenerationBlocked, check_gemini_request, gemini_api_base
+from app.plugins import services as _services
+from app.gemini_config import check_gemini_request as _check_gemini_request, gemini_api_base as _gemini_api_base
 
 icons_bp = Blueprint('icons', __name__)
 
@@ -301,7 +302,7 @@ def search_global_icons(query, limit=10, min_score=0, source=None):
 ICON_HF_MODEL = 'black-forest-labs/FLUX.1-schnell'
 GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
 GEMINI_MODEL = 'gemini-2.5-flash-image'
-GEMINI_URL = f'{gemini_api_base()}/models/{GEMINI_MODEL}:generateContent'
+GEMINI_URL = f'{_gemini_api_base()}/models/{GEMINI_MODEL}:generateContent'
 
 # Cache icon list (rebuilt on first request)
 _icon_list_cache = None
@@ -491,22 +492,15 @@ def _icon_provider():
 
 
 def _generate_icon_hf(full_prompt):
-    """FLUX.1-schnell via HF/nscale. Returns (image_bytes, mime). The shared
-    generator asserts the bytes are a real image before returning."""
-    from plugins.images import image_gen as _ig   # lazy: avoid an import cycle at blueprint load
-    if not _ig.HF_TOKEN:
-        raise IconGenerationError('HF_TOKEN not configured', status=500)
+    """FLUX.1-schnell via HF/nscale, offered by the images plugin as images.icon_hf.
+    Returns (image_bytes, mime)."""
+    offered = _services.get('images.icon_hf')
+    if offered is None:
+        raise IconGenerationError('Image generation is not available', status=503)
     try:
-        imgs, _ = _ig._generate_huggingface(ICON_HF_MODEL, full_prompt, 'standard', '1:1')
-    except requests.RequestException as e:
-        raise IconGenerationError(f'HF image API error: {str(e)}', status=502)
-    except ValueError as e:   # non-image body (see image_gen._assert_image_bytes)
-        raise IconGenerationError(str(e), status=502)
-    if not imgs:
-        raise IconGenerationError('HF did not return an image', status=502)
-    from plugins.images.metered_spend import log_spend
-    log_spend('icons/generate', 'hf:' + ICON_HF_MODEL, cost_key='hf-inference')
-    return base64.b64decode(imgs[0]['data']), imgs[0].get('mime_type', 'image/png')
+        return offered(full_prompt)
+    except _services.ServiceError as e:
+        raise IconGenerationError(str(e), status=getattr(e, 'status', 502))
 
 
 def _generate_icon_gemini(full_prompt):
@@ -518,9 +512,10 @@ def _generate_icon_gemini(full_prompt):
             'responseModalities': ['IMAGE', 'TEXT'],
         },
     }
+    url = f'{_gemini_api_base()}/models/{GEMINI_MODEL}:generateContent'
     try:
-        check_gemini_request(GEMINI_URL, payload)
-    except GeminiGenerationBlocked as e:
+        _check_gemini_request(url, payload)
+    except PermissionError as e:
         raise IconGenerationError(str(e), status=403)
     if not GEMINI_API_KEY:
         raise IconGenerationError('GEMINI_API_KEY not configured', status=500)
@@ -528,7 +523,7 @@ def _generate_icon_gemini(full_prompt):
     # Call Gemini API
     try:
         resp = requests.post(
-            f'{GEMINI_URL}?key={GEMINI_API_KEY}',
+            f'{url}?key={GEMINI_API_KEY}',
             json=payload,
             timeout=60,
         )
@@ -537,8 +532,9 @@ def _generate_icon_gemini(full_prompt):
         # Bill ONLY a successful (2xx) call. Logging before the POST counted every
         # 429 rejection as spend (Google does not bill 429s) — inflated the tally
         # ~35x during the auto-icon 429-storm (0 successes / 874 attempts, 2026-07-29).
-        from plugins.images.metered_spend import log_spend
-        log_spend('icons/generate', GEMINI_MODEL)
+        _log_spend = _services.get('images.log_spend')
+        if _log_spend is not None:
+            _log_spend('icons/generate', GEMINI_MODEL)
     except requests.RequestException as e:
         raise IconGenerationError(f'Gemini API error: {str(e)}', status=502)
 

@@ -1,7 +1,7 @@
 """Tests for _get_vision_model() in app/talk/vision.py (active-profile lookup).
 
 Standalone: only work/ is visible. app/talk/vision.py imports app.files.paths and
-plugins.images.gemini_guard, which work/ does not carry, so they are stubbed in
+app.gemini_config, which work/ does not carry, so they are stubbed in
 sys.modules before the file is loaded (the stubs only serve the import; nothing
 under test calls them), and their parent packages (app, app.people, app.files,
 plugins.images) are registered with the work/ folder as their path, so the dotted
@@ -61,10 +61,17 @@ def _install_stubs(tmp_path: Path) -> None:
     guard.gemini_api_base = lambda: "https://generativelanguage.googleapis.com"
     sys.modules["plugins.images.gemini_guard"] = guard
 
+    # app/talk/vision.py asks app.gemini_config, which in the app asks the images
+    # plugin or falls back to the same defaults. Stand it in with the guard's answer.
+    gemini_config = types.ModuleType("app.gemini_config")
+    gemini_config.check_gemini_request = guard.check_gemini_request
+    gemini_config.gemini_api_base = guard.gemini_api_base
+    sys.modules["app.gemini_config"] = gemini_config
+
 
 def _clear_stubs() -> None:
     """Drop every module this fixture registered, so no test shares one with the next."""
-    for name in ("app.files.paths", "plugins.images.gemini_guard", STUB_NAME,
+    for name in ("app.files.paths", "plugins.images.gemini_guard", "app.gemini_config", STUB_NAME,
                  "app.people.profiles.manager", "app.people.profiles_routes",
                  "app", "app.people", "app.people.profiles", "app.files",
                  "plugins", "plugins.images"):

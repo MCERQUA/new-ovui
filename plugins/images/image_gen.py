@@ -42,6 +42,7 @@ from plugins.images.image_providers import DEFAULT_IMAGE_MODEL, GEMINI_DISABLED_
 from plugins.images.gemini_guard import GeminiGenerationBlocked, check_gemini_request, gemini_api_base
 from app.files.safe_open import Anchored  # no-follow I/O (agent-writable dirs)
 from app.talk.agent_image_gate import agent_image_refusal  # agents never build images (Mike 2026-11-27)
+from app.plugins import services as _services
 
 logger = logging.getLogger(__name__)
 image_gen_bp = Blueprint('image_gen', __name__)
@@ -592,3 +593,23 @@ def delete_saved_design():
         entries = [e for e in entries if e.get('url') != url]
         _save_manifest(entries)
     return jsonify({'ok': True, 'count': len(entries)})
+
+
+def _service_icon_hf(full_prompt):
+    """Core icon generation (FLUX.1-schnell via HF/nscale) offered as images.icon_hf."""
+    if not HF_TOKEN:
+        raise _services.ServiceError('HF_TOKEN not configured', status=500)
+    try:
+        imgs, _ = _generate_huggingface('black-forest-labs/FLUX.1-schnell', full_prompt, 'standard', '1:1')
+    except http.RequestException as e:
+        raise _services.ServiceError(f'HF image API error: {str(e)}', status=502)
+    except ValueError as e:
+        raise _services.ServiceError(str(e), status=502)
+    if not imgs:
+        raise _services.ServiceError('HF did not return an image', status=502)
+    from plugins.images import metered_spend as _ms
+    _ms.log_spend('icons/generate', 'hf:black-forest-labs/FLUX.1-schnell', cost_key='hf-inference')
+    return base64.b64decode(imgs[0]['data']), imgs[0].get('mime_type', 'image/png')
+
+
+_services.provide('images.icon_hf', _service_icon_hf)
