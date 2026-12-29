@@ -9,6 +9,7 @@ call, so this needs neither Flask nor a running gateway.
 """
 import ast
 import importlib.util
+import json
 import logging
 import queue
 import sys
@@ -20,7 +21,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = (ROOT / 'app' / 'talk' / 'conversation.py').read_text(encoding="utf-8")
-WANT = ("_gateway_in_charge", "conversation_interject")
+WANT = ("_gateway_in_charge", "_valid_plain_gateway_id", "_request_json_object",
+        "_latest_live_run", "_follow_up_target_mismatch",
+        "_follow_up_delivery_target", "conversation_interject")
 
 FAST = "open the calendar page"
 CONTEXT = "here is one more detail about the colour"
@@ -105,7 +108,11 @@ def world(monkeypatch):
     space = {
         "mask_spoken": privacy.mask_spoken,
         "safe_turn": privacy.safe_turn,
-        "request": types.SimpleNamespace(get_json=lambda silent=False: state.body),
+        "request": types.SimpleNamespace(
+            get_json=lambda silent=False: state.body,
+            get_data=lambda cache=False: (json.dumps(state.body).encode("utf-8") if state.body else b"")),
+        "_active_run_lock": threading.Lock(),
+        "_live_runs": {},
         "jsonify": lambda d: d,
         "logger": logging.getLogger("interject-test"),
         "gateway_manager": state.manager,
@@ -241,3 +248,7 @@ def test_unreadable_profile_counts_as_the_default_like_the_main_turn(world):
 def test_the_main_turn_uses_the_same_function():
     assert SOURCE.count("gateway_id = _gateway_in_charge(data)") == 1
     assert SOURCE.count("adapter_config.get('gateway_id')") == 1
+
+
+def test_follow_up_helpers_do_not_reach_through_globals():
+    assert "globals().get" not in SOURCE

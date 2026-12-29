@@ -69,7 +69,7 @@ class GatewayBase:
     """Abstract base class for all OpenVoiceUI gateway implementations."""
 
     # Unique slug used as the routing key in gateway_manager and profiles.
-    # Set this on every subclass. Example: "openclaw", "claude-api", "langchain"
+    # Set this on every subclass. Example: "tmux-agent", "claude-api", "langchain"
     gateway_id: str = "unnamed"
 
     # True  → maintain a persistent connection (WS, long-lived thread, etc.)
@@ -83,6 +83,7 @@ class GatewayBase:
     # decide which controls to show. Known tokens (extend as needed):
     #   'streaming'     — token-by-token streaming responses
     #   'steer'         — inject a message into an in-flight run
+    #   'fast-lane'     — run one quick question beside the main run in its own session
     #   'sessions'      — per-session conversational memory / history
     #   'tool-events'   — emits structured tool/action lifecycle events
     #   'config-rpc'    — supports live config read/patch (get_config_schema+configure applied hot)
@@ -125,7 +126,7 @@ class GatewayBase:
             message:          user message string (already context-enriched)
             session_key:      session identifier for conversational memory
             captured_actions: list to append tool/lifecycle events to
-            **kwargs:         gateway-specific extras (e.g. agent_id for openclaw)
+            **kwargs:         gateway-specific extras (e.g. agent_id for a gateway agent)
         """
         raise NotImplementedError(
             f"{self.__class__.__name__} must implement stream_to_queue()"

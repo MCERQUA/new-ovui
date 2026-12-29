@@ -6,7 +6,7 @@
 # Updates all three pin paths atomically so they never drift:
 #   1. plugins/openclaw/compose.yml          (Docker Compose add-on default)
 #   2. plugins/openclaw/container/Dockerfile (add-on image build default)
-#   3. app/talk/gateways/compat.py           (protocol-compat tested version)
+#   3. plugins/openclaw/compat.py            (protocol-compat tested version)
 
 set -e
 
@@ -30,7 +30,7 @@ cd "$REPO"
 
 COMPOSE="plugins/openclaw/compose.yml"
 DOCKERFILE="plugins/openclaw/container/Dockerfile"
-COMPAT="app/talk/gateways/compat.py"
+COMPAT="plugins/openclaw/compat.py"
 
 # Show current versions before changing
 echo "Updating openclaw version to $NEW_VERSION ..."
@@ -46,10 +46,10 @@ OLD=$(grep "OPENCLAW_VERSION=" "$DOCKERFILE" | grep -o '[0-9]\{4\}\.[0-9]*\.[0-9
 sed -i "s/OPENCLAW_VERSION=[0-9]*\.[0-9]*\.[0-9]*/OPENCLAW_VERSION=${NEW_VERSION}/" "$DOCKERFILE"
 echo "  plugins/openclaw/container/Dockerfile: $OLD -> $NEW_VERSION"
 
-# 3. app/talk/gateways/compat.py
+# 3. plugins/openclaw/compat.py
 OLD=$(grep 'OPENCLAW_TESTED_VERSION = ' "$COMPAT" | grep -o '[0-9]\{4\}\.[0-9]*\.[0-9]*' | head -1)
 sed -i "s/OPENCLAW_TESTED_VERSION = \"[0-9]*\.[0-9]*\.[0-9]*\"/OPENCLAW_TESTED_VERSION = \"${NEW_VERSION}\"/" "$COMPAT"
-echo "  app/talk/gateways/compat.py:           $OLD -> $NEW_VERSION"
+echo "  plugins/openclaw/compat.py:            $OLD -> $NEW_VERSION"
 
 echo ""
 echo "All 3 pin locations updated. Verify with:"

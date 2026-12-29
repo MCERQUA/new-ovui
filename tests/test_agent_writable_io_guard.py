@@ -418,8 +418,6 @@ SPAWN_ALLOWLIST = {
     'app/keys/vault.py::_restart_via_docker_subprocess::subprocess.run':
         'admin only: /api/vault/* credential save, legacy docker path (VAULT_RESTART_VIA_DOCKER=1, '
         'no fleet tenant has it); fixed docker compose argv for this tenant',
-    'app/talk/vision.py::_call_vision_via_claude::subprocess.run':
-        'no caller (dead code kept for reference, see its docstring; grep shows no call site)',
     # tts_providers/ joined the scope in review 3 of PR #597
     'app/talk/voices/qwen3_gpu_provider.py::_measure_duration::subprocess.run':
         '(a) agent (any TTS request with the qwen3-gpu provider): fixed ffprobe argv on a '

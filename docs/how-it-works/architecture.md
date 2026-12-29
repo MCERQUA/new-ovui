@@ -271,7 +271,6 @@ subpackages, next to the routes that use it:
 |---|---|
 | `app/talk/gateway_manager.py` | `GatewayManager` singleton: discovers plugin gateways, routes `stream_to_queue()`, `ask()`, `send_steer()`, `list_gateways()` |
 | `app/talk/gateways/base.py` | `GatewayBase` — the abstract contract every gateway implements |
-| `app/talk/gateways/compat.py` | Version/protocol compatibility helpers and event matchers |
 | `app/talk/gateway.py` | Backwards-compatibility shim re-exporting gateway helpers |
 | `app/talk/tts.py` | Unified TTS service — single entry point for speech generation |
 | `app/talk/tts_fallback.py` | Loads the TTS fallback chain + voice-gender map from `app/config/tts-fallback.json` |
@@ -303,6 +302,9 @@ subpackages, next to the routes that use it:
 | `app/connect/custom_connectors.py` | Owner-created custom connectors |
 | `app/connect/live_connections.py` | Live connection registry for plugins |
 | `app/connect/mcp_connectors_proxy.py` | MCP connector proxy |
+
+Gateway-specific compatibility helpers live with their add-on, not in core: the OpenClaw
+add-on keeps its version/protocol helpers and event matchers in `plugins/openclaw/compat.py`.
 
 ### Path constants
 

@@ -270,7 +270,6 @@ Plugin feature modules live under their own folders, for example `plugins/music/
 |------|---------|
 | `app/talk/gateway_manager.py` | Gateway registry, routing, plugin discovery |
 | `app/talk/gateways/base.py` | `GatewayBase` contract for every gateway |
-| `app/talk/gateways/compat.py` | Protocol compatibility helpers |
 | `app/talk/gateway.py` | Backwards-compatible gateway shim |
 | `app/talk/tts.py` | TTS generation wrapper |
 | `app/talk/tts_fallback.py` | TTS fallback chain configuration |
@@ -290,6 +289,9 @@ Plugin feature modules live under their own folders, for example `plugins/music/
 | `app/safety/csp.py` | Content-Security-Policy builder |
 | `app/safety/rate_limits.py` | Shared rate-limit helpers |
 | `app/safety/access_log_redact.py` | Access-log redaction |
+
+Gateway-specific compatibility helpers live with their add-on, not in core: the OpenClaw
+add-on's protocol helpers and event matchers are in `plugins/openclaw/compat.py`.
 
 ### TTS Providers (app/talk/voices/)
 

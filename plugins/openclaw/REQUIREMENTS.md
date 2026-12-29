@@ -35,7 +35,7 @@ npm i -g openclaw@2026.3.13
 ```
 
 > **Version compatibility:** OpenVoiceUI includes a protocol compatibility layer
-> (`app/talk/gateways/compat.py`) that handles differences between OpenClaw versions
+> (`plugins/openclaw/compat.py`) that handles differences between OpenClaw versions
 > automatically. Earlier versions (2026.3.1-2026.3.6) and newer versions (2026.3.7+)
 > have different config key names and authentication requirements -- the compat layer
 > translates between them so you don't have to worry about it.
