@@ -652,6 +652,7 @@ class JamFlowBoard:
             said: list[str] = []
             event = ""
             saw_done = False
+            turn_id: Optional[str] = None
             while True:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
@@ -676,6 +677,14 @@ class JamFlowBoard:
                 if not line.startswith("data:"):
                     continue
                 data_raw = line.split(":", 1)[1].strip()
+                if event == "accepted":
+                    try:
+                        payload = json.loads(data_raw)
+                    except ValueError:
+                        payload = {}
+                    if isinstance(payload, dict) and isinstance(payload.get("turn"), str):
+                        turn_id = payload["turn"]
+                    continue
                 if event == "say":
                     try:
                         payload = json.loads(data_raw)
