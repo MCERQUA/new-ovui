@@ -6,6 +6,7 @@ from pathlib import Path
 SAY = os.environ["AGENT_SAY_BIN"]
 TRACE = os.environ.get("FAKE_CLI_TRACE_FILE", "")
 LINE_RE = re.compile(r"TURN\s+(t-[0-9a-f]{12})\s+FILE\s+(\S+)")
+REMIND_RE = re.compile(r"TURN\s+(t-[0-9a-f]{12})\s+NOT SPOKEN:")
 _ABORT = threading.Event()
 
 
@@ -46,6 +47,11 @@ while True:
     if not raw:
         break
     m = LINE_RE.search(raw)
+    again = REMIND_RE.search(raw)
+    if again:
+        _trace(f"reminded:{again.group(1)}")
+        if os.environ.get("FAKE_CLI_IGNORES_REMINDER") != "1":
+            _say(again.group(1), "--done", "alpha:said after the reminder")
     if not m:
         print("alpha> ", end="", flush=True)
         continue
@@ -54,6 +60,10 @@ while True:
     print("WORKING...", flush=True)
     _trace(f"start:{tid}")
     body = Path(fpath).read_text(encoding="utf-8")
+    if body.startswith("WRITES_IT_DOWN:"):
+        print(f'say {tid} --done "{body[len("WRITES_IT_DOWN:"):].strip()}"', flush=True)
+        print("alpha> ", end="", flush=True)
+        continue
     no_done = False
     if body.startswith("NO_DONE:"):
         no_done = True

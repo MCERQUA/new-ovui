@@ -21,6 +21,8 @@ You may also send multiple chunks before closing, or send and finish in one call
 
     say <turn-id> --done "Your complete answer here."
 
+Run it as a shell command. Writing it down in your reply is silent: nobody hears it.
+
 For an unprompted or delayed update after a turn has ended, use:
 
     say --push "Update for the user."

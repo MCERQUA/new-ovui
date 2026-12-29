@@ -522,6 +522,47 @@ def test_forgotten_say_done_closes_idle_and_second_turn_answers(tmp_path: Path):
         h.cleanup()
 
 
+def _alpha(tmp_path: Path, **env) -> BridgeHarness:
+    h = BridgeHarness(tmp_path, "alpha", FAKES_DIR / "fake_cli_alpha.py", FAKES_DIR / "cli_alpha.json", extra_env=env)
+    h.start_tmux()
+    h.start_bridge(idle_close_s=0.45)
+    h.wait_ready("ready", timeout=5.0)
+    return h
+
+
+def _reminders(h: BridgeHarness) -> int:
+    return h.trace_file.read_text(encoding="utf-8").count("reminded:")
+
+
+def test_an_answer_only_written_on_the_screen_is_asked_for_once_and_spoken(tmp_path: Path):
+    """A model that writes the say command down without running it used to end the turn without a word."""
+    h = _alpha(tmp_path)
+    try:
+        ev = _stream_sse(h.port, h.token, {"text": "WRITES_IT_DOWN:forty-two"}, timeout=10.0)
+        assert [e[0] for e in ev] == ["accepted", "say", "done"]
+        assert ev[1][1]["text"] == "alpha:said after the reminder"
+        assert _reminders(h) == 1
+        ev2 = _stream_sse(h.port, h.token, {"text": "next"}, timeout=10.0)
+        assert ev2[1][1]["text"] == "alpha:next"
+        assert _reminders(h) == 1
+    finally:
+        h.cleanup()
+
+
+def test_a_second_silence_closes_the_turn_and_a_spoken_turn_is_never_reminded(tmp_path: Path):
+    h = _alpha(tmp_path, FAKE_CLI_IGNORES_REMINDER="1")
+    try:
+        ev = _stream_sse(h.port, h.token, {"text": "WRITES_IT_DOWN:forty-two"}, timeout=10.0)
+        assert [e[0] for e in ev] == ["accepted", "done"]
+        assert ev[1][1].get("closed") == "idle"
+        assert _reminders(h) == 1
+        ev2 = _stream_sse(h.port, h.token, {"text": "NO_DONE:spoken, not closed"}, timeout=10.0)
+        assert [e[0] for e in ev2] == ["accepted", "say", "done"]
+        assert _reminders(h) == 1
+    finally:
+        h.cleanup()
+
+
 def test_waiting_for_person_private_screen_and_ready_timeout(tmp_path: Path):
     """Review #2: stuck on an interactive prompt -> health='waiting_for_person' without terminal text, turn -> not_ready."""
     h = BridgeHarness(

@@ -23,6 +23,7 @@ TURN_ID_RE = re.compile(r"^t-[0-9a-f]{12}$")
 PUSH_ID_RE = re.compile(r"^p-[0-9a-f]{12}$")
 MAX_BODY_BYTES = 2 * 1024 * 1024
 MAX_TEXT_CHARS = 500_000
+REMINDER = 'nobody heard your answer. Run now: say {tid} --done "your answer". Nothing to say? Run: say {tid} --done'
 
 
 def sanitize_text(text: str) -> str:
@@ -441,8 +442,10 @@ class AgentBridge:
                 stream.put(("done", {"turn": tid, "closed": "idle"}))
 
     def _deliver_turn_to_tmux(self, tid: str, txt_path: str) -> str | None:
-        marker = f"TURN {tid} FILE"
-        if not self.tmux.send_literal(f"{marker} {txt_path}"):
+        return self._type_for_turn(tid, f"TURN {tid} FILE", txt_path)
+
+    def _type_for_turn(self, tid: str, marker: str, rest: str) -> str | None:
+        if not self.tmux.send_literal(f"{marker} {rest}"):
             return "tmux_send_failed"
         if not self.tmux.send_submit():
             return "tmux_submit_failed"
@@ -463,7 +466,7 @@ class AgentBridge:
         self.tmux.clear_input_line()
         return "submit_not_accepted"
 
-    def _wait_active_turn(self, tid: str) -> None:
+    def _wait_active_turn(self, tid: str, remind: bool = True) -> None:
         ready_since: float | None = None
         while not self._stop.is_set():
             with self._lock:
@@ -476,8 +479,12 @@ class AgentBridge:
                 if self.tmux.state(active_turn=False, check_login=False) == "ready":
                     ready_since = ready_since if ready_since is not None else time.monotonic()
                     if time.monotonic() - ready_since >= self.idle_close_s:
-                        self._close_turn_idle(tid)
-                        return
+                        # Idle and nobody heard a word: the answer stayed on its own screen. Asked once, then closed.
+                        if not remind or self._active_got_activity or self._type_for_turn(
+                                tid, f"TURN {tid} NOT SPOKEN:", REMINDER.format(tid=tid)) is not None:
+                            self._close_turn_idle(tid)
+                            return
+                        remind, ready_since = False, None
                 else:
                     ready_since = None
             with self._lock:
@@ -536,7 +543,8 @@ class AgentBridge:
                             if r and not r.get("typed"):
                                 r["typed"] = True
                                 self._save_turn(r)
-                    self._wait_active_turn(tid)
+                    # After a restart nobody knows whether this turn already spoke: no reminder, or it says it twice.
+                    self._wait_active_turn(tid, remind=not already_typed)
 
             with self._lock:
                 self._active_turn_id, self._active_got_activity = None, False
