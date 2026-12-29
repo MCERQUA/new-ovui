@@ -5,11 +5,14 @@ import json
 import os
 import re
 import stat
+import time as clock
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from app.files.safe_open import UnsafePath, open_dir_beneath, open_in_dir, read_fd
+
+DAMAGED_AFTER_SECONDS = 86_400
 
 
 def _server_dates(start: datetime, end: datetime):
@@ -87,14 +90,24 @@ def read_transcripts(runtime_dir: Path, day: str, tz_name: str):
                 for name in sorted(os.listdir(dfd)):
                     source = f"{folder}/{name}"
                     rel = f"transcripts/{source}"
-                    mode = os.stat(name, dir_fd=dfd, follow_symlinks=False).st_mode
+                    info = os.stat(name, dir_fd=dfd, follow_symlinks=False)
+                    mode = info.st_mode
                     if stat.S_ISLNK(mode):
                         return [], [], f"refused: {rel} is a link"
                     if not stat.S_ISREG(mode):
                         if folder == day:
                             omitted.append((source, "not a plain file"))
                         continue
-                    for item in _read(dfd, name):
+                    try:
+                        items = _read(dfd, name)
+                    except ValueError:
+                        # Perhaps still being written: then the day is tried again. Untouched
+                        # for a day it stays damaged, and must not hold up the days after it.
+                        if clock.time() - info.st_mtime < DAMAGED_AFTER_SECONDS:
+                            raise
+                        omitted.append((source, "damaged"))
+                        continue
+                    for item in items:
                         instant = _stamp(item, folder, name, zone).astimezone(timezone.utc)
                         if start <= instant < end:
                             text = _render(item, instant.astimezone(zone))

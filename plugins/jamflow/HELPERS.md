@@ -76,7 +76,7 @@ The bridge uses a separate tool-free Claude CLI request for each part of a long 
 Other adapters fail closed. The helper validates the returned JSON, stages the complete result,
 then appends it to `notes/YYYY/MM-DD.md` under lock. It saves dated, sourced quotations in
 `knowledge/pages`. The model cannot choose paths or edit notes. Links are refused and unreadable
-transcripts cause a retry. An empty day makes no model request.
+transcripts cause a retry; one left damaged for a day is named in the note and skipped. An empty day makes no model request.
 
 To switch it on, set
 the `timezone` in `runtime/jamflow/day-reflection.json`, connect the agent bridge, and toggle "Reflection of the day" on

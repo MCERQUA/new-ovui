@@ -294,9 +294,7 @@ def _publish(ctx, info):
     files, omitted, refused = read_transcripts(runtime, day, info["tz"])
     if refused:
         raise ValueError(refused)
-    if not files:
-        if omitted:
-            raise ValueError(f"no readable transcripts for {day}")
+    if not files and not omitted:
         return f"no transcript for {day}; nothing ran"
 
     parts = list(_parts(files))

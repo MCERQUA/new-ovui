@@ -1,5 +1,7 @@
 """Failures and retries must never give a model ownership of the live note."""
 import json
+import os
+import time
 from datetime import datetime, timezone
 
 import pytest
@@ -140,3 +142,15 @@ def test_first_timeout_retries_same_day_across_midnight(case):
     ok, reason = dr.run(dict(ctx, ask=lambda *_: answer()), NOW + 86400)
     assert ok and "2026-04-01" in reason and "Summary" in note.read_text()
     assert dr.is_due(ctx["runtime_dir"], NOW + 86400)
+
+
+def test_only_a_file_that_stays_damaged_names_it_without_asking_the_model(case):
+    ctx, note, source = case
+    damaged = source.with_name("12-00-00_turn.json")
+    source.rename(damaged)
+    damaged.write_text('{"timestamp":')
+    os.utime(damaged, (time.time() - 90_000,) * 2)
+    asked = []
+    ok, _ = dr.run({**ctx, "ask": lambda *a: asked.append(a)}, now=NOW)
+    assert ok and not asked
+    assert note.read_text().startswith("Original") and "12-00-00_turn.json (damaged)" in note.read_text()

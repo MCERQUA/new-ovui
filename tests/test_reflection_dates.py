@@ -99,3 +99,14 @@ def test_day_can_span_server_folders_two_dates_apart(tmp_path):
     files, _, error = read_transcripts(tmp_path, "2027-01-01", "Pacific/Kiritimati")
     assert not error
     assert [name for name, _ in files] == ["2026-12-30/early.json", "2026-12-31/last.json"]
+
+
+def test_a_file_that_stays_damaged_is_named_and_does_not_hold_up_the_day(tmp_path):
+    _file(tmp_path, "2026-03-29", "12-00-00_turn.json", '{"timestamp":')
+    _turn(tmp_path, "2026-03-29", "good", "2026-03-29T13:00:00Z", "hello")
+    old = time.time() - 90_000
+    os.utime(tmp_path / "transcripts/2026-03-29/12-00-00_turn.json", (old, old))
+    files, omitted, error = read_transcripts(tmp_path, "2026-03-29", "UTC")
+    assert not error
+    assert [name for name, _ in files] == ["2026-03-29/good.json"]
+    assert omitted == [("2026-03-29/12-00-00_turn.json", "damaged")]
