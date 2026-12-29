@@ -29,7 +29,7 @@ Switching off takes effect at once and keeps its data. Nothing wakes by itself b
 | Backup of the workspace | the storage folder | awake |
 | Knowledge check (old pages, dead links, facts without a source) | nothing, no model | awake |
 | Reminders and promises | nothing | asleep |
-| Reflection of the day | a model | not built yet |
+| Reflection of the day | a model and the timezone in day-reflection.json | asleep |
 | Learning from corrections | a model | not built yet |
 | Check mail | a mailbox | not built yet |
 | Check text messages | a number | not built yet |
@@ -60,6 +60,27 @@ the other lines still work. If `reminders-state.json` exists but cannot be read,
 is not ok, naming the file. Reminders may show up to 50 notices a day; any held back by the notice limit are
 counted in the run line and the run is not ok. The owner sees the notice list on the Overview page, newest
 first, with the time in their own time zone.
+
+## Reflection of the day
+
+The helper `day-reflection` is asleep by default and runs once a day, after the person's own day has ended. The day is
+their local day, taken from `timezone` in `runtime/jamflow/day-reflection.json` (an IANA name, for example
+`Europe/Amsterdam`); the machine's own time zone is never guessed. Without that setting the helper stays asleep and says
+exactly what is missing, naming the file.
+
+On first start without a checkpoint it handles yesterday only. After downtime it resumes with
+the earliest unfinished date. A failed day waits at least an hour before the next scheduled attempt.
+The helper checks timestamps across server folders against the person's two local midnights.
+
+The bridge uses a separate tool-free Claude CLI request for each part of a long transcript.
+Other adapters fail closed. The helper validates the returned JSON, stages the complete result,
+then appends it to `notes/YYYY/MM-DD.md` under lock. It saves dated, sourced quotations in
+`knowledge/pages`. The model cannot choose paths or edit notes. Links are refused and unreadable
+transcripts cause a retry; one left damaged for a day is named in the note and skipped. An empty day makes no model request.
+
+To switch it on, set
+the `timezone` in `runtime/jamflow/day-reflection.json`, connect the agent bridge, and toggle "Reflection of the day" on
+the helpers board.
 
 ## Learning that is allowed to stay
 
