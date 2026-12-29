@@ -9,6 +9,7 @@ call, so this needs neither Flask nor a running gateway.
 """
 import ast
 import importlib.util
+import json
 import logging
 import queue
 import sys
@@ -20,7 +21,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = (ROOT / 'app' / 'talk' / 'conversation.py').read_text(encoding="utf-8")
-WANT = ("_gateway_in_charge", "conversation_interject")
+WANT = ("_gateway_in_charge", "_valid_plain_gateway_id", "_request_json_object",
+        "_follow_up_target_mismatch", "conversation_interject")
 
 FAST = "open the calendar page"
 CONTEXT = "here is one more detail about the colour"
@@ -105,7 +107,11 @@ def world(monkeypatch):
     space = {
         "mask_spoken": privacy.mask_spoken,
         "safe_turn": privacy.safe_turn,
-        "request": types.SimpleNamespace(get_json=lambda silent=False: state.body),
+        "request": types.SimpleNamespace(
+            get_json=lambda silent=False: state.body,
+            get_data=lambda cache=False: (json.dumps(state.body).encode("utf-8") if state.body else b"")),
+        "_active_run_lock": threading.Lock(),
+        "_active_run_target": None,
         "jsonify": lambda d: d,
         "logger": logging.getLogger("interject-test"),
         "gateway_manager": state.manager,

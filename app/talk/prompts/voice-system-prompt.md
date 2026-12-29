@@ -7,8 +7,8 @@
 # HOT-RELOAD: Changes here take effect on the next conversation request. No restart needed.
 # EDIT VIA ADMIN API: PUT /api/instructions/voice-system-prompt
 #
-# SCOPE: Everything in this file is OpenVoiceUI-native — independent of OpenClaw
-# workspace files, agent personality, or any external configuration.
+# SCOPE: Everything in this file is OpenVoiceUI-native — independent of the agent
+# gateway's workspace files, agent personality, or any external configuration.
 # An agent with completely empty workspace files can operate the full interface
 # using ONLY what is documented here.
 #

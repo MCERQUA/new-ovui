@@ -42,7 +42,6 @@ from app.gemini_config import (
     gemini_api_base as _gemini_api_base,
 )
 from app.talk.gateway_manager import DEFAULT_GATEWAY_ID, gateway_manager
-from app.talk.gateways.compat import is_system_response
 from app.talk.interim_status import DelegatedStatus
 from app.talk import own_words
 from app.talk import push_turn_hold
@@ -151,7 +150,15 @@ def _load_voice_system_prompt() -> str:
             return content
     except Exception:
         pass
-    return _VOICE_INSTRUCTIONS  # fallback to hardcoded constant
+    # fallback to hardcoded constant
+    hint = _gateway_hint('voice_canvas_tool')
+    if hint:
+        return _VOICE_INSTRUCTIONS.replace(
+            "When opening, briefly say what the page shows (1-2 sentences). ",
+            "When opening, briefly say what the page shows (1-2 sentences). " + hint,
+            1,
+        )
+    return _VOICE_INSTRUCTIONS
 
 
 _NO_KEYS_IN_CHAT = "NEVER ask for a key or password in the chat."
@@ -234,11 +241,70 @@ def _connector_instructions() -> str:
 
 
 # ── DEGRADED-MODE ADDENDUM for the Z.AI-direct fallback ─────────────────────
+
+
+
+def _is_system_response(text: str) -> bool:
+    """Ask the installed gateway add-on whether this text is a system sentinel."""
+    try:
+        from app.plugins.plugins import get_hook
+        fn = get_hook('system_response')
+        return bool(fn(text)) if callable(fn) else False
+    except Exception:
+        return False
+
+
+def _gateway_hint(kind: str, name: str = '', gateway_id: str | None = None) -> str:
+    """Ask the gateway in charge for a prompt hint or path.
+
+    With a gateway_id only providers registered for that gateway are asked, so an
+    add-on never answers for another gateway. Without one, legacy callers keep the
+    old single-hook lookup.
+    """
+    try:
+        if gateway_id:
+            from app.plugins.hooks import GATEWAY_HINTS
+            from app.plugins.plugins import get_hook_providers
+            for provider in get_hook_providers(GATEWAY_HINTS):
+                if provider.get('gateway_id') != gateway_id:
+                    continue
+                fn = provider.get('hint')
+                if callable(fn):
+                    text = str(fn(kind, name) or '')
+                    if text:
+                        return text
+            return ''
+        from app.plugins.plugins import get_hook
+        fn = get_hook('conversation_gateway_hints')
+        return str(fn(kind, name) or '') if callable(fn) else ''
+    except Exception:
+        return ''
+
+
+def _is_plain_restart_flag_name(name) -> bool:
+    """True for a bare file name: no folder, no traversal, no control characters."""
+    if not isinstance(name, str) or not name or name.strip() != name or len(name) > 255:
+        return False
+    if name in ('.', '..'):
+        return False
+    if any(c in name for c in '/\\\x00') or any(ord(c) < 32 or ord(c) == 127 for c in name):
+        return False
+    return Path(name).name == name
+
+
+def _write_restart_flag(hint) -> Anchored | None:
+    """Write the restart flag below UPLOADS_DIR, taking only a plain file name from hint."""
+    if not _is_plain_restart_flag_name(hint):
+        logger.warning('### Refusing restart flag: hint is not a plain file name; no flag written')
+        return None
+    target = Anchored(UPLOADS_DIR, hint)
+    target.write_text(f'double-empty at {datetime.utcnow().isoformat()}Z')
+    return target
 # WHY (tenant-j, 2026-08-31 + 2026-09-01, escalated by a tenant SMS agent):
-# when the openclaw turn stalls (llm_inference 500-600s with ZERO output tokens,
+# when the gateway turn stalls (llm_inference 500-600s with ZERO output tokens,
 # then "STREAM EXIT ... unprocessed"), we answer the user from a DIRECT Z.AI call.
 # That call:
-#   * bypasses the openclaw session entirely -> it holds NO tool-call history,
+#   * bypasses the gateway session entirely -> it holds NO tool-call history,
 #   * has NO tools wired -> it genuinely cannot browse, research, or read files,
 #   * receives only user/assistant TEXT turns (conversation_log has columns
 #     role/message with role in {user, assistant} ONLY -- there is structurally
@@ -334,7 +400,6 @@ _VOICE_INSTRUCTIONS = (
     "CANVAS TAGS: "
     "[CANVAS:page-id] — opens a canvas page. Use exact page-id from the [Canvas pages:] list above. "
     "When opening, briefly say what the page shows (1-2 sentences). "
-    "NEVER use the openclaw 'canvas' tool with action:'present' — it fails with 'node required'. "
     "ONLY the [CANVAS:page-id] tag works to open pages. "
     "Repeating [CANVAS:same-page] on an already-open page forces a refresh. "
     "[CANVAS_MENU] — opens the page picker so the user can browse all pages. "
@@ -510,7 +575,7 @@ _VOICE_INSTRUCTIONS = (
 # never a sentence the agent is told to repeat, and never spoken by the empty-turn
 # fallback. Rule Book: mikes-decisions/greetings-are-real-agent-turns.
 
-#: Session-start brief for the OpenClaw path. Same intent as the comms-brain
+#: Session-start brief for the agent gateway. Same intent as the comms-brain
 #: plugin's GREETING_BRIEF (scripts/voice-brain/ovu-plugin/comms-brain/gateway.py):
 #: the greeting is a real agent turn, personal, current, different every time.
 #: Leading sentence of every session-start brief. The comms-brain plugin detects a
@@ -844,6 +909,35 @@ _double_empty_window_start: float = 0
 _DOUBLE_EMPTY_MAX_RESTARTS: int = 2       # max restart flags per window
 _DOUBLE_EMPTY_WINDOW_SECONDS: float = 300  # 5-minute sliding window
 
+#: Gateway and session of the conversation run currently in flight. A follow-up
+#: (interject, abort, steer) goes only to this pair; a different target gets
+#: delivered=false and nothing is sent.
+_active_run_lock = threading.Lock()
+_active_run_target = None
+_active_run_token = 0
+
+
+def _remember_active_run(gateway_id, session_key):
+    global _active_run_target, _active_run_token
+    with _active_run_lock:
+        _active_run_token += 1
+        _active_run_target = (gateway_id, session_key)
+        return _active_run_token
+
+
+def _clear_active_run(token=None):
+    global _active_run_target
+    with _active_run_lock:
+        if token is not None and token != _active_run_token:
+            return
+        _active_run_target = None
+
+
+def _follow_up_target_mismatch(gateway_id, session_key) -> bool:
+    with _active_run_lock:
+        target = _active_run_target
+    return target is not None and target != (gateway_id, session_key)
+
 #: ── Context-bloat guard (2026-07-13, persona-tenant session overflow; #94 2026-07-19) ─
 #: The STATIC instruction blocks (voice action-tag instructions, canvas page
 #: list, track list, DJ sounds, profile instructions, canvas style,
@@ -860,7 +954,7 @@ _DOUBLE_EMPTY_WINDOW_SECONDS: float = 300  # 5-minute sliding window
 #: uploads/UI_STATE.md in the agent workspace on every turn (atomic,
 #: hash-skipped — see app/pages/ui_state.py). That durable on-disk copy is why
 #: the periodic resend cadence below is 3x longer than the original 10-turn/
-#: 15-min guard: if openclaw auto-compaction strips the block from history,
+#: 15-min guard: if gateway auto-compaction strips the block from history,
 #: the per-turn pointer names the file and the agent can recover the full
 #: instructions with one read instead of waiting for the next resend.
 #: Truly per-turn parts (face recognition, camera vision, canvas open/closed,
@@ -885,11 +979,11 @@ def get_voice_session_key() -> str:
     """Return the current voice session key.
 
     Uses a STABLE key (no incrementing counter) so the Z.AI prompt cache
-    stays warm across session resets.  OpenClaw's daily reset handles context
+    stays warm across session resets.  The gateway's daily reset handles context
     clearing — we don't need a new key for that.
 
     If the session is poisoned (double-empty detected), returns a recovery key
-    to force openclaw onto a fresh session. Cleared on first successful response.
+    to force the gateway onto a fresh session. Cleared on first successful response.
 
     Priority: recovery key → GATEWAY_SESSION_KEY env → VOICE_SESSION_PREFIX env → 'voice-main'
     Cache is invalidated by bump_voice_session() (explicit agent reset only).
@@ -964,7 +1058,7 @@ _recovery_last_exited_at: float = 0
 _recovery_had_success: bool = False
 
 #: Context-replay prime — injected into the FIRST request on the recovery
-#: session so the fresh openclaw session has memory of the conversation that
+#: session so the fresh agent session has memory of the conversation that
 #: was poisoned. Cleared after one consume via :func:`consume_recovery_prime`.
 _recovery_context_prime: str | None = None
 
@@ -1093,7 +1187,7 @@ def _build_recovery_prime(max_turns: int = 6, window_minutes: int = 120) -> str 
 def _with_recent_history(fallback_msg: str) -> str:
     """Prepend recent conversation turns to a Z.AI-direct fallback message.
 
-    The direct fallback bypasses the openclaw session entirely, so without
+    The direct fallback bypasses the gateway session entirely, so without
     this the fallback model answers with ZERO conversation memory — the
     client-facing "amnesia" replies ("no indication of what 'one' refers
     to", tenant-e 2026-07-02). Reuses the recovery-prime builder (last turns
@@ -1164,7 +1258,7 @@ def mark_recovery_success() -> None:
 
 def _enter_session_recovery():
     """Switch to a temporary recovery session key after double-empty.
-    Openclaw will create a fresh session for this key, escaping the
+    The gateway will create a fresh session for this key, escaping the
     poisoned state. The recovery key is cleared on the first successful
     (non-empty, non-fallback) response.
 
@@ -1538,6 +1632,30 @@ PROMISE_RE = re.compile(
 )
 
 
+def _valid_plain_gateway_id(value) -> bool:
+    """A gateway name is a plain ASCII slug: letter/digit first, then . _ - only."""
+    if not isinstance(value, str) or not value or len(value) > 128:
+        return False
+    if value.strip() != value:
+        return False
+    if not (value[0].isascii() and value[0].isalnum()):
+        return False
+    return all(c.isascii() and (c.isalnum() or c in '._-') for c in value[1:])
+
+
+def _request_json_object():
+    """Read a JSON request body that must be an object if a body was sent.
+
+    Returns (body, None) on success, or (None, (response, 400)) when the body is
+    not a JSON object. An empty body is an empty object for routes that allow it.
+    """
+    raw = request.get_json(silent=True)
+    has_body = bool(request.get_data(cache=True).strip())
+    if has_body and not isinstance(raw, dict):
+        return None, (jsonify({'ok': False, 'error': 'JSON body must be an object'}), 400)
+    return (raw if isinstance(raw, dict) else {}), None
+
+
 def _gateway_in_charge(data):
     """Which gateway answers this request: its own gateway_id, else the active profile's
     adapter_config.gateway_id, else the default (AGENT_GATEWAY, else tmux-agent). Always a name, never None:
@@ -1559,7 +1677,7 @@ def _gateway_in_charge(data):
 def gateway_reports_tools(gateway_id) -> bool:
     """True when the gateway says it reports tool events (agent_capabilities hook).
 
-    OpenClaw declares "tool-events" in its gateway capabilities; program names
+    A gateway declares "tool-events" in its capabilities; program names
     are never asked here. A gateway without the capability reports 0 tools, so
     the uncommitted-promise detector stays quiet instead of sending a steer it
     cannot answer."""
@@ -1629,7 +1747,7 @@ def _offline_relay_text(evt):
     if evt.get('deferred') or evt.get('error') or evt.get('aborted') or evt.get('timed_out'):
         return None
     text = normalize_action_tags(evt.get('response') or '').strip()
-    if not text or is_system_response(text):
+    if not text or _is_system_response(text):
         return None
     if is_degenerate_reply(text):
         return None   # bare NO/YES is broken-LLM output, not an answer (#565)
@@ -2035,10 +2153,15 @@ def _conversation_inner():
         'tool_count': 0,
     }
 
-    data = request.get_json()
+    data, _body_err = _request_json_object()
+    if _body_err:
+        logger.error('ERROR: JSON body is not an object')
+        return _body_err
     if not data:
         logger.error('ERROR: No JSON data in request')
         return jsonify({'error': 'No JSON data provided'}), 400
+    if 'gateway_id' in data and not _valid_plain_gateway_id(data.get('gateway_id')):
+        return jsonify({'error': 'gateway_id must be a plain name'}), 400
 
     raw_message = data.get('message', '').strip()
     session_id = data.get('session_id', 'default')
@@ -2253,9 +2376,9 @@ def _conversation_inner():
                             _gtxt = (_gr.json()['candidates'][0]['content']['parts'][0]['text'] or '').strip()
                             if _gtxt:
                                 _upload_desc = (
-                                    f'{_gtxt} (Image file: uploads/{_img_file.name}; OpenClaw path '
-                                    f'/home/node/.openclaw/workspace/uploads/{_img_file.name} if the '
-                                    'image tool is ever needed — it rejects /app/runtime/uploads/.)'
+                                    f'{_gtxt} (Image file: uploads/{_img_file.name}'
+                                    + _gateway_hint('image_upload', _img_file.name, gateway_id=gateway_id)
+                                    + ')'
                                 )
                                 logger.info('Chat image read synchronously via Gemini: %s', _img_file.name)
                                 # Write the .image-intel sidecar so later turns hit the cache
@@ -2323,7 +2446,7 @@ def _conversation_inner():
                             else:
                                 _queued = _hb.queue_vision_task_legacy(_tenant, _subject, _msg_body)
                                 if _queued:
-                                    logger.info('Image analysis queued to vision lane via openclaw-%s: %s',
+                                    logger.info('Image analysis queued to vision lane for %s: %s',
                                                 _tenant, _img_file.name)
                         except _hb.BrokerError as _be:
                             logger.error('vision lane queue FAILED via host broker tenant=%s file=%s: %s',
@@ -2337,9 +2460,9 @@ def _conversation_inner():
                     # burn a minute copying files around narrating paths over TTS.
                     if _queued:
                         _upload_desc = (
-                            f'Image saved in your workspace uploads folder: uploads/{_img_file.name} '
-                            f'(OpenClaw: /home/node/.openclaw/workspace/uploads/{_img_file.name}; '
-                            f'Hermes: /workspace/uploads/{_img_file.name}). A background vision agent '
+                            f'Image saved in your workspace uploads folder: uploads/{_img_file.name}'
+                            + _gateway_hint('image_saved', _img_file.name, gateway_id=gateway_id)
+                            + '. A background vision agent '
                             'is analyzing it right now — the result arrives in about 30 seconds. Do '
                             'NOT analyze the image yourself, do NOT run the image tool on it, and do '
                             'NOT copy or move the file. Tell the user you are taking a look; the '
@@ -2350,9 +2473,9 @@ def _conversation_inner():
                         logger.info('Image routed to vision lane: %s', _img_file.name)
                     else:
                         _upload_desc = (
-                            f'Image saved in your workspace uploads folder: uploads/{_img_file.name} '
-                            f'(OpenClaw: /home/node/.openclaw/workspace/uploads/{_img_file.name}; '
-                            f'Hermes: /workspace/uploads/{_img_file.name}), but automatic analysis '
+                            f'Image saved in your workspace uploads folder: uploads/{_img_file.name}'
+                            + _gateway_hint('image_saved', _img_file.name, gateway_id=gateway_id)
+                            + ', but automatic analysis '
                             'could not be started. If the user asks about it, run the image tool on '
                             'that exact workspace path — the image tool rejects /app/runtime/uploads/.'
                         )
@@ -2749,7 +2872,7 @@ def _conversation_inner():
         logger.warning(f'CURRENT_USER injection failed (non-fatal): {_e}')
 
     # Tool-less stateless gateways (openrouter) send NO tools and inject their
-    # own NO_TOOLS_NOTE; skip the ~13 KB OpenClaw action/canvas/company static
+    # own NO_TOOLS_NOTE; skip the ~13 KB action/canvas/company static
     # prompt block so prompt tokens stay compact and do not contradict NO_TOOLS_NOTE.
     # [CURRENT_USER] above is kept so the model still knows who is speaking.
     if gateway_id != 'openrouter':
@@ -2764,9 +2887,9 @@ def _conversation_inner():
                 static_parts.append(
                     f'[CANVAS_STYLE: The user chose the "{_style_id}" design system for all '
                     f'canvas pages. BEFORE creating or restyling ANY canvas page you MUST '
-                    f'read canvas-styles/ACTIVE-STYLE.md inside your canvas-pages directory '
-                    f'(OpenClaw: /app/runtime/canvas-pages/canvas-styles/ACTIVE-STYLE.md; '
-                    f'Hermes: /workspace/canvas-pages/canvas-styles/ACTIVE-STYLE.md) and start '
+                    f'read canvas-styles/ACTIVE-STYLE.md inside your canvas-pages directory'
+                    + _gateway_hint('canvas_style', gateway_id=gateway_id)
+                    + ' and start '
                     f'by cp-ing canvas-styles/active-template.html to the new page file, then '
                     f'edit the copy (keep its full <style> block — never retype the template). '
                     f'Never use the old dark default. '
@@ -2807,7 +2930,7 @@ def _conversation_inner():
         # #94: mirror the full static block + current canvas/music state to
         # uploads/UI_STATE.md in the agent workspace (atomic, hash-skipped).
         # This durable copy is what makes the pointer below recoverable after
-        # openclaw auto-compaction strips old history — see app/pages/ui_state.py.
+        # gateway auto-compaction strips old history — see app/pages/ui_state.py.
         # Gated on ui_context: turns without browser UI state (API/proactive)
         # build a listless static blob and must not clobber the good file.
         if ui_context:
@@ -3056,7 +3179,7 @@ def _conversation_inner():
             # ── Session-recovery context prime ────────────────────────
             # After a double-empty that flipped us to the 'recovery' key,
             # prepend a compressed history summary to the very FIRST request
-            # so the fresh openclaw session has memory of the prior turns.
+            # so the fresh session has memory of the prior turns.
             # Skip on __session_start__: injecting old context onto a greeting
             # request causes the agent to pick up stale work instead of
             # greeting. CRITICAL: skip means LEAVE THE PRIME ARMED, not
@@ -3084,16 +3207,24 @@ def _conversation_inner():
                     _msg = _recovery_prefix + _msg
                 if _recovery_prime:
                     _msg = _recovery_prime + _msg
-                gateway_manager.stream_to_queue(
-                    event_queue, _msg, _session_key, captured_actions,
-                    gateway_id=gateway_id,
-                    agent_id=agent_id,
-                    speaker=_turn_speaker,
-                )
+                try:
+                    gateway_manager.stream_to_queue(
+                        event_queue, _msg, _session_key, captured_actions,
+                        gateway_id=gateway_id,
+                        agent_id=agent_id,
+                        speaker=_turn_speaker,
+                    )
+                finally:
+                    _clear_active_run(_run_token)
 
             t_llm_start = time.time()
+            _run_token = _remember_active_run(gateway_id, _session_key)
             gw_thread = threading.Thread(target=_run_gateway, daemon=True)
-            gw_thread.start()
+            try:
+                gw_thread.start()
+            except Exception:
+                _clear_active_run(_run_token)
+                raise
 
             if wants_stream:
                 # ── STREAMING MODE ────────────────────────────────────────
@@ -3596,7 +3727,7 @@ def _conversation_inner():
                             # Suppress system responses — uses regex from compat layer
                             # plus partial match for mid-stream detection
                             _is_system_text = (
-                                is_system_response(_buf_stripped)
+                                _is_system_response(_buf_stripped)
                                 or _buf_stripped.upper().startswith('HEARTBEAT')
                             )
                             # Fire TTS for complete sentences as they arrive
@@ -3917,7 +4048,7 @@ def _conversation_inner():
                             # We used to call _exit_session_recovery() on the
                             # first successful response so the next request
                             # went back to `main`. In practice `main` stayed
-                            # poisoned (openclaw server-side session state
+                            # poisoned (gateway server-side session state
                             # persists on disk and doesn't self-heal when the
                             # WS reconnects) so every subsequent request
                             # bounced through the recovery cascade again —
@@ -4016,13 +4147,17 @@ def _conversation_inner():
                                 # Reset accumulators so we don't double-count prior text
                                 full_response = ''
                                 def _continue_gateway():
-                                    gateway_manager.stream_to_queue(
-                                        retry_queue, _continue_msg,
-                                        _session_key, captured_actions,
-                                        gateway_id=gateway_id,
-                                        agent_id=agent_id,
-                                        speaker=_turn_speaker,
-                                    )
+                                    _tok = _remember_active_run(gateway_id, _session_key)
+                                    try:
+                                        gateway_manager.stream_to_queue(
+                                            retry_queue, _continue_msg,
+                                            _session_key, captured_actions,
+                                            gateway_id=gateway_id,
+                                            agent_id=agent_id,
+                                            speaker=_turn_speaker,
+                                        )
+                                    finally:
+                                        _clear_active_run(_tok)
                                 continue_thread = threading.Thread(
                                     target=_continue_gateway, daemon=True,
                                 )
@@ -4062,13 +4197,17 @@ def _conversation_inner():
                                     full_response = ''
                                     _refire_msg = (context_prefix or '') + _steer_msg
                                     def _refire_gateway():
-                                        gateway_manager.stream_to_queue(
-                                            retry_queue, _refire_msg,
-                                            _session_key, captured_actions,
-                                            gateway_id=gateway_id,
-                                            agent_id=agent_id,
-                                            speaker=_turn_speaker,
-                                        )
+                                        _tok = _remember_active_run(gateway_id, _session_key)
+                                        try:
+                                            gateway_manager.stream_to_queue(
+                                                retry_queue, _refire_msg,
+                                                _session_key, captured_actions,
+                                                gateway_id=gateway_id,
+                                                agent_id=agent_id,
+                                                speaker=_turn_speaker,
+                                            )
+                                        finally:
+                                            _clear_active_run(_tok)
                                     refire_thread = threading.Thread(
                                         target=_refire_gateway, daemon=True,
                                     )
@@ -4161,13 +4300,17 @@ def _conversation_inner():
                                     'or only action tags.]'
                                 )
                                 def _retry_gateway():
-                                    gateway_manager.stream_to_queue(
-                                        retry_queue, _retry_msg,
-                                        _retry_key, captured_actions,
-                                        gateway_id=gateway_id,
-                                        agent_id=agent_id,
-                                        speaker=_turn_speaker,
-                                    )
+                                    _tok = _remember_active_run(gateway_id, _retry_key)
+                                    try:
+                                        gateway_manager.stream_to_queue(
+                                            retry_queue, _retry_msg,
+                                            _retry_key, captured_actions,
+                                            gateway_id=gateway_id,
+                                            agent_id=agent_id,
+                                            speaker=_turn_speaker,
+                                        )
+                                    finally:
+                                        _clear_active_run(_tok)
                                 retry_thread = threading.Thread(
                                     target=_retry_gateway, daemon=True
                                 )
@@ -4191,7 +4334,7 @@ def _conversation_inner():
                                 restore_recovery_prime(_recovery_prime)
 
                                 # 1. Switch to recovery session key so NEXT request
-                                #    goes to a fresh openclaw session (not the poisoned one)
+                                #    goes to a fresh agent session (not the poisoned one)
                                 _enter_session_recovery()
 
                                 # 2. Force-disconnect gateway WS so it reconnects fresh
@@ -4214,17 +4357,21 @@ def _conversation_inner():
                                 _double_empty_restart_count += 1
 
                                 if _double_empty_restart_count <= _DOUBLE_EMPTY_MAX_RESTARTS:
-                                    try:
-                                        _flag_path = Path('/app/runtime/uploads/.restart-openclaw.flag')
-                                        Anchored('/app/runtime/uploads', _flag_path).write_text(  # no-follow
-                                            f'double-empty at {__import__("datetime").datetime.utcnow().isoformat()}Z'
+                                    _restart_flag_hint = _gateway_hint('restart_flag', gateway_id=gateway_id)
+                                    if not _restart_flag_hint:
+                                        logger.info(
+                                            '### No gateway restart flag configured; skipping restart flag'
                                         )
-                                        logger.warning(
-                                            f'### Wrote .restart-openclaw.flag — watchdog will clean up poisoned session '
-                                            f'({_double_empty_restart_count}/{_DOUBLE_EMPTY_MAX_RESTARTS} in window)'
-                                        )
-                                    except Exception as _rfe:
-                                        logger.error(f'### Failed to write restart flag: {_rfe}')
+                                    else:
+                                        try:
+                                            _flag = _write_restart_flag(_restart_flag_hint)
+                                            if _flag is not None:
+                                                logger.warning(
+                                                    f'### Wrote {_flag.name} — watchdog will clean up poisoned session '
+                                                    f'({_double_empty_restart_count}/{_DOUBLE_EMPTY_MAX_RESTARTS} in window)'
+                                                )
+                                        except Exception as _rfe:
+                                            logger.error(f'### Failed to write restart flag: {_rfe}')
                                 else:
                                     logger.warning(
                                         f'### CIRCUIT BREAKER: skipping restart flag — '
@@ -4275,7 +4422,7 @@ def _conversation_inner():
                             # after recovery" → user sees agent died (observed 2026-05-23
                             # on persona-tenant: 16882ms + 17370ms empties, both fell through).
                             #
-                            # Try Z.AI direct (bypasses gateway and any poisoned openclaw
+                            # Try Z.AI direct (bypasses gateway and any poisoned gateway
                             # session state) — same code path the double-empty branch uses.
                             # Only fall back to the spoken apology if Z.AI direct also fails.
                             # __session_start__ is handled by the dedicated greeting branch below.
@@ -4332,7 +4479,7 @@ def _conversation_inner():
                             # memory/glm-primary-temporary-swap) returns empty / bare-"NO" /
                             # tag-only completions on the first turn of a session noticeably
                             # more than MiniMax did. The gateway already retried once
-                            # internally (openclaw.py EMPTY-FINAL retry); the double-empty
+                            # internally (gateway EMPTY-FINAL retry); the double-empty
                             # breaker and the conversation.py retry both deliberately skip
                             # __ system triggers; and the timeout-empty branch above only
                             # covers >30s runs. So a 5–30s empty greeting falls through to
@@ -4340,7 +4487,7 @@ def _conversation_inner():
                             # app.js "silent resume" (user connects the call, hears dead air,
                             # has to speak first). Take ONE generated retry instead (Z.AI direct,
                             # same brief + context); never a canned line (2026-10-27,
-                            # greetings-are-real-agent-turns). The agent's openclaw session is
+                            # greetings-are-real-agent-turns). The agent's gateway session is
                             # still warmed by the empty turn, so the conversation continues
                             # normally from the user's next message.
                             if user_message == '__session_start__':
@@ -4887,7 +5034,7 @@ def _conversation_inner():
                 )
 
         except Exception as e:
-            logger.error(f'Failed to call Clawdbot Gateway: {e}')
+            logger.error(f'Failed to call the agent gateway: {e}')
 
     # ── DEFERRED: gateway ended the turn on purpose, answer comes via push ──
     # NO FAKE REPLIES: no flash fallback, no generic line, no TTS, nothing saved.
@@ -5004,14 +5151,18 @@ def conversation_abort():
     """Abort the active agent run for the current voice session.
 
     Fire-and-forget from client — used by PTT interrupt and sendMessage
-    interrupt to tell openclaw to stop generating so it doesn't waste compute.
+    interrupt to tell the gateway in charge to stop generating so it doesn't waste compute.
     """
+    body, _body_err = _request_json_object()
+    if _body_err:
+        return _body_err
+    if 'gateway_id' in body and not _valid_plain_gateway_id(body.get('gateway_id')):
+        return jsonify({'ok': False, 'error': 'gateway_id must be a plain name'}), 400
     session_key = get_voice_session_key()
     # Log abort source from client for debugging
     source = 'unknown'
     source_text = ''
     try:
-        body = request.get_json(silent=True) or {}
         source = body.get('source', 'unknown')
         source_text = mask_spoken(body.get('text', ''))
     except Exception:
@@ -5020,7 +5171,16 @@ def conversation_abort():
     # relayed to them afterwards.
     global _last_user_abort_ts
     _last_user_abort_ts = time.time()
-    gw = gateway_manager.get('openclaw')
+    wanted_gateway = _gateway_in_charge(body)
+    if _follow_up_target_mismatch(wanted_gateway, session_key):
+        logger.info(
+            f"### ABORT not delivered: the running run is for another gateway or session "
+            f"source={source} text={source_text!r}"
+        )
+        if source == 'stopVoiceInput':
+            logger.info(f"### CALL_END session={session_key}")
+        return jsonify({'ok': True, 'aborted': False, 'delivered': False})
+    gw = gateway_manager.get(wanted_gateway)
     aborted = False
     if gw and hasattr(gw, 'abort_active_run'):
         aborted = gw.abort_active_run(session_key)
@@ -5042,7 +5202,7 @@ def conversation_steer():
     Fire-and-forget from client — used when the user speaks while the
     agent is silently working (tools / sub-agents / heartbeat).  Instead
     of aborting the active run and starting fresh, this sends a second
-    chat.send to the same session.  OpenClaw's messages.queue.mode=steer
+    chat.send to the same session.  The gateway's messages.queue.mode=steer
     injects the message at the next tool boundary so the agent sees the
     user's correction and pivots immediately.
 
@@ -5051,12 +5211,16 @@ def conversation_steer():
 
     Request body:
         message  (str)  — the user's text to inject
-        source   (str)  — label for logging (e.g. 'clawdbot-sendMessage')
+        source   (str)  — label for logging (e.g. 'sendMessage')
 
     Returns:
         { ok: true, steered: true/false }
     """
-    body = request.get_json(silent=True) or {}
+    body, _body_err = _request_json_object()
+    if _body_err:
+        return _body_err
+    if 'gateway_id' in body and not _valid_plain_gateway_id(body.get('gateway_id')):
+        return jsonify({'ok': False, 'error': 'gateway_id must be a plain name'}), 400
     message = safe_turn((body.get('message') or '').strip())
     source = body.get('source', 'unknown')
 
@@ -5068,8 +5232,15 @@ def conversation_steer():
         return jsonify({'ok': False, 'error': 'Message too long'}), 400
 
     session_key = get_voice_session_key()
+    wanted_gateway = _gateway_in_charge(body)
+    if _follow_up_target_mismatch(wanted_gateway, session_key):
+        logger.info(
+            f"### STEER not delivered: the running run is for another gateway or session "
+            f"source={source} text={message!r}"
+        )
+        return jsonify({'ok': True, 'steered': False, 'delivered': False})
 
-    steered = gateway_manager.send_steer(message, session_key, gateway_id=_gateway_in_charge(body))
+    steered = gateway_manager.send_steer(message, session_key, gateway_id=wanted_gateway)
 
     # Record for the empty-response recovery path — if the current LLM turn
     # collapses to zero chars (steer-mid-inference failure mode), the
@@ -5115,7 +5286,12 @@ def conversation_interject():
     """
     from app.talk.message_classifier import classify_message
 
-    body = request.get_json(silent=True) or {}
+    body, _body_err = _request_json_object()
+    if _body_err:
+        return _body_err
+    if 'gateway_id' in body and not _valid_plain_gateway_id(body.get('gateway_id')):
+        return jsonify({'ok': False, 'error': 'gateway_id must be a plain name'}), 400
+
     message = safe_turn((body.get('message') or '').strip())
     source = body.get('source', 'unknown')
 
@@ -5127,14 +5303,32 @@ def conversation_interject():
     lane = classify_message(message, agent_busy=True)
     session_key = get_voice_session_key()
 
-    # Steering and the fast lane below both talk to openclaw. When another gateway answers this
-    # account, neither may run: the words would reach an agent the user is not talking to. Say
-    # "not delivered"; the client then sends them as the next turn, to the right one (and that
-    # turn logs them).
-    if _gateway_in_charge(body) != 'openclaw':
+    # A follow-up belongs to the run it follows. If the running target differs, send nothing.
+    gid = _gateway_in_charge(body)
+    if _follow_up_target_mismatch(gid, session_key):
         logger.info(
             f"### INTERJECT [{lane}] session={session_key} action=not_delivered "
-            f"source={source} (the gateway in charge is not openclaw)"
+            f"source={source} (the running run is for another gateway or session)"
+        )
+        return jsonify({'ok': True, 'lane': lane, 'action': 'not_delivered',
+                        'steered': False, 'delivered': False})
+
+    # Steering needs the steer capability. The parallel fast lane needs its own explicit
+    # fast-lane capability; without it, steer in the same session or say not delivered.
+    from app.plugins.hooks import agent_has_capability
+    _can_steer = agent_has_capability(gid, 'steer')
+    _can_fast = agent_has_capability(gid, 'fast-lane')
+    if lane in ('context', 'steer') and not _can_steer:
+        logger.info(
+            f"### INTERJECT [{lane}] session={session_key} action=not_delivered "
+            f"source={source} (the gateway in charge cannot steer)"
+        )
+        return jsonify({'ok': True, 'lane': lane, 'action': 'not_delivered',
+                        'steered': False, 'delivered': False})
+    if lane not in ('context', 'steer') and not (_can_fast or _can_steer):
+        logger.info(
+            f"### INTERJECT [{lane}] session={session_key} action=not_delivered "
+            f"source={source} (the gateway in charge cannot steer or run the fast lane)"
         )
         return jsonify({'ok': True, 'lane': lane, 'action': 'not_delivered',
                         'steered': False, 'delivered': False})
@@ -5142,8 +5336,8 @@ def conversation_interject():
     if lane == 'context':
         # Queue alongside the current run — gateway's collect mode handles this.
         # We still send via steer because the message needs to reach the session,
-        # but OpenClaw's collect mode will hold it until the current turn completes.
-        steered = gateway_manager.send_steer(message, session_key, gateway_id='openclaw')
+        # but the gateway's collect mode will hold it until the current turn completes.
+        steered = gateway_manager.send_steer(message, session_key, gateway_id=gid)
         if steered:
             record_recent_steer(session_key, message)
         # Say what happened. This said 'queued' even when send_steer returned False (a gateway
@@ -5157,7 +5351,7 @@ def conversation_interject():
         )
     elif lane == 'steer':
         # Inject at next tool boundary — skip remaining tools
-        steered = gateway_manager.send_steer(message, session_key, gateway_id='openclaw')
+        steered = gateway_manager.send_steer(message, session_key, gateway_id=gid)
         if steered:
             record_recent_steer(session_key, message)
         action = 'steered' if steered else 'not_delivered'
@@ -5166,89 +5360,105 @@ def conversation_interject():
             f"source={source} text={message!r}"
         )
     else:  # fast_lane
-        # Route to the fast lane agent via a separate session key.
-        # This runs in parallel with the main agent — no interference.
-        fast_session_key = 'fast-lane'
-        try:
-            from queue import Queue as _Q
-            _fq = _Q()
-            import threading
-            def _fast_run():
-                try:
-                    gw = gateway_manager.get('openclaw')
-                    if gw:
-                        gw.stream_to_queue(
-                            _fq, message, fast_session_key,
-                            captured_actions=None,
-                            agent_id='openvoiceui-fast',
-                        )
-                except Exception as e:
-                    logger.error(f'### FAST LANE error: {e}')
-                finally:
-                    _fq.put({'type': 'text_done', 'response': None})
-
-            _ft = threading.Thread(target=_fast_run, daemon=True)
-            _ft.start()
-
-            # Collect the fast lane response (with timeout)
-            _fast_text = ''
-            _fast_done = False
-            _fast_acted = False
-            _fast_start = time.time()
-            while time.time() - _fast_start < 15:
-                try:
-                    ev = _fq.get(timeout=1)
-                    if ev.get('type') == 'action':
-                        if (ev.get('action') or {}).get('type') in ('tool', 'subagent'):
-                            _fast_acted = True
-                    elif ev.get('type') == 'delta':
-                        _fast_text += ev.get('text', '')
-                    elif ev.get('type') == 'text_done':
-                        if ev.get('response'):
-                            _fast_text = ev['response']
-                        _fast_done = True
-                        break
-                except Exception:
-                    continue
-
-            # No text and no tool run: nothing a second send could repeat, so say it was not
-            # delivered, or the words are lost. After a tool run a second send could act twice.
-            _fast_text = mask_spoken(_fast_text)
-            if not _fast_text.strip() and not _fast_acted:
-                logger.info(
-                    f"### INTERJECT [fast_lane] session={fast_session_key} action=not_delivered "
-                    f"source={source} ({'empty answer' if _fast_done else 'timed out'})"
-                )
-                return jsonify({'ok': True, 'lane': 'fast_lane', 'action': 'not_delivered',
-                                'response': None, 'steered': False, 'delivered': False})
-
-            action = 'fast_lane'
-            logger.info(
-                f"### INTERJECT [fast_lane] session={fast_session_key} "
-                f"source={source} text={message!r} → response={_fast_text[:100]!r}"
-            )
-
-            # Return the fast lane response directly — frontend can TTS it
-            log_conversation('user', message, session_id='default')
-            if _fast_text.strip():
-                log_conversation('assistant', _fast_text.strip(), session_id='default')
-            return jsonify({
-                'ok': True,
-                'lane': 'fast_lane',
-                'action': 'fast_lane',
-                'response': _fast_text.strip() if _fast_text.strip() else None,
-                'steered': False,
-            })
-
-        except Exception as _fle:
-            logger.error(f'### FAST LANE failed, falling back to steer: {_fle}')
-            # Fallback: steer mode
-            steered = gateway_manager.send_steer(message, session_key, gateway_id='openclaw')
+        if not _can_fast:
+            # No explicit fast-lane capability for this gateway: keep it in the same
+            # session, or say it was not delivered.
+            steered = gateway_manager.send_steer(message, session_key, gateway_id=gid)
+            if steered:
+                record_recent_steer(session_key, message)
             action = 'steered' if steered else 'not_delivered'
             logger.info(
-                f"### INTERJECT [fast_lane→steer fallback] session={session_key} "
-                f"source={source} text={message!r}"
+                f"### INTERJECT [fast_lane→steer] session={session_key} action={action} "
+                f"source={source} text={message!r} (gateway has no fast-lane capability)"
             )
+        else:
+            # Route to the fast lane agent via a separate session key.
+            # This runs in parallel with the main agent — no interference.
+            steered = False
+            fast_session_key = 'fast-lane'
+            try:
+                from queue import Queue as _Q
+                _fq = _Q()
+                import threading
+                def _fast_run():
+                    try:
+                        gw = gateway_manager.get(gid)
+                        if gw:
+                            gw.stream_to_queue(
+                                _fq, message, fast_session_key,
+                                captured_actions=None,
+                                agent_id='openvoiceui-fast',
+                            )
+                    except Exception as e:
+                        logger.error(f'### FAST LANE error: {e}')
+                    finally:
+                        _fq.put({'type': 'text_done', 'response': None})
+
+                _ft = threading.Thread(target=_fast_run, daemon=True)
+                _ft.start()
+
+                # Collect the fast lane response (with timeout)
+                _fast_text = ''
+                _fast_done = False
+                _fast_acted = False
+                _fast_start = time.time()
+                while time.time() - _fast_start < 15:
+                    try:
+                        ev = _fq.get(timeout=1)
+                        if ev.get('type') == 'action':
+                            if (ev.get('action') or {}).get('type') in ('tool', 'subagent'):
+                                _fast_acted = True
+                        elif ev.get('type') == 'delta':
+                            _fast_text += ev.get('text', '')
+                        elif ev.get('type') == 'text_done':
+                            if ev.get('response'):
+                                _fast_text = ev['response']
+                            _fast_done = True
+                            break
+                    except Exception:
+                        continue
+
+                # No text and no tool run: nothing a second send could repeat, so say it was not
+                # delivered, or the words are lost. After a tool run a second send could act twice.
+                _fast_text = mask_spoken(_fast_text)
+                if not _fast_text.strip() and not _fast_acted:
+                    logger.info(
+                        f"### INTERJECT [fast_lane] session={fast_session_key} action=not_delivered "
+                        f"source={source} ({'empty answer' if _fast_done else 'timed out'})"
+                    )
+                    return jsonify({'ok': True, 'lane': 'fast_lane', 'action': 'not_delivered',
+                                    'response': None, 'steered': False, 'delivered': False})
+
+                action = 'fast_lane'
+                logger.info(
+                    f"### INTERJECT [fast_lane] session={fast_session_key} "
+                    f"source={source} text={message!r} → response={_fast_text[:100]!r}"
+                )
+
+                # Return the fast lane response directly — frontend can TTS it
+                log_conversation('user', message, session_id='default')
+                if _fast_text.strip():
+                    log_conversation('assistant', _fast_text.strip(), session_id='default')
+                return jsonify({
+                    'ok': True,
+                    'lane': 'fast_lane',
+                    'action': 'fast_lane',
+                    'response': _fast_text.strip() if _fast_text.strip() else None,
+                    'steered': False,
+                })
+
+            except Exception as _fle:
+                logger.error(f'### FAST LANE failed, falling back to steer: {_fle}')
+                # Fallback: steer in the same session only when the gateway may steer.
+                if _can_steer:
+                    steered = gateway_manager.send_steer(message, session_key, gateway_id=gid)
+                    if steered:
+                        record_recent_steer(session_key, message)
+                action = 'steered' if steered else 'not_delivered'
+                logger.info(
+                    f"### INTERJECT [fast_lane→steer fallback] session={session_key} "
+                    f"action={action} source={source} text={message!r}"
+                )
 
     # Log the interjected message as a user turn for transcript. An undelivered one is logged
     # when the client sends it as its own turn, not twice.
@@ -5274,62 +5484,14 @@ def conversation_interject():
 @conversation_bp.route('/api/conversation/reset', methods=['POST'])
 def conversation_reset():
     """Clear in-process conversation history for a session."""
-    body = request.get_json() or {}
+    body, _body_err = _request_json_object()
+    if _body_err:
+        return _body_err
     session_id = body.get('session_id', 'default')
     conversation_histories.pop(session_id, None)
     with _login_lock:
         _login_prompts.pop(session_id, None)
     return jsonify({'status': 'ok', 'message': 'Conversation history cleared'})
-
-
-# ---------------------------------------------------------------------------
-# POST /api/session/reset-openclaw  — deep reset that also clears the openclaw
-# session JSONL (ADMIN-BUG-2, 2026-07-11)
-# ---------------------------------------------------------------------------
-# HISTORY / ADMIN-BUG-2: this handler was originally registered on
-# '/api/session/reset', the SAME path as app/main.py's soft/hard reset handler
-# (app/main.py `session_reset`). Because conversation_bp is registered before the
-# app/main.py @app.route is defined, Werkzeug matched THIS blueprint rule first —
-# silently shadowing app/main.py's mode-aware (soft/hard + pre-warm) handler that
-# SessionControl.js / the admin Health panel actually drive (they POST
-# {"mode": "soft"|"hard"} and read back `mode`). Worse, the openclaw-session-file
-# path below (`/home/node/.openclaw/...`) lives inside the OPENCLAW container, so
-# from the openvoiceui container it never exists — the try/except swallowed the
-# miss and this handler degraded to "bump the key" while blocking the richer one.
-#
-# FIX (additive, no deletion): this route is moved to the explicit, distinct
-# '/api/session/reset-openclaw' path. `/api/session/reset` is now unambiguously
-# served by app/main.py's canonical soft/hard handler. Both remain reachable; the
-# deep openclaw-file clear is opt-in via the new path.
-@conversation_bp.route('/api/session/reset-openclaw', methods=['POST'])
-def session_reset():
-    """Clear the corrupted openclaw session state and return a fresh session key.
-    Deep reset (opt-in): clears the openclaw session JSONL file so orphaned
-    messages don't cascade, then bumps the voice session key so the next request
-    starts completely fresh. The default /api/session/reset (app/main.py) handles
-    the common soft/hard reset."""
-    old_key = get_voice_session_key()
-    # Find and clear the openclaw session file for the current session key
-    try:
-        sessions_dir = Path('/home/node/.openclaw/agents/openvoiceui/sessions')
-        sessions_json = sessions_dir / 'sessions.json'
-        if sessions_json.exists():
-            import json as _json
-            sessions_map = _json.loads(sessions_json.read_text())
-            # The openclaw session key format is "agent:openvoiceui:<voice_key>"
-            oclaw_key = f'agent:openvoiceui:{old_key}'
-            session_info = sessions_map.get(oclaw_key, {})
-            session_id = session_info.get('sessionId')
-            if session_id:
-                session_file = sessions_dir / f'{session_id}.jsonl'
-                if session_file.exists():
-                    _ts = __import__('datetime').datetime.utcnow().isoformat() + 'Z'
-                    session_file.write_text('{"type":"session","version":3,"id":"' + session_id + '","timestamp":"' + _ts + '","cwd":"/home/node/.openclaw/workspace"}\n')
-                    logger.info(f'### SESSION RESET: cleared openclaw session file {session_id}.jsonl')
-    except Exception as e:
-        logger.warning(f'### SESSION RESET: could not clear openclaw session file: {e}')
-    new_key = bump_voice_session()
-    return jsonify({'status': 'ok', 'old': old_key, 'new': new_key})
 
 
 # ---------------------------------------------------------------------------

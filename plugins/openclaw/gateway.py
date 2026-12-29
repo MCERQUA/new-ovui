@@ -37,7 +37,7 @@ from cryptography.hazmat.primitives.serialization import (
 )
 
 from app.talk.gateways.base import GatewayBase
-from app.talk.gateways.compat import (
+from plugins.openclaw.compat import (
     OPENCLAW_TESTED_VERSION, OPENCLAW_MIN_VERSION,
     PROTOCOL_MIN, PROTOCOL_MAX,
     match_event, match_stream, match_state,
@@ -2552,6 +2552,7 @@ class OpenClawGateway(GatewayBase):
     persistent = True
     capabilities = frozenset({
         "streaming", "steer", "sessions", "tool-events", "config-rpc", "reset",
+        "fast-lane",
     })
 
     def __init__(self):
