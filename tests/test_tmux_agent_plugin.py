@@ -390,3 +390,51 @@ def test_plugin_get_agent_info_hides_raw_exception():
     info = gw.get_agent_info(timeout=0.5)
     assert info == {"cli": "", "session": "", "model": "", "state": "down"}
     assert "error" not in info
+
+
+def test_plugin_done_usage_writes_no_token_history_row(tmp_path: Path, monkeypatch):
+    import http.server
+
+    monkeypatch.setenv("JAMFLOW_RUNTIME_DIR", str(tmp_path / "rt"))
+
+    class SSEHandler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.0"
+
+        def log_message(self, fmt, *args):
+            return
+
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            if n:
+                self.rfile.read(n)
+            events = [
+                ("accepted", {"turn": "t-gateway-made-up-1"}),
+                ("say", {"turn": "t-gateway-made-up-1", "text": "hello from gateway"}),
+                ("done", {"turn": "t-gateway-made-up-1", "usage": {
+                    "input": 10, "output": 2, "cache_read": 0, "cache_write": 0,
+                }}),
+            ]
+            body = b"".join(
+                f"event: {ev}\ndata: {json.dumps(data)}\n\n".encode("utf-8")
+                for ev, data in events
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SSEHandler)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        cls = _load_plugin_cls()
+        gw = cls(bridge_url=f"http://127.0.0.1:{srv.server_address[1]}", token="made-up-token", auto_push=False)
+        q: queue.Queue = queue.Queue()
+        gw.stream_to_queue(q, "hello", "sess-made-up-1", speaker="owner", turn_budget_s=5.0, word_idle_budget_s=5.0)
+        events = _drain(q)
+        assert any(e.get("type") == "text_done" and e.get("response") == "hello from gateway" for e in events)
+        assert not (tmp_path / "rt" / "jamflow" / "token-history.json").exists()
+    finally:
+        srv.shutdown()
+        srv.server_close()

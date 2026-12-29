@@ -655,3 +655,53 @@ body.builder-mode .lib-item .ic,
   margin-top: 8px;
 }
 .b-danger:hover { border-color: #f85149; color: #ffffff; }
+
+/* Token history (Agents tab): small bars per agent and UTC day, measured only */
+.ov-token-agents {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 0 2px;
+}
+.ov-token-agent {
+  border: 1px solid #263143;
+  border-radius: 7px;
+  padding: 8px 10px;
+  background: #121822;
+}
+.ov-token-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.ov-token-name {
+  font-weight: 600;
+  color: var(--text);
+}
+.ov-token-today {
+  font-size: 12px;
+  color: var(--dim);
+}
+.ov-token-today b {
+  color: #93c5fd;
+  font-variant-numeric: tabular-nums;
+}
+.ov-token-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 44px;
+}
+.ov-token-bar {
+  flex: 1 1 0;
+  min-height: 4px;
+  border-radius: 3px 3px 0 0;
+  background: #3b82f6;
+}
+.ov-token-bar.ov-token-unmeasured {
+  min-height: 0;
+  height: 2px;
+  background: #2a3444;
+}

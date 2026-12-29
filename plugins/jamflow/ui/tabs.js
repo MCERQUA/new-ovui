@@ -187,6 +187,47 @@
     root.innerHTML = html;
   }
 
+  function renderTokenHistory(th) {
+    if (!th || !Array.isArray(th.agents) || !th.agents.length) return "";
+    const days = th.days || 7;
+    let html =
+      `<section class="ov-panel" id="jf-token-history">` +
+        `<header><div><h3>Token History</h3><p>Tokens each agent program recorded per UTC day, last ${esc(days)} days — measured counts only</p></div></header>` +
+        `<div class="ov-token-agents">`;
+    for (const a of th.agents) {
+      const name = esc(a.name != null ? a.name : a.agent);
+      const today = a.today;
+      const todayHtml = (a.measured && today && today.total != null)
+        ? `<b data-today="${esc(today.total)}">${esc(today.total)}</b>`
+        : `<b>not measured</b>`;
+      const hist = Array.isArray(a.history) ? a.history : [];
+      const measuredTotals = hist
+        .filter((h) => h && h.total != null && Number(h.total) > 0)
+        .map((h) => Number(h.total));
+      const maxTotal = measuredTotals.length ? Math.max(...measuredTotals) : 0;
+      let bars = "";
+      for (const h of hist) {
+        if (!h) continue;
+        const day = esc(h.day);
+        const total = h.total != null ? Number(h.total) : null;
+        if (total != null && total > 0 && maxTotal > 0) {
+          const pct = Math.max(4, Math.round((total / maxTotal) * 100));
+          bars += `<div class="ov-token-bar" data-day="${day}" data-total="${esc(h.total)}" style="height:${pct}%" title="${day}: ${esc(h.total)} tokens"></div>`;
+        } else {
+          bars += `<div class="ov-token-bar ov-token-unmeasured" title="${day}: not measured"></div>`;
+        }
+      }
+      html +=
+        `<div class="ov-token-agent">` +
+          `<div class="ov-token-head"><span class="ov-token-name">${name}</span>` +
+          `<span class="ov-token-today">Today: ${todayHtml}</span></div>` +
+          `<div class="ov-token-bars">${bars}</div>` +
+        `</div>`;
+    }
+    html += `</div></section>`;
+    return html;
+  }
+
   function renderAgents(d) {
     const root = $("#ops-page");
     if (!root) return;
@@ -223,6 +264,7 @@
         ).join("") +
         `</tbody></table></section>`;
     }
+    html += renderTokenHistory(d.token_history);
     root.innerHTML = html;
   }
 
