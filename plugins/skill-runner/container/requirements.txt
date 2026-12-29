@@ -1,4 +1,4 @@
-# skill-runner — shared heavy-dependency service for all JamBot users
+# skill-runner — shared heavy-dependency service for all users
 # All packages live here so the openvoiceui/openclaw containers stay lean.
 
 flask>=3.0.0

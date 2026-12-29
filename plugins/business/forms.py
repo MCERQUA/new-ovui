@@ -24,7 +24,7 @@ change can never open the submissions).
 Where the data lives — the tenant's durable db dir, the same directory the
 business backend keeps business.db in (plugins.business.biz.store.resolve_location:
 BIZ_DB_DIR, else the dir of OVUI_DB_PATH; <clients-root>/<t>/openvoiceui/db on a
-JamBot tenant, mounted only into openvoiceui-<t>):
+hosted tenant, mounted only into openvoiceui-<t>):
 
   <db_dir>/forms/<form_id>.def.json    the definition
   <db_dir>/forms/<form_id>.jsonl       one JSON object per accepted submission

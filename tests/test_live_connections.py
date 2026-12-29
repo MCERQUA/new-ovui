@@ -372,7 +372,7 @@ def test_jambot_run_rows(env):
     env.says('google_ads', stamp(-3600))
     rows = env.load()
     row = rows['live_google_ads']
-    assert row['live'] == {'state': 'connected', 'checked_at': stamp(-3600), 'managed_by': 'JamBot'}
+    assert row['live'] == {'state': 'connected', 'checked_at': stamp(-3600), 'managed_by': 'your administrator'}
     assert 'live_social' not in rows and 'live_ga4_gsc' not in rows      # not connected: not listed
     assert 'acct-555-0199' not in json.dumps(rows)
 

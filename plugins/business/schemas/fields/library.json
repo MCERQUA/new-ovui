@@ -2,13 +2,13 @@
   "library_version": 1,
   "_about": "Shared field library: platform-level DEFINITIONS only (no data). Ships with the engine; tenants adopt fields (POST /api/biz/v1/schema/adopt) and never write here. New definitions arrive only through a release, after services/biz/promote.py vets tenant candidates. A unit, min or max is set only where a source states it; null means not sourced.",
   "sources": {
-    "foam-log": "A spray-foam contractor's daily foam log (JamBot pilot tenant)",
+    "foam-log": "A spray-foam contractor's daily foam log",
     "foam-estimate": "A spray-foam contractor's estimate and job-cost tools (pilot tenant)",
     "blowin": "Blow-in insulation calculator, measure, crew and inventory tools (pilot tenant)",
     "fiberglass-inv": "A fiberglass batt/roll retail inventory tracker (pilot tenant)",
     "rebuild-model": "A pilot tenant's data-model rebuild spec (field-level audit of its original apps)",
     "material-tracker": "A commercial insulation contractor's field material tracker (pilot tenant)",
-    "sprayfoam-brain": "JamBot spray-foam niche brain, domain-facts (brains/spray-foam-insulation)",
+    "sprayfoam-brain": "Spray-foam knowledge base, domain-facts (brains/spray-foam-insulation)",
     "requested-20261116": "Requested by the platform owner 2026-11-16; no field source found yet, so unit and range stay null"
   },
   "fields": {

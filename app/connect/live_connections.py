@@ -73,7 +73,7 @@ def register_plugin(plugin_id: str, meta, modules) -> bool:
 
         _plugins[cid] = ({'name': text('name', 80), 'category': text('category', 60) or 'Connections',
                           'description': text('description', 300), 'icon': text('icon', 40),
-                          'managed_by': 'JamBot' if meta.get('managed_by') == 'JamBot' else ''},
+                          'managed_by': 'your administrator' if meta.get('managed_by') == 'your administrator' else ''},
                          _plugin_check(check), plugin_id)
         return True
     except Exception as exc:  # noqa: BLE001
@@ -168,7 +168,7 @@ def _look(app, key, check, fresh=FRESH_S) -> dict:
 def _sources(tenant) -> list:
     sources = [(cid, meta, check, False) for cid, (meta, check, _) in list(_plugins.items())]
     if tenant:
-        sources += [(cid, {**meta, 'managed_by': 'JamBot'}, _managed_check(cid, tenant), True)
+        sources += [(cid, {**meta, 'managed_by': 'your administrator'}, _managed_check(cid, tenant), True)
                     for cid, meta in MANAGED.items()]
     return sources
 
