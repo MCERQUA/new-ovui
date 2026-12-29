@@ -1608,7 +1608,7 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
                     logger.info(f"Synced {cred_id} → {env_path.name} ({len(env_vars)} var(s))")
             else:
                 # Plugin consumer (e.g., "hermes") — route credential updates
-                # through the JamBot provisioning service's PUT /config/<plugin>/<user>
+                # through the provisioning service's PUT /config/<plugin>/<user>
                 # endpoint instead of writing the plugin's .env directly. The
                 # provision service runs as mike on the host with full access
                 # to <clients-root>/<user>/<plugin>/ (chmod 700 mike:mike) which
@@ -1969,10 +1969,9 @@ def _update_env_file(path: Path, updates: dict) -> Optional[bool]:
 def _sync_to_plugin_via_provision_service(
     username: str, plugin_id: str, env_vars: dict, consumer_cfg: dict
 ) -> Optional[bool]:
-    """Update a plugin's per-user config via the JamBot provisioning service.
+    """Update a plugin's per-user config via the provisioning service.
 
-    The provision service (scripts/jambot-provision-service.py on the host,
-    port 5200) exposes PUT /config/<plugin>/<user> which:
+    The service at PROVISION_SERVICE_URL exposes PUT /config/<plugin>/<user> which:
       1. Writes the plugin's .env + config.yaml from the posted body
       2. Restarts the plugin container so new values take effect
 
@@ -1989,7 +1988,7 @@ def _sync_to_plugin_via_provision_service(
         HF_TOKEN           → hf_token
         GITHUB_TOKEN       → github_token
 
-    Returns True when the service took it, None when the plugin is not installed here, else False.
+    Returns True when the service took it, None when the plugin is not installed here or no service is set up, else False.
     """
     if not env_vars:
         return False
@@ -2010,13 +2009,18 @@ def _sync_to_plugin_via_provision_service(
     for k, v in consumer_cfg.get('also_set', {}).items():
         body[k.lower()] = v
 
+    base = host_broker.broker_url()
+    if not base:
+        logger.info('Not sent to %s: %s', plugin_id, host_broker.PROVISION_NOT_SETUP)
+        return None     # nothing here can hold such an add-on; the caller speaks up when an installed one wants the key
+
     # POST to PUT /config/<plugin>/<username>
     # We use urllib from stdlib so services/vault.py has no new deps
     import urllib.request
     import urllib.error
     import socket
 
-    url = f"{_get_provision_url()}/config/{plugin_id}/{username}"
+    url = f"{base}/config/{plugin_id}/{username}"
     data = json.dumps(body).encode('utf-8')
     req = urllib.request.Request(
         url,
@@ -2050,32 +2054,10 @@ def _sync_to_plugin_via_provision_service(
         return False
     except (urllib.error.URLError, socket.timeout, ConnectionError) as exc:
         logger.warning(
-            f"[vault] provision service unreachable (port 5200): {exc}. "
+            f"[vault] provision service unreachable: {exc}. "
             f"Plugin {plugin_id} env will not update until service is back."
         )
         return False
-
-
-def _get_provision_url() -> str:
-    """Resolve the provision service URL. Same logic as app/plugins/plugins.py."""
-    import os
-    port = os.getenv("PROVISION_SERVICE_PORT", "5200")
-    host = os.getenv("PROVISION_SERVICE_HOST", "").strip()
-    if host:
-        return f"http://{host}:{port}"
-    # Auto-detect the Docker gateway IP from /proc/net/route
-    try:
-        with open("/proc/net/route") as f:
-            next(f)  # skip header
-            for line in f:
-                fields = line.strip().split()
-                if len(fields) > 2 and fields[1] == "00000000":
-                    h = fields[2]
-                    ip = f"{int(h[6:8],16)}.{int(h[4:6],16)}.{int(h[2:4],16)}.{int(h[0:2],16)}"
-                    return f"http://{ip}:{port}"
-    except Exception:
-        pass
-    return f"http://172.17.0.1:{port}"
 
 
 def sync_all(username: str):

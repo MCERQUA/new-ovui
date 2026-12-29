@@ -4,7 +4,7 @@ Every screen that ships, and what it comes with. A page is one HTML file. It is 
 
 - **App page**: part of the app, in `web/start/`. The app is not complete without it.
 - **Simple plugin**: a page and nothing else. It uses what the app already offers.
-- **Plugin with a server part**: a page plus its own routes, settings or keys. Until its settings are filled in, it says so.
+- **Plugin with a server part**: a page plus its own routes, live connection, settings or keys. Until its settings are filled in, it says so.
 
 How to make one: [building canvas pages](building-canvas-pages.md) and [plugin system](plugin-system.md).
 
@@ -23,7 +23,6 @@ How to make one: [building canvas pages](building-canvas-pages.md) and [plugin s
 | Page | File |
 |---|---|
 | MidiViz | `plugins/midiviz/pages/midiviz.html` |
-| Terminal | `plugins/terminal/pages/terminal.html` |
 | Website Creator | `plugins/websites/pages/website-setup.html` |
 
 ## Plugins with a server part
@@ -55,6 +54,7 @@ How to make one: [building canvas pages](building-canvas-pages.md) and [plugin s
 | SEO Settings | `plugins/seo-platform/pages/seo-settings.html` |
 | Post Feed | `plugins/social/pages/post-feed.html` |
 | Post review | `plugins/social/web/review.html` |
+| Terminal | `plugins/terminal/pages/terminal.html` |
 | CRM | `plugins/twenty-crm/pages/crm.html` |
 | CRM Setup | `plugins/twenty-crm/pages/crm-setup.html` |
 

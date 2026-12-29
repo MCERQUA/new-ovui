@@ -16,7 +16,9 @@ def shipped():
 
 
 def has_server_part(page):
-    return bool(json.loads((ROOT / "plugins" / page.split("/")[1] / "plugin.json").read_text(encoding="utf-8")).get("routes"))
+    """Anything the add-on runs inside the app: web addresses, live connections, or code called by the app."""
+    manifest = json.loads((ROOT / "plugins" / page.split("/")[1] / "plugin.json").read_text(encoding="utf-8"))
+    return any(manifest.get(key) for key in ("routes", "sockets", "app_hooks", "gateway_class", "lifecycle"))
 
 
 def test_every_page_has_one_line_and_every_line_has_a_page():
