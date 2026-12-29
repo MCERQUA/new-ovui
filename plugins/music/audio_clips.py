@@ -224,7 +224,7 @@ def email_clip():
 
     api_key = os.getenv('AGENTMAIL_API_KEY', '').strip()
     if not api_key:
-        return jsonify({'error': 'AgentMail not configured (AGENTMAIL_API_KEY missing)'}), 503
+        return jsonify({'error': 'Sending mail is not set up. Save the clip and attach it yourself, or set AGENTMAIL_API_KEY.'}), 503
 
     inbox = os.getenv('AGENTMAIL_INBOX', '').strip()
     if not inbox:
@@ -237,7 +237,7 @@ def email_clip():
             r.raise_for_status()
             inboxes = r.json().get('inboxes', [])
             if not inboxes:
-                return jsonify({'error': 'no AgentMail inboxes available'}), 503
+                return jsonify({'error': 'The mail service has no inbox to send from.'}), 503
             inbox = inboxes[0]['inbox_id']
         except requests.RequestException as e:
             return jsonify({'error': f'AgentMail inbox lookup failed: {e}'}), 503

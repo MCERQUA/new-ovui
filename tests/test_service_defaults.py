@@ -65,8 +65,7 @@ def test_no_private_service_defaults():
             # Form hints have no runtime destination.
             source = re.sub(r'"placeholder"\s*:\s*"[^"]*"', '', source)
         hits.extend((name, host) for host in destinations(source, path.suffix == '.py'))
-    # Another change owns vault provisioning. Remove this entry with that fallback.
-    assert hits == [('app/keys/vault.py', '172.17.0.1')], hits
+    assert hits == [], hits
 
 
 def test_browser_offline(monkeypatch, tmp_path):

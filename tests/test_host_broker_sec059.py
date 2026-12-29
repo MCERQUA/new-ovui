@@ -425,3 +425,16 @@ def test_a_plugin_that_is_not_installed_is_not_a_failed_push(broker, monkeypatch
 
     monkeypatch.setattr(urllib.request, "urlopen", answer)
     assert vault._sync_to_plugin_via_provision_service(TENANT, "hermes", {"A": "x"}, {}) is outcome
+
+
+def test_without_a_provisioning_server_a_saved_key_goes_nowhere(broker, monkeypatch):
+    """No guessed address: nothing is sent, and the owner is not told that a key for an add-on nobody has is not active."""
+    import urllib.request
+    from app.keys import vault
+
+    for name in ("PROVISION_SERVICE_URL", "PROVISION_SERVICE_HOST", "PROVISION_SERVICE_PORT"):
+        monkeypatch.delenv(name, raising=False)
+    sent = []
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=None: sent.append(req.full_url))
+    assert vault._sync_to_plugin_via_provision_service(TENANT, "hermes", {"A": "x"}, {}) is None
+    assert sent == []
