@@ -78,11 +78,14 @@ nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(24px);background:rgba(
   <!-- Step 1: connect -->
   <div class="card">
     <h2><span class="step-num">1</span> Connect your Cal.diy account</h2>
-    <p>Enter the API key and username for your account on the shared booking service
-       (<span class="kv" id="apiUrlLabel">cal.jam-bot.com</span>). Your key is stored on the
+    <p>Enter your server URL, API key and username. Your key is stored on the
        server — never in the browser. Generate the key in Cal.diy under
        <strong>Settings → Developer → API keys</strong>.</p>
 
+    <div class="field">
+      <label for="apiUrl">Cal.diy server URL</label>
+      <input type="url" id="apiUrl" placeholder="https://calendar.example.com" autocomplete="url">
+    </div>
     <div class="field">
       <label for="apiKey">Cal.diy API Key</label>
       <input type="password" id="apiKey" placeholder="cal_live_…" autocomplete="off">
@@ -91,7 +94,7 @@ nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(24px);background:rgba(
     <div class="field">
       <label for="username">Cal.diy Username</label>
       <input type="text" id="username" placeholder="acme-roofing" autocomplete="off">
-      <div class="hint">The slug in your booking link — <span class="kv">cal.jam-bot.com/&lt;username&gt;/30min</span></div>
+      <div class="hint">The slug in your booking link — <span class="kv">/&lt;username&gt;/30min</span></div>
     </div>
     <div class="field">
       <label for="webhookSecret">Webhook Signing Secret <span style="text-transform:none;color:var(--t4)">(optional)</span></label>
@@ -147,8 +150,7 @@ async function loadConfig(){
     if(CFG.webhook_secret_masked){
       document.getElementById('webhookSecret').placeholder = CFG.webhook_secret_masked + ' (leave blank to keep)';
     }
-    const apiUrl = (CFG.api_url || 'https://cal.jam-bot.com').replace(/^https?:\/\//,'');
-    document.getElementById('apiUrlLabel').textContent = apiUrl;
+    document.getElementById('apiUrl').value = CFG.api_url || '';
     document.getElementById('webhookUrl').textContent = CFG.webhook_url || (location.origin + '/api/booking/webhook');
     renderEmbed();
   }catch(e){
@@ -157,8 +159,12 @@ async function loadConfig(){
 }
 
 function renderEmbed(){
-  const base = (CFG.api_url || 'https://cal.jam-bot.com').replace(/\/$/,'');
-  const user = CFG.username || 'your-username';
+  const base = (CFG.api_url || '').replace(/\/$/,'');
+  if(!base || !CFG.username){
+    document.getElementById('embedSnippet').textContent = 'Save your server URL and username to create the snippet.';
+    return;
+  }
+  const user = CFG.username;
   const snip =
 `<script src="${base}/embed.js"><\/script>
 <button data-cal-link="${user}/30min"
@@ -170,6 +176,7 @@ async function save(){
   const out = document.getElementById('saveResult');
   out.className = 'result'; out.style.display='none';
   const body = {
+    api_url: document.getElementById('apiUrl').value.trim() || '__CLEAR__',
     username: document.getElementById('username').value.trim(),
   };
   const key = document.getElementById('apiKey').value.trim();
@@ -183,7 +190,7 @@ async function save(){
     const r = await fetch(`${API}/config`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const d = await r.json();
     if(r.ok && d.ok){
-      out.className='result ok'; out.textContent = d.configured ? 'Saved. Booking is configured.' : 'Saved — but no API key is set yet.';
+      out.className='result ok'; out.textContent = d.configured ? 'Saved. Booking is configured.' : 'Saved. Enter a server URL and API key to connect.';
       document.getElementById('apiKey').value=''; document.getElementById('webhookSecret').value='';
       loadConfig();
     } else { out.className='result err'; out.textContent = (d && d.error) || 'Save failed.'; }
@@ -200,7 +207,7 @@ async function test(){
     const r = await fetch(`${API}/status`);
     const s = await r.json();
     if(!s.configured){
-      out.className='result warn'; out.textContent='No API key saved yet — save your key first.';
+      out.className='result warn'; out.textContent=s.note || 'Save your server URL and API key first.';
     } else if(s.reachable && s.authenticated){
       out.className='result ok'; out.textContent='Connected. Cal.diy is reachable and your key works.';
     } else if(s.reachable && s.authenticated===false){

@@ -3,6 +3,7 @@
   "name": "Music",
   "version": "1.0.0",
   "description": "Music playback, Suno song generation, albums, audio clips and AI radio routes with the music canvas pages and soundboard assets.",
+  "requires_env": ["AIRADIO_URL"],
   "routes": [
     {
       "module": "plugins.music.music",

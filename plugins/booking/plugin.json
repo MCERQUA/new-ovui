@@ -2,7 +2,7 @@
   "id": "booking",
   "name": "Booking",
   "version": "1.0.0",
-  "description": "Appointment booking for client websites and the voice agent, backed by a shared Cal.diy instance at cal.jam-bot.com. Includes a booking management canvas page, a setup wizard with embed-snippet generator, and a signed webhook bridge that fans out to InkBox SMS and Twenty CRM.",
+  "description": "Appointment booking for client websites and the voice agent, backed by your Cal.diy instance. Includes a booking management canvas page, a setup wizard with embed-snippet generator, and a signed webhook bridge that fans out to InkBox SMS and Twenty CRM.",
   "author": "jambot",
   "type": "page",
   "license": "MIT",
@@ -35,13 +35,14 @@
     }
   ],
   "requires_env": [
+    "CAL_API_URL",
     "CAL_API_KEY"
   ],
   "credentials": [
     {
       "id": "cal_diy",
       "name": "Cal.diy API Key",
-      "description": "Per-tenant API key for the shared Cal.diy booking instance (cal.jam-bot.com).",
+      "description": "API key for your Cal.diy server. Set CAL_API_URL to its base URL.",
       "type": "api_key",
       "group": "Services",
       "env_var": "CAL_API_KEY",

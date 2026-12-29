@@ -29,7 +29,7 @@
     }
   ],
 
-  "requires_env": ["TWENTY_CRM_API_KEY"],
+  "requires_env": ["TWENTY_CRM_URL", "TWENTY_CRM_API_KEY"],
   "credentials": [
     {
       "id": "twenty_crm",

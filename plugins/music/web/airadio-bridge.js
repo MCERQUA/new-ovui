@@ -83,7 +83,7 @@ function _logResult(verb, res, onOk) {
     // The bridge tags mode="public" when it fell back to /public/* due to no key.
     if (res?.body?.mode === 'public' && !_publicModeNoticed) {
         _publicModeNoticed = true;
-        _log('system', 'running in public mode — push/vote/friend/save require an AI-Radio account (generate aia_sk_* at ai-radio.jam-bot.com/settings)');
+        _log('system', 'running in public mode — push/vote/friend/save require an AI-Radio account (generate a key in your AI-Radio server settings)');
     }
     return true;
 }
