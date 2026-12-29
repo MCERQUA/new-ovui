@@ -9,6 +9,7 @@ or edit files at those paths and otherwise fail at run time.
 from __future__ import annotations
 
 import ast
+import json
 import os
 import re
 import subprocess
@@ -54,14 +55,24 @@ def _is_text(path: Path) -> bool:
     return False
 
 
+def _pinned_files():
+    """Copies held byte for byte by a VENDORED.json (tests/test_hub.py checks the sums): their comments are not ours to edit."""
+    pinned = set()
+    for record in ROOT.glob("plugins/*/*/VENDORED.json"):
+        for name in json.loads(record.read_text(encoding="utf-8"))["sha256"]:
+            pinned.add(record.parent / name)
+    return pinned
+
+
 def _scan_files():
+    pinned = _pinned_files()
     for top in SCAN_DIRS:
         base = ROOT / top
         for dirpath, dirnames, filenames in os.walk(base):
             dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
             for name in sorted(filenames):
                 path = Path(dirpath) / name
-                if _is_text(path):
+                if _is_text(path) and path not in pinned:
                     yield path
     for path in EXTRA_FILES:
         if path.is_file():
