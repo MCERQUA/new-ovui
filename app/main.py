@@ -2448,6 +2448,11 @@ def games_systems_api():
 from app.safety.rate_limits import apply_endpoint_rate_limits
 apply_endpoint_rate_limits(app)
 
+# Every core route is registered now: report any add-on rule that shares a path
+# with one and drop that add-on rule's opening.
+from app.plugins.hooks import finalize_page_routes
+finalize_page_routes(app)
+
 
 # ---------------------------------------------------------------------------
 # Entry point

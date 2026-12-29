@@ -74,6 +74,12 @@ def _broker_headers(username: str) -> dict:
 # Runtime registry: plugin_id → manifest dict + status
 _registry: Dict[str, dict] = {}
 _hooks: Dict[str, object] = {}
+# Multi-provider hooks (app/plugins/hooks.py): many plugins may fill one hook.
+# Single-provider hooks stay in _hooks for backward compatibility.
+_hook_providers: Dict[str, List[object]] = {}
+_hook_provider_keys: Dict[str, Dict[str, object]] = {}
+_hook_provider_owners: Dict[int, str] = {}
+_current_plugin_id: Optional[str] = None
 _startup_hooks: Dict[str, object] = {}
 _loaded_modules: Dict[str, object] = {}
 _hooks_bootstrapped: bool = False
@@ -100,6 +106,68 @@ def get_loaded_plugin_ids() -> frozenset:
 def register_hook(name: str, provider) -> None:
     """Register an optional plugin capability hook consumed by core without direct imports."""
     _hooks[name] = provider
+
+
+def register_hook_provider(name: str, provider, key: Optional[str] = None,
+                           plugin: Optional[str] = None) -> None:
+    """Add one provider to a multi-provider plugin hook.
+
+    The provider is checked against the hook's one fixed plain-dict shape before
+    it is stored; a bad shape raises and changes nothing. The error names the
+    plugin (``plugin`` argument or the plugin being loaded) and the bad key.
+    A repeated registration with the same ``key`` replaces that provider in
+    place, which keeps plugin bind functions idempotent when create_app() runs
+    more than once. Providers without a key are deduplicated by identity.
+    """
+    if not name:
+        return
+    from app.plugins import hooks as _hook_defs
+    owner = plugin if plugin is not None else _current_plugin_id
+    _hook_defs.validate_provider(name, provider, plugin=owner, key=key)
+    if provider is None:
+        return
+    bucket = _hook_providers.setdefault(name, [])
+    if key is not None:
+        keys = _hook_provider_keys.setdefault(name, {})
+        previous = keys.get(key)
+        if previous is not None:
+            for i, existing in enumerate(bucket):
+                if existing is previous:
+                    bucket[i] = provider
+                    _hook_provider_owners[id(provider)] = owner or "<unknown>"
+                    break
+            else:
+                bucket.append(provider)
+                _hook_provider_owners[id(provider)] = owner or "<unknown>"
+            keys[key] = provider
+            return
+        keys[key] = provider
+        bucket.append(provider)
+        _hook_provider_owners[id(provider)] = owner or "<unknown>"
+        return
+    if not any(existing is provider for existing in bucket):
+        bucket.append(provider)
+    _hook_provider_owners[id(provider)] = owner or "<unknown>"
+
+
+def hook_provider_owner(name: str, provider) -> Optional[str]:
+    """Plugin id that registered this provider, if known."""
+    for known in _hook_providers.get(name, ()):
+        if known is provider:
+            owner = _hook_provider_owners.get(id(provider))
+            return None if owner == "<unknown>" else owner
+    return None
+
+
+def get_hook_providers(name: str) -> list:
+    """Return the providers registered for a multi-provider hook.
+
+    Bundled plugin manifests are bootstrapped once on first use, just as for
+    get_hook(). The returned list is a copy: callers may inspect it freely.
+    """
+    if not _hooks_bootstrapped:
+        _bootstrap_bundled_hooks()
+    return list(_hook_providers.get(name, ()))
 
 
 def register_startup_hook(name: str, fn) -> None:
@@ -152,7 +220,7 @@ def _load_plugin_module(plugin_id: str, plugin_dir: Path, module_ref: str, suffi
 
 def _bootstrap_bundled_hooks() -> None:
     """Lazily register stateless hooks from bundled plugins (no Flask app binding)."""
-    global _hooks_bootstrapped
+    global _hooks_bootstrapped, _current_plugin_id
     if _hooks_bootstrapped:
         return
     _hooks_bootstrapped = True
@@ -163,6 +231,8 @@ def _bootstrap_bundled_hooks() -> None:
             manifest_path = plugin_dir / "plugin.json"
             if not manifest_path.is_file():
                 continue
+            plugin_id = plugin_dir.name
+            previous_plugin = _current_plugin_id
             try:
                 manifest = json.loads(manifest_path.read_text())
                 hook_cfg = manifest.get("app_hooks")
@@ -173,12 +243,15 @@ def _bootstrap_bundled_hooks() -> None:
                 if not mod_ref or not setup_fn_name:
                     continue
                 plugin_id = manifest.get("id", plugin_dir.name)
+                _current_plugin_id = plugin_id
                 mod = _load_plugin_module(plugin_id, plugin_dir, mod_ref, "hooks")
                 fn = getattr(mod, setup_fn_name, None) if mod else None
                 if callable(fn):
                     fn()
             except Exception as exc:
                 logger.warning("Failed to bootstrap hooks for plugin %s: %s", plugin_dir.name, exc)
+            finally:
+                _current_plugin_id = previous_plugin
 
 
 def get_hook(name: str, default=None):
@@ -190,11 +263,12 @@ def get_hook(name: str, default=None):
 
 def load_app_hooks(app) -> int:
     """Bind optional plugin before/after request hooks onto a Flask app inside create_app()."""
-    global _hooks_bootstrapped
+    global _hooks_bootstrapped, _current_plugin_id
     _hooks_bootstrapped = True
     bound = 0
     seen_ids: set[str] = set()
     failed: Dict[str, str] = {}
+    hook_failures = app.extensions.setdefault("plugin_hook_failures", {})
     for root in _scan_plugin_dirs(include_bundled=True):
         for plugin_dir in sorted(root.iterdir()):
             if not plugin_dir.is_dir():
@@ -202,6 +276,8 @@ def load_app_hooks(app) -> int:
             manifest_path = plugin_dir / "plugin.json"
             if not manifest_path.is_file():
                 continue
+            plugin_id = plugin_dir.name
+            previous_plugin = _current_plugin_id
             try:
                 manifest = json.loads(manifest_path.read_text())
                 plugin_id = manifest.get("id", plugin_dir.name)
@@ -215,14 +291,21 @@ def load_app_hooks(app) -> int:
                 bind_fn_name = hook_cfg.get("bind_app") or hook_cfg.get("setup")
                 if not mod_ref or not bind_fn_name:
                     continue
+                _current_plugin_id = plugin_id
                 mod = _load_plugin_module(plugin_id, plugin_dir, mod_ref, "app_hooks")
                 fn = getattr(mod, bind_fn_name, None) if mod else None
                 if callable(fn):
                     fn(app)
                     bound += 1
             except Exception as exc:
-                failed[plugin_dir.name] = f"{type(exc).__name__}: {exc}"
+                message = f"{type(exc).__name__}: {exc}"
+                failed[plugin_dir.name] = message
+                bucket = hook_failures.setdefault(plugin_id, [])
+                if message not in bucket:
+                    bucket.append(message)
                 logger.warning("Failed to bind app hooks for plugin %s: %s", plugin_dir.name, exc)
+            finally:
+                _current_plugin_id = previous_plugin
     app.extensions["plugin_app_hooks_failed"] = failed
     return bound
 
