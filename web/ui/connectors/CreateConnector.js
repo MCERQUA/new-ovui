@@ -3,7 +3,7 @@
  *
  * The button starts a normal chat turn with the owner's agent. The agent saves a draft on the
  * server; this file shows it as a card. The key is typed on a page with an address of its own
- * (KeyPage.js, routes/key_page.py) where nothing the agent wrote can run. An installation without
+ * (KeyPage.js, app/keys/key_page.py) where nothing the agent wrote can run. An installation without
  * such an address takes it here, as it does for the built-in ones. views() draws both.
  *
  * Every text in a draft was written by an agent, so all of it goes through escapeHtml.

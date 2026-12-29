@@ -10,7 +10,7 @@ name, same size, same content) is ONE song: it is listed once and every action a
 both copies. Files that only share a name stay two songs.
 
 Both music folders are writable by the tenant agent, so every read and write is
-no-follow (services/safe_open) and what is read back from the state file is checked.
+no-follow (app/files/safe_open.py) and what is read back from the state file is checked.
 """
 import contextlib
 import copy

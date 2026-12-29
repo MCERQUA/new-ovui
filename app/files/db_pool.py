@@ -1,4 +1,4 @@
-# services/db_pool.py
+# app/files/db_pool.py
 """SQLite connection pool with WAL mode enabled.
 
 Recipe R2 — SQLite WAL + Connection Pool

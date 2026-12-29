@@ -20,7 +20,7 @@ Owner / agent (app.require_auth: this tenant's Clerk session or its own X-Agent-
   GET  /api/review-links/<token_id>              one link + its snapshot + every visitor action
   POST /api/review-links/<token_id>/revoke       revoke now (idempotent)
 
-Visitor, no login (EXACT paths in app.py _PUBLIC_EXACT, never a prefix):
+Visitor, no login (EXACT paths in app/factory.py _PUBLIC_EXACT, never a prefix):
   GET  /review                                   static page; its JS reads the token from the fragment #t=
   GET  /review/review.js, /review/review.css     the page's own assets (CSP script-src 'self', no inline script)
   GET  /api/review/v1/post                       header X-Review-Token -> that one post's snapshot
@@ -91,7 +91,7 @@ VISITOR_MEDIA = '/api/review/v1/media'
 PAGE = '/review'
 PAGE_JS = '/review/review.js'
 PAGE_CSS = '/review/review.css'
-# app.py lists these literally in _PUBLIC_EXACT; tests/test_review_links.py checks the two agree.
+# app/factory.py lists these literally in _PUBLIC_EXACT; tests/test_review_links.py checks the two agree.
 PUBLIC_EXACT_PATHS = (PAGE, PAGE_JS, PAGE_CSS, VISITOR_POST, VISITOR_ACTION, VISITOR_MEDIA)
 
 TOKEN_HEADER = 'X-Review-Token'
@@ -137,7 +137,7 @@ VIDEO_EXTS = frozenset(e for e, m in MEDIA_MIME.items() if m.startswith('video/'
 MEDIA_CSP = ("default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; "
              "frame-ancestors 'none'")
 
-# Rate limits: (window seconds, max hits). In-process like routes/forms.py and routes/intake.py; the lifetime
+# Rate limits: (window seconds, max hits). In-process like plugins/business/forms.py and plugins/business/intake.py; the lifetime
 # action cap is enforced on disk under the per-link lock, so it holds across workers.
 RATE = {
     'invalid_ip': (3600.0, 20),          # unknown / malformed tokens from one IP

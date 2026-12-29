@@ -1,5 +1,5 @@
 """
-routes/seo.py — SEO Platform plugin backend.
+plugins/seo-platform/routes/seo.py — SEO Platform plugin backend.
 
 Provides:
   - DataForSEO proxy (keeps API credentials server-side)

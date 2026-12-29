@@ -17,7 +17,7 @@ anonymous visitor (a group registration, a waitlist, a callback request).
   GET  /api/forms                  agent key or Clerk. Every form + its row count.
 
 Only the POST is public, and only on the exact path /api/forms/<form_id>
-(app.py _PUBLIC_WRITE_PATTERNS). Every read goes through the app-wide
+(app/factory.py _PUBLIC_WRITE_PATTERNS). Every read goes through the app-wide
 require_auth gate AND re-checks the caller here (a second wall, so a gate
 change can never open the submissions).
 
@@ -90,7 +90,7 @@ API = '/api/forms'
 
 # ── identifiers ──────────────────────────────────────────────────────────────
 FORM_ID_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,63}\Z')
-FIELD_RE = re.compile(r'^[a-z][a-z0-9_]{0,40}\Z')          # same as services/biz/schema.py FIELD_RE
+FIELD_RE = re.compile(r'^[a-z][a-z0-9_]{0,40}\Z')          # same as plugins/business/biz/schema.py FIELD_RE
 HONEYPOT_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_-]{0,40}\Z')
 
 # ── field types (a subset of the business backend's vocabulary, same names) ──

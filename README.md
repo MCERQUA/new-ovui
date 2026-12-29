@@ -20,6 +20,10 @@ cp .env.example .env
 docker compose up --build
 ```
 
+For now, Docker Compose is the way to install this repository. The Pinokio store entry and the published
+`openvoiceui` npm package both install the earlier project. The files under `pinokio/` and `install/npm/` work from
+a clone; for npm run `node install/npm/index.js setup`.
+
 For the default Claude Code setup, set the model in `.env`:
 
 ```
@@ -89,8 +93,8 @@ app/        the server
 web/        the screen
 agent/      the agent container
 plugins/    everything optional
-install/    other ways to install (npm, a bare server)
-pinokio/    the same for Pinokio, which looks for this folder
+install/    other ways to install from a clone (npm CLI, a bare server)
+pinokio/    the Pinokio entry that runs from this folder
 docs/  tests/  tools/
 ```
 

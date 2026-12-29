@@ -199,7 +199,7 @@ def _is_trusted(addr, nets) -> bool:
 
 
 def _peer_addr() -> str:
-    """The real TCP peer. app.py's ProxyFix(x_for=1) REWRITES request.remote_addr to
+    """The real TCP peer. app/factory.py's ProxyFix(x_for=1) REWRITES request.remote_addr to
     the last X-Forwarded-For entry (client-suppliable on a direct hit), so the original
     socket peer is read back from the environ ProxyFix saves it in."""
     orig = request.environ.get('werkzeug.proxy_fix.orig') or {}
@@ -236,7 +236,7 @@ def _client_ip() -> str:
 
 # ---------------------------------------------------------------------------
 # Mint — tenant-authenticated only. This route carries NO public exemption
-# in app.py's require_auth(), so it is reachable only with a valid
+# in app/factory.py's require_auth(), so it is reachable only with a valid
 # X-Agent-Key or an authenticated Clerk session, exactly like any other
 # non-public API route in this app.
 # ---------------------------------------------------------------------------

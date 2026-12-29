@@ -11,7 +11,7 @@
  * codes) this module pushes a short summary into the ActionConsole so the
  * transcript picks it up.
  *
- * Backend: routes/airadio_bridge.py (Flask blueprint).
+ * Backend: plugins/music/airadio_bridge.py (Flask blueprint).
  */
 
 // --------------------------------------------------------------------------

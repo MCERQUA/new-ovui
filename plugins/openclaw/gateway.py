@@ -414,7 +414,7 @@ def _strip_internal_markers(text):
 # tracking + GatewayConnection._run_orphan_continuation) nudges the idle main
 # agent, collects its reply, and hands the text to this handler. The plugin
 # attaches itself to the gateway-agnostic proactive push bus
-# (services/proactive_push.py) at the end of this module, so server.py's
+# (app/talk/proactive_push.py) at the end of this module, so app/main.py's
 # push_proactive_message() is reached without the core importing this plugin.
 # ---------------------------------------------------------------------------
 
@@ -1316,7 +1316,7 @@ class GatewayConnection:
         collect its reply, and hand it to the registered proactive handler.
 
         Runs on the gateway loop thread. The originating HTTP stream is gone,
-        so the reply cannot ride the normal NDJSON path — server.py's
+        so the reply cannot ride the normal NDJSON path — app/main.py's
         push_proactive_message broadcasts it over /ws/clawdbot instead. When
         no browser receives it, the result is relayed through the tenant's
         own agent (_relay_offline_completion).
@@ -2694,8 +2694,8 @@ class OpenClawGateway(GatewayBase):
 
 # ---------------------------------------------------------------------------
 # Proactive push wiring — the app registers its broadcaster on the
-# gateway-agnostic bus (services/proactive_push.py); attach it here unless a
-# caller (tests, legacy server.py) already set one explicitly.
+# gateway-agnostic bus (app/talk/proactive_push.py); attach it here unless a
+# caller (tests, app/main.py) already set one explicitly.
 # ---------------------------------------------------------------------------
 
 def _attach_proactive_sink():

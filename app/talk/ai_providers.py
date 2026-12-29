@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 _CONFIG_PATH = Path(__file__).parent.parent.parent / 'app' / 'config' / 'ai-providers.json'
 
-# Inline fallback — identical to the historical routes/admin.py:_AI_PROVIDERS.
+# Inline fallback — identical to the historical app/admin/admin.py:_AI_PROVIDERS.
 _DEFAULT_AI_PROVIDERS: Dict[str, Dict[str, Any]] = {
     "zai": {
         "name": "Z.AI (Account A)",

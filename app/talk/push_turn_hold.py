@@ -12,7 +12,7 @@ How it works:
     other way (error, client disconnect, a non-streamed reply returned). Turns
     are keyed by the Clerk user id of the request (None when Clerk is off), so
     one user's turn never holds another user's pushes.
-  * Each push socket writer (/ws/push and /ws/clawdbot in server.py) runs its
+  * Each push socket writer (/ws/push and /ws/clawdbot in app/main.py) runs its
     outbound frames through a SocketHold for that socket's user. A
     proactive_message frame that arrives while that user has a turn open is
     held in a per-socket FIFO and logged; every other frame (keepalives,

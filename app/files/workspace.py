@@ -468,7 +468,7 @@ def browse():
     return jsonify({'path': rel_path, 'entries': entries})
 
 
-# Also served as /api/workspace/dirs, for the same reason as /read: routes/canvas.py answers /tree.
+# Also served as /api/workspace/dirs, for the same reason as /read: app/pages/canvas.py answers /tree.
 @workspace_bp.route('/api/workspace/dirs')
 @workspace_bp.route('/api/workspace/tree')
 def tree():
@@ -514,7 +514,7 @@ def tree():
         return jsonify({'dirs': []})
 
 
-# Also served as /api/workspace/read: GET /api/workspace/file is answered by routes/canvas.py
+# Also served as /api/workspace/read: GET /api/workspace/file is answered by app/pages/canvas.py
 # (the code workspace), so a caller that lists with /api/workspace/browse reads here to open
 # the file from the same folder that list, save and delete use.
 @workspace_bp.route('/api/workspace/read')
@@ -667,7 +667,7 @@ def write_file():
         return jsonify({'error': 'Missing content field'}), 400
 
     # A canvas page saved through the file explorer gets the same browser-storage rule as
-    # POST /api/canvas/pages (services/canvas_storage_guard.py).
+    # POST /api/canvas/pages (app/pages/canvas_storage_guard.py).
     if (rel.strip('/').split('/')[0] == 'Canvas' and isinstance(content, str)
             and target.name.lower().endswith(('.html', '.htm'))):
         from app.pages.canvas_storage_guard import find_browser_storage, rejection_payload

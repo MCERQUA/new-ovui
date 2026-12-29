@@ -5,13 +5,13 @@ Connects the app's unprompted-speech and turn-error broadcasters
 plugin (such as `plugins/tmux-agent`) without importing or depending on any
 specific gateway implementation.
 
-Import-order safe: a plugin loaded before `server.py` registers the sink subscribes
+Import-order safe: a plugin loaded before `app/main.py` registers the sink subscribes
 via `on_sink_registered()` (weak-referenced) and is notified as soon as the app
 registers `push_proactive_message`.
 
 Event-driven browser presence: when no visible browser is open, gateway push loops
 wait on `wait_for_browser_connect()` (backed by a `threading.Condition`) instead of
-polling the bridge in a loop. `server.py` calls `notify_browser_connected()` when a
+polling the bridge in a loop. `app/main.py` calls `notify_browser_connected()` when a
 browser opens `/ws/push` or reports visible.
 """
 from __future__ import annotations

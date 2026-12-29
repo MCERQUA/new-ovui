@@ -23,7 +23,7 @@ CHECK_LIMIT_S = 60
 # A check someone else ran (collector, host job) older than this says nothing about today.
 SOURCE_MAX_AGE = timedelta(hours=48)
 
-# Run on our own sign-in. What they are comes from routes/hub_connectors.py.
+# Run on our own sign-in. What they are comes from plugins/business/hub_connectors.py.
 MANAGED = {
     'google_ads': {'name': 'Google Ads', 'category': 'Social & Marketing', 'icon': 'google',
                    'description': 'Your Google Ads campaigns and numbers.'},

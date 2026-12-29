@@ -228,7 +228,7 @@ class ExtensionRegistry:
 
 EMPTY_REGISTRY = ExtensionRegistry()
 
-# Set by routes/biz.py at import time so services/extensions.py stays decoupled.
+# Set by plugins/business/biz_routes.py at import time so app/plugins/extensions.py stays decoupled.
 _biz_registrar_hook: Callable[[Flask, str, list[Callable[..., Any]]], None] | None = None
 # Tracks (resolved_root_str, registrar_spec) already bound onto the primary biz blueprint at import time.
 _bound_biz_registrars: dict[tuple[str, str], str] = {}

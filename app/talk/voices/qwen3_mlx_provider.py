@@ -876,7 +876,7 @@ class Qwen3MlxProvider(TTSProvider):
                 _inflight(base, -1)
         msg = "; ".join(failures) or "no host tried"
         m = re.search(r"TTS error (\d{3})", msg)
-        # Keep the provider-wide "TTS error NNN" shape so services/tts.py can classify it.
+        # Keep the provider-wide "TTS error NNN" shape so app/talk/tts.py can classify it.
         prefix = f"TTS error {m.group(1)}: " if m and len(hosts) == 1 else ""
         raise TTSGenerationError(PROVIDER_ID, f"{prefix}all stream hosts failed: {msg}")
 

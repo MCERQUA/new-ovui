@@ -124,7 +124,7 @@ def session_token_missing():
 
 @custom_owner_bp.before_request
 def owner_only():
-    """app.py already keeps /api/vault/ to the signed-in owner. Checked again here because these
+    """app/factory.py already keeps /api/vault/ to the signed-in owner. Checked again here because these
     routes take a key: the agent key is never accepted, nor a cookie alone, nor another site. Also used by
     app/keys/vault_routes.py for on/off and permissions of a connector the owner created."""
     if request.headers.get('X-Agent-Key') is not None:

@@ -94,7 +94,7 @@ _RUNTIME_VAULT_DIR = Path('/app/runtime/vault')
 # containers have no OVU_CLIENTS_ROOT mount, and the old '/tmp/vault-clients' fallback was
 # writable by the terminal's sandbox user, which could pre-plant the compose env
 # file and its '.vault-tmp' name as a symlink so a credential save wrote the key
-# plus sandbox-chosen lines into /app/server.py (review 2 of PR #597, H-A). The
+# plus sandbox-chosen lines into /app/app/main.py (review 2 of PR #597, H-A). The
 # fallback is now a server-private 0700 dir; an override must be private too.
 if not _CLIENTS_DIR.exists():
     from app.files.private_dir import is_private_dir, private_subdir
@@ -436,7 +436,7 @@ _restart_lock = threading.Lock()
 # docker.sock mounted into this container. Frozen at import on purpose: the container's
 # env is fixed at exec, and the migration script's P2 gate reads this attribute to decide
 # whether THIS running container will use the broker before it takes the socket away.
-#   RESTART_VIA_BROKER=1        -> broker (services/host_broker.py)
+#   RESTART_VIA_BROKER=1        -> broker (app/admin/host_broker.py)
 #   VAULT_RESTART_VIA_DOCKER=1  -> legacy in-container docker subprocess (explicit opt-in)
 #   neither                     -> legacy path + a loud warning naming both flags
 RESTART_VIA_BROKER = host_broker.via_broker()
@@ -2015,7 +2015,7 @@ def _sync_to_plugin_via_provision_service(
         return None     # nothing here can hold such an add-on; the caller speaks up when an installed one wants the key
 
     # POST to PUT /config/<plugin>/<username>
-    # We use urllib from stdlib so services/vault.py has no new deps
+    # We use urllib from stdlib so app/keys/vault.py has no new deps
     import urllib.request
     import urllib.error
     import socket

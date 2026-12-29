@@ -46,7 +46,7 @@ def redirect_pi_browsers():
 def serve_pi_index():
     """
     Serve index-pi.html with the same AGENT_CONFIG injection used by
-    the main serve_index() in server.py.
+    the main serve_index() in app/main.py.
     """
     html = (BASE_DIR / 'index-pi.html').read_text()
 

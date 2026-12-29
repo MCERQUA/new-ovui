@@ -13,7 +13,7 @@ canvas-pages/, transcripts/ and the music dirs, never the db dir. Inside it the 
 sit in a 0700 subdirectory owned by the server's uid, each file 0600, so the
 terminal's sandbox user (which shares the container) cannot read them either.
 
-Every access is no-follow and fd-anchored (services/safe_open): the db dir is
+Every access is no-follow and fd-anchored (app/files/safe_open.py): the db dir is
 group/other-writable on hosted installs, so a name-based open could be redirected by
 a swapped-in directory between check and use. The one link that is followed is the db
 dir itself (an operator may keep the data elsewhere). Nothing owned by another uid, or

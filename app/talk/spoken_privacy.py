@@ -104,7 +104,7 @@ _DESIGN_ID = re.compile(r"\bid\s*[:#=-]?\s*$", re.I)
 _SEPARATOR = re.compile(r"[-_+/=–—]|\b(?:dash|hyphen|underscore)\b", re.I)
 
 
-# WORK_ACTION_TAG_RE and speech cleanup in routes/conversation.py. Only
+# WORK_ACTION_TAG_RE and speech cleanup in app/talk/conversation.py. Only
 # complete, recognized commands bypass the spoken-run heuristic.
 _ACTION_START = re.compile(
     r"\[\s*(?:SUNO_GENERATE|JINGLE_GENERATE|CONNECTOR|CANVAS|CANVAS_URL|CANVAS_ACTION|"

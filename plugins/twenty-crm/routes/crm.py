@@ -1,5 +1,5 @@
 """
-routes/crm.py — Twenty CRM plugin API.
+plugins/twenty-crm/routes/crm.py — Twenty CRM plugin API.
 
 Endpoints:
   GET  /api/crm/config          — get saved CRM configuration

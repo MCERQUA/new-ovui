@@ -3985,7 +3985,7 @@ const System={
   async resetSession(){
     if(!confirm('Reset voice session? Next message will be slower (cold start).'))return;
     // ADMIN-BUG-2 — /api/session/reset is now the canonical soft/hard handler
-    // (server.py), which returns {old,new,mode} on success (no `ok` field).
+    // (app/main.py), which returns {old,new,mode} on success (no `ok` field).
     try{
       const r=await fetch('/api/session/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'soft'})});
       const d=await r.json();

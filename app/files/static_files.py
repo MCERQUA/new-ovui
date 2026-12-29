@@ -1,7 +1,7 @@
 """
 app/files/static_files.py — Static Asset Serving Blueprint (P2-T8)
 
-Extracted from server.py during Phase 2 blueprint split.
+Extracted from app/main.py during Phase 2 blueprint split.
 Registers routes:
   GET  /sounds/<path:filepath>         — sound effect files
   GET  /uploads/<path:filename>        — uploaded user files
@@ -533,7 +533,7 @@ def upload_file():
 #   POST /api/upload/chunk/start   JSON or form: name, size[, grant]
 #       -> {upload_id, size, expires}
 #     Needs a credential: a Clerk session (Bearer or __session cookie), the tenant agent key,
-#     or the upload GRANT that routes/canvas.py embeds in a canvas page when it serves that page
+#     or the upload GRANT that app/pages/canvas.py embeds in a canvas page when it serves that page
 #     to a signed-in viewer. The grant exists because a canvas page holds at best one pushed
 #     60 s Clerk token, and a page opened from a texted link holds none. Start validates and
 #     FREEZES the name, extension and declared size, RESERVES that size against the per-container
@@ -599,7 +599,7 @@ def _chunk_dirfd() -> int:
 def _chunk_key() -> bytes:
     """This instance's signing key for upload grants, chunk tokens and the /pages/ + /uploads/ media cookies.
 
-    Kept in the instance's durable db dir (services/durable_keys), so a container recreate or image roll no longer
+    Kept in the instance's durable db dir (app/keys/durable_keys.py), so a container recreate or image roll no longer
     mints a new key and 401s every owner's media until a re-mint. Never in agent-readable uploads/ (it once lived
     in uploads/.chunks/, where the agent could read it and forge upload grants), and never in the container's
     writable layer (the old PRIVATE_DIR file is adopted once on upgrade if this container still has it). If that
@@ -650,7 +650,7 @@ def _upload_grant_ok(token: str) -> bool:
 # (shadow logs joined with nginx): 1,488 owner-browser rows, reason session-expired, enforce_action 401, on three
 # tenants; 1,204 of the 1,277 that matched came from /pages/bulk-image-uploader.html (mostly .mp4 ranges).
 # The /pages/ asset gate solved the same thing with ovu_canvas_assets, scoped to /pages/ so it never reaches here.
-# This is its sibling for /uploads/: minted by routes/canvas.py on the SAME verified-viewer page serve, same TTL, same
+# This is its sibling for /uploads/: minted by app/pages/canvas.py on the SAME verified-viewer page serve, same TTL, same
 # per-instance key and tenant binding, under its own purpose label so neither grant stands in for the other. It is a
 # viewer credential for single files only: never the /api/uploads listing, never an always-private area.
 UPLOAD_ASSET_COOKIE = 'ovu_upload_assets'
@@ -710,7 +710,7 @@ def set_upload_grant_cookie(resp, grant: str | None = None):
     return resp
 
 
-# The app shell's own media (#620). routes/canvas.py mints the grant on a verified private-page serve, which covers
+# The app shell's own media (#620). app/pages/canvas.py mints the grant on a verified private-page serve, which covers
 # top-level canvas pages; the shell at / is not a canvas page, so it never got one. Its media leaned on the 50 s
 # __session refresh alone, which a suspended iOS tab throttles. The shell calls this from refreshSessionCookie
 # (src/app.js), with the fresh token it just took from Clerk. Only a verified Clerk session mints: NOT the agent
@@ -1209,11 +1209,11 @@ def serve_emulator(filepath):
 #   enforce — deny unless the request carries a grant (401, or a login redirect for browsers)
 # A request is granted by ANY of:
 #   session    — a valid Clerk token (the same check canvas pages use)
-#   signature  — ?exp=&sig= minted by services/upload_links.py with this instance's UPLOADS_SIGNING_KEY
+#   signature  — ?exp=&sig= minted by app/files/upload_links.py with this instance's UPLOADS_SIGNING_KEY
 #   agent_key  — the internal X-Agent-Key header matching AGENT_API_KEY (same check as app.require_auth)
 #   upload_cookie — the owner-media grant a verified private-page serve (or the shell) sets (UPLOAD_ASSET_COOKIE)
 #   public_page — the file is embedded by a page served WITHOUT a session (is_public): /uploads/ media
-#                 follows its page's is_public, like the /pages/ asset gate (routes/canvas.py public_upload_refs).
+#                 follows its page's is_public, like the /pages/ asset gate (app/pages/canvas.py public_upload_refs).
 #                 Single files only: never the listing, never an always-private area or a dotfile/sidecar.
 #                 The one exception is uploads/sms/ (inbound MMS): upload_cookie and public_page apply there too
 #                 (_upload_is_sms_only), so a canvas page's MMS photos load for the signed-in owner (the 60 s Clerk
@@ -1569,7 +1569,7 @@ _UPLOADS_LISTING = '(listing) /api/uploads'
 def list_uploads():
     """List uploaded files. Optional ?type=image|text filter.
 
-    Moved here from server.py (uploads auth phase 3). Since 2026-11-09 the listing is ALWAYS gated
+    Moved here from app/main.py (uploads auth phase 3). Since 2026-11-09 the listing is ALWAYS gated
     when auth is required (every UPLOADS_AUTH_MODE): it is the index that makes every filename on the
     instance discoverable. app.require_auth also gates it now ('/api/upload' is public as an exact
     path for the POST only); this route gate stays as defense in depth. Grants: Clerk session
@@ -1614,7 +1614,7 @@ _PREVIEW_EXTS = {'.png', '.jpg', '.jpeg', '.webp'}
 def _preview_rel(upload_path, width):
     """Return the uploads-relative path of the persisted preview (creating it if stale/missing), or
     None when the original should be served as-is (not a raster we shrink, already small, unreadable).
-    Every read/write is no-follow and beneath UPLOADS_DIR (services/safe_open)."""
+    Every read/write is no-follow and beneath UPLOADS_DIR (app/files/safe_open.py)."""
     import io
     import stat as _stat
     try:
@@ -1789,7 +1789,7 @@ def serve_src(filepath):
     suffix = src_path.suffix.lower()
     mime_type = mime_types.get(suffix, 'text/plain')
     if suffix in _SRC_KEPT and src_path.is_file():
-        # The app's own program files: the browser keeps them and asks each time (services/own_files.py).
+        # The app's own program files: the browser keeps them and asks each time (app/files/own_files.py).
         return own_files.send_kept(src_path.read_bytes(), mime_type, src_path.name)
     resp = send_file(src_path, mimetype=mime_type)
     resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'

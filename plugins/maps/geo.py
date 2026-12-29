@@ -3,7 +3,7 @@
 A page in the browser cannot ask the Census service itself (no CORS),
 so this blueprint asks it from the server and passes the answer back.
 
-Signing in is checked for every /api/ address in app.py, so no check here.
+Signing in is checked for every /api/ address in app/factory.py, so no check here.
 
 The Census answer carries longitude as x and latitude as y.
 """

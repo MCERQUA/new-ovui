@@ -47,7 +47,7 @@ loop proven on 2026-07-10 when meridian/atelier/obsidian were built.
    purple/pink, no external scripts, viewport meta, reduced-motion guards).
 2. **Build:** `python3 default-styles/build.py <id>` (assembles src/<id>/ → <id>.json).
    NEVER edit the assembled JSON directly.
-3. **Server-validate:** load with `services.canvas_styles._validate` (see below).
+3. **Server-validate:** load with `app.pages.canvas_styles._validate` (see below).
 4. **Deploy to test-dev (hotfix path):**
    `sg docker -c "docker cp default-styles openvoiceui-test-dev:/app/ && docker restart openvoiceui-test-dev"`
 5. **Visual QA (non-negotiable — LOOK at the screenshots with the Read tool):**
@@ -65,7 +65,7 @@ loop proven on 2026-07-10 when meridian/atelier/obsidian were built.
 cd <your OpenVoiceUI checkout>/ && python3 - <<'EOF'
 import json, sys
 sys.path.insert(0, '.')
-from services.canvas_styles import _validate
+from app.pages.canvas_styles import _validate
 s = json.load(open('default-styles/NEWID.json'))
 print(_validate(s) or 'VALID')
 EOF
@@ -87,7 +87,7 @@ EOF
 - **Do NOT script `POST /styles/<id>/activate` on a tenant** — it stomps the
   user's chosen style. Test activation via a preview/clone, or ask Mike.
 - **Icons:** stroke/currentColor inline SVG only (library at
-  `services/canvas_styles.py::_ICON_PATHS`, rendered to canvas-styles/icons.html
+  `app/pages/canvas_styles.py::_ICON_PATHS`, rendered to canvas-styles/icons.html
   on activation). No emoji — lint rejects them.
 - **Lint check on demo content:** `GET /api/canvas/lint/<page-id>` flags
   emoji/banned-purple/CDN/viewport — the template itself should pass all rules

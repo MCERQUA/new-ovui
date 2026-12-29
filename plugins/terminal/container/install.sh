@@ -20,7 +20,7 @@
 #     sandbox process is killed when the last terminal session closes
 #     (`ovu-sandbox-shell --reap`)
 #
-# Used by the Dockerfile and by deploy/terminal-sandbox/verify-image.sh, so the
+# Used by the Dockerfile and by plugins/terminal/container/verify-image.sh, so the
 # image and the proof run the same steps.
 set -eu
 

@@ -1,7 +1,7 @@
 /* BRAND VISION — pure read-only renderer for GET /api/biz/v1/brand/vision (Step 1, host 494).
    Pure in-DOM state only (zero client-side persistence). Theme uses standard surface/brand-blue tokens.
    All tenant isolation, verbatim verification, and jail-cell guards live in the backend
-   (services/biz/brand_vision.py + host scripts/brand-vision-export.py). */
+   (plugins/business/biz/brand_vision.py + host scripts/brand-vision-export.py). */
 
 import { pageHead, block, rows, pill, table, empty, filterbar, esc, grid, icon, note, couldNotLoad } from '../ui.js';
 import { dayText } from '../dates.js';

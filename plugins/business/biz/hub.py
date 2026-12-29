@@ -494,7 +494,7 @@ def _seo_and_site(base, tenant, now):
             seo = section('seo', verdict='ok', state='live', source='platform', counts=counts, last_activity=last,
                           reason=f'{len(reports)} SEO report{"s" if len(reports) != 1 else ""}, newest '
                                  f'{age if age is not None else "?"} days old')
-    seo['domains'] = domains          # the Home refresh (services/biz/home_refresh.py) snapshots this list
+    seo['domains'] = domains          # the Home refresh (plugins/business/biz/home_refresh.py) snapshots this list
     site = _site_section(base, tenant, domains)
     return seo, site
 

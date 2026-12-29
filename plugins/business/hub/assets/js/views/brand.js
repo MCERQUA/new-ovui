@@ -1,6 +1,6 @@
 /* BRAND — pure renderer for GET /api/biz/v1/brand-kit (PR 2, host ruling 763).
    All file scanning, path-traversal guards, and classification (logos, colors/palette,
-   docs, other, completeness, checklist, empty state) live in OVU services/biz/brand_kit.py.
+   docs, other, completeness, checklist, empty state) live in OVU plugins/business/biz/brand_kit.py.
    This view only renders the structured payload returned by the backend. */
 
 import { SOURCES } from '../api.js';

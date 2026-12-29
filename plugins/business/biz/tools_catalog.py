@@ -321,7 +321,7 @@ def _ensure_manifest_entry_locked(manifest: dict, slug: str, filename: str, canv
         raise SchemaError(409, 'unsafe_path', 'Page path is not a regular file (symlink or directory refused)', slug=slug)
 
     pages = manifest.setdefault('pages', {})
-    # Stem-first resolution (matches routes/canvas.py)
+    # Stem-first resolution (matches app/pages/canvas.py)
     key = slug if slug in pages else (filename if filename in pages else None)
     if key is not None:
         entry = pages[key]

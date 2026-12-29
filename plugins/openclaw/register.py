@@ -60,7 +60,7 @@ def _warm_gateway_connection():
 
 
 def _openclaw_startup():
-    """Startup hook run by server.py's entry point main block."""
+    """Startup hook run by app/main.py's entry point main block."""
     try:
         from plugins.openclaw.gateway import OPENCLAW_TESTED_VERSION
         from plugins.openclaw.gateway import is_openclaw_gateway_disabled

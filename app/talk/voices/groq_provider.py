@@ -56,7 +56,7 @@ class GroqProvider(TTSProvider):
                 # Usage accounting: record every Groq call on this client (TTS success +
                 # failures) via the httpx response hook. This is the LIVE voice path
                 # (get_provider('groq')); without it nothing recorded → no fire to
-                # prov:groq on the board. Mirrors services/tts.py get_groq_client().
+                # prov:groq on the board. Mirrors app/talk/tts.py get_groq_client().
                 try:
                     from services.jambot_books_hook import attach_groq
                     attach_groq(self._client)

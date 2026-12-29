@@ -38,7 +38,7 @@ def _one_spelling_per_id():
 
 
 # What these routes may do with a connector the owner created. Everything else about one has its own
-# routes (routes/custom_connectors.py); here it would go around their checks.
+# routes (app/connect/custom_connectors.py); here it would go around their checks.
 _CUSTOM_CONNECTOR_VIEWS = frozenset({
     'vault.toggle_connector_enabled', 'vault.connector_policy_get', 'vault.connector_policy_put', 'vault.oauth_status'})
 
@@ -67,17 +67,17 @@ def _platform_admin_only(view):
     """SEC-069: the platform-setup surface edits .platform-oauth.env — the
     PLATFORM's shared OAuth app credentials, consumed by every tenant's OVU.
 
-    The app-level gate (app.py _ADMIN_ONLY_PREFIXES → is_admin_user) admits
+    The app-level gate (app/factory.py _ADMIN_ONLY_PREFIXES → is_admin_user) admits
     anyone in the TENANT's ADMIN_USER_IDS, i.e. the tenant owner. That is the
     right gate for the owner's own vault, and the wrong gate here: a tenant
     owner must not be able to rewrite platform-wide OAuth client secrets from
     their own admin UI. This decorator adds the stricter test. It runs AFTER
-    app.py's gate, so an anonymous caller still gets 401 and a non-admin
+    app/factory.py's gate, so an anonymous caller still gets 401 and a non-admin
     tenant user still gets 403 admin_required exactly as before.
 
     Local / self-hosted mode (no Clerk key): the whole app is open by design
     and the operator IS the platform, so the decorator is a no-op there — the
-    same rule app.py applies to every other admin surface. The switch is read
+    same rule app/factory.py applies to every other admin surface. The switch is read
     from app.config['CLERK_AUTH_ENABLED'] (set by create_app from the SAME env
     read as the app gate); an app that never set it falls back to the
     import-time view, which fails closed when a Clerk key is present.

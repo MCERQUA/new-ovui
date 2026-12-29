@@ -1,7 +1,7 @@
 """
 app/talk/conversation.py — Conversation & TTS Blueprint (P2-T3)
 
-Extracted from server.py during Phase 2 blueprint split.
+Extracted from app/main.py during Phase 2 blueprint split.
 Registers routes:
   POST /api/conversation          (main voice conversation endpoint)
   POST /api/conversation/reset    (clear conversation history for a session)
@@ -9,7 +9,7 @@ Registers routes:
   POST /api/tts/generate          (generate TTS audio from text)
   POST /api/supertonic-tts        (deprecated legacy TTS endpoint)
 
-Also exports helpers used by other server.py code:
+Also exports helpers used by other app/main.py code:
   get_voice_session_key()
   bump_voice_session()
   conversation_histories          (dict of session histories)
@@ -89,7 +89,7 @@ def build_company_system_tag() -> str:
     Enforces client-backend-design.md §12 (host 250):
     - Strictly < 300 chars (hard-capped).
     - Tenant-only: reads ONLY this tenant's allowlisted section slugs via the read-only
-      helper in routes/biz (never opens a store here, never leaks PII or free text).
+      helper in plugins/business/biz_routes.py (never opens a store here, never leaks PII or free text).
     - Kill switch: COMPANY_SYSTEM_TAG=0|false|off disables injection.
     """
     if os.getenv('COMPANY_SYSTEM_TAG', '1').strip().lower() in ('0', 'false', 'off'):
@@ -858,7 +858,7 @@ _DOUBLE_EMPTY_WINDOW_SECONDS: float = 300  # 5-minute sliding window
 #:
 #: Issue #94 (2026-07-19): the same static block is now ALSO mirrored to
 #: uploads/UI_STATE.md in the agent workspace on every turn (atomic,
-#: hash-skipped — see services/ui_state.py). That durable on-disk copy is why
+#: hash-skipped — see app/pages/ui_state.py). That durable on-disk copy is why
 #: the periodic resend cadence below is 3x longer than the original 10-turn/
 #: 15-min guard: if openclaw auto-compaction strips the block from history,
 #: the per-turn pointer names the file and the agent can recover the full
@@ -872,7 +872,7 @@ _CTX_STATIC_CACHE_MAX = 300         # prune guard for the in-process cache
 
 # ---------------------------------------------------------------------------
 # Voice session management
-# (moved here from server.py so the blueprint owns the session counter)
+# (moved here from app/main.py so the blueprint owns the session counter)
 # ---------------------------------------------------------------------------
 
 
@@ -1302,7 +1302,7 @@ def _notify_brain(event_type: str, **data) -> None:
     try:
         event = {'type': event_type, 'timestamp': datetime.now().isoformat()}
         event.update(data)
-        # owner-checked, no-follow append (services/events_file.py): /tmp is
+        # owner-checked, no-follow append (app/files/events_file.py): /tmp is
         # shared with the terminal sandbox user
         from app.files.events_file import append_event
         append_event(event, BRAIN_EVENTS_PATH)
@@ -1969,7 +1969,7 @@ def conversation():
     # closed in stream_with_offline_relay), the streamed response is closed
     # (finished OR client gone), or a non-streamed reply is returned. While it
     # is open, background pushes to this user's sockets are held
-    # (services/push_turn_hold.py) so they do not land mid-reply.
+    # (app/talk/push_turn_hold.py) so they do not land mid-reply.
     _turn_tok = _open_push_turn()
     try:
         resp = _conversation_inner()
@@ -2074,7 +2074,7 @@ def _conversation_inner():
                     logger.warning(f'### TTS OVERRIDE (API) ignored ({_spec!r}): {_oreason}')
         except Exception as _oe:
             logger.warning(f'### TTS OVERRIDE (API) error: {_oe}')
-    # Voice tool STICK (services/voice_tool_state.py): the owner asked the agent to
+    # Voice tool STICK (app/talk/voice_tool_state.py): the owner asked the agent to
     # speak in another voice from now on. The browser still sends the voice it read
     # at page load, so the server-side choice wins while it matches the profile.
     try:
@@ -2087,7 +2087,7 @@ def _conversation_inner():
         logger.warning(f"voice-tool sticky read failed: {_vt_err}")
     ui_context = data.get('ui_context', {})
     identified_person = data.get('identified_person') or None
-    # Capture Clerk user id from request middleware (set by app.py auth check)
+    # Capture Clerk user id from request middleware (set by app/factory.py auth check)
     # so it can be persisted in the transcript JSON for The Office to attribute
     # turns correctly. Fail-open: missing g.clerk_user_id → None.
     _clerk_user_id = getattr(g, 'clerk_user_id', None)
@@ -2286,7 +2286,7 @@ def _conversation_inner():
                     # Non-blocking: mesh task, vision agent writes .image-intel sidecar async.
                     # SEC-059: with RESTART_VIA_BROKER=1 this is POST /mesh-task/<tenant> on the
                     # host broker (mesh-send runs on the host side, bound to this tenant); the
-                    # legacy path lives in services/host_broker.py.queue_vision_task_legacy.
+                    # legacy path lives in app/admin/host_broker.py::queue_vision_task_legacy.
                     from app.admin import host_broker as _hb
                     # Initialised BEFORE the `if _tenant` guard on purpose: it is read after that
                     # block, so a tenant-less request would otherwise raise NameError. Defaulting
@@ -2697,14 +2697,14 @@ def _conversation_inner():
     # Inject [CURRENT_USER: ...] so the agent knows WHO is actually logged in
     # right now (regardless of which tenant account they're using). When Mike
     # the developer pops into a client tenant to debug, the agent should treat
-    # him as a peer collaborator, not a client. See services/identity.py.
+    # him as a peer collaborator, not a client. See app/people/identity.py.
     # STATIC (#94): the tag + office briefing are stable within a session for
     # a given Clerk user — they used to repeat ~300-800 chars on EVERY turn
     # (the exact accumulation PR #297 was called out for in issue #94). A user
     # switch or briefing change flips the static-blob hash → full resend.
     # Per-turn speaker (2026-11-14): the [CURRENT_USER] tag above is STATIC (deduped), so most turns
     # carry no identity text at all. Gateways get WHO is logged in for THIS request out of band
-    # (gateway_manager.stream_to_queue(speaker=...) -> services.gateways.base.get_turn_speaker()).
+    # (gateway_manager.stream_to_queue(speaker=...) -> app.talk.gateways.base.get_turn_speaker()).
     # Fails closed: no Clerk id -> clerk_id None, and a gateway must not assume the owner.
     _turn_speaker = {'clerk_id': None, 'name': '', 'role': '', 'tenant': None, 'home_tenant': None}
     try:
@@ -2734,7 +2734,7 @@ def _conversation_inner():
         # a non-admin customer get NO mesh access; admin sessions get full
         # both-direction access. host/test-dev/webtops bypass the gate.
         # See <platform-dir>/skills/agent-mesh/bin/mesh-gate-check.
-        # The platform operator comes from PLATFORM_ADMIN_USER_IDS (services/auth.py);
+        # The platform operator comes from PLATFORM_ADMIN_USER_IDS (app/people/auth.py);
         # no id is built into the source.
         from app.people.auth import is_platform_admin as _is_platform_admin
         if _is_platform_admin(_clerk_uid):
@@ -2807,7 +2807,7 @@ def _conversation_inner():
         # #94: mirror the full static block + current canvas/music state to
         # uploads/UI_STATE.md in the agent workspace (atomic, hash-skipped).
         # This durable copy is what makes the pointer below recoverable after
-        # openclaw auto-compaction strips old history — see services/ui_state.py.
+        # openclaw auto-compaction strips old history — see app/pages/ui_state.py.
         # Gated on ui_context: turns without browser UI state (API/proactive)
         # build a listless static blob and must not clobber the good file.
         if ui_context:
@@ -3013,7 +3013,7 @@ def _conversation_inner():
 
     # CANVAS-STORAGE advisory ([probation]): a canvas page written straight to disk that
     # keeps state in browser storage is reported to the agent ONCE on its next real turn.
-    # See services/canvas_storage_findings.py; the page itself is never blocked or changed.
+    # See app/pages/canvas_storage_findings.py; the page itself is never blocked or changed.
     if user_message not in ('__session_start__',):
         try:
             from app.pages.canvas_storage_findings import consume_agent_notice
@@ -3167,7 +3167,7 @@ def _conversation_inner():
                     # If one sentence falls back to a different provider, all subsequent
                     # sentences use the same fallback to keep the voice consistent.
                     _tts_fallback_state = {}
-                    # Voice-tool markup state for THIS reply (services/voice_markup.py).
+                    # Voice-tool markup state for THIS reply (app/talk/voice_markup.py).
                     _voice_markup_state = _VoiceMarkupState()
                     _voice_turn_marked = {'v': False}
 
@@ -3433,7 +3433,7 @@ def _conversation_inner():
                     _STATUS_SILENCE_THRESHOLD = 45   # long safety net — agent should speak naturally
                     _STATUS_REPEAT_INTERVAL = 90     # almost never repeat
                     # Delegated (sub-agent) turns get their own status, built
-                    # only from what the stream showed (services/interim_status.py,
+                    # only from what the stream showed (app/talk/interim_status.py,
                     # pledge 25dfb03c). It is checked on EVERY loop wake-up, not
                     # only on gateway heartbeats: while a sub-agent works its
                     # tool events stream in continuously, so the heartbeat that
@@ -4822,7 +4822,7 @@ def _conversation_inner():
                                     and '"type": "text_done"' in chunk[:40]:
                                 text_done_sent = True
                                 # The reply is out: release pushes held during
-                                # the turn (services/push_turn_hold.py).
+                                # the turn (app/talk/push_turn_hold.py).
                                 _close_push_turn(_push_turn_tok, 'text_done')
                     except GeneratorExit:
                         inner.close()
@@ -4916,7 +4916,7 @@ def _conversation_inner():
         else:
             logger.info('Using Z.AI flash direct (primary path)')
         t_flash_start = time.time()
-        # Lazy import to avoid circular dependency (server.py imports this blueprint)
+        # Lazy import to avoid circular dependency (app/main.py imports this blueprint)
         try:
             import app.main as _server
             ai_response = _server.get_zai_direct_response(
@@ -5287,10 +5287,10 @@ def conversation_reset():
 # session JSONL (ADMIN-BUG-2, 2026-07-11)
 # ---------------------------------------------------------------------------
 # HISTORY / ADMIN-BUG-2: this handler was originally registered on
-# '/api/session/reset', the SAME path as server.py's soft/hard reset handler
-# (server.py `session_reset`). Because conversation_bp is registered before the
-# server.py @app.route is defined, Werkzeug matched THIS blueprint rule first —
-# silently shadowing server.py's mode-aware (soft/hard + pre-warm) handler that
+# '/api/session/reset', the SAME path as app/main.py's soft/hard reset handler
+# (app/main.py `session_reset`). Because conversation_bp is registered before the
+# app/main.py @app.route is defined, Werkzeug matched THIS blueprint rule first —
+# silently shadowing app/main.py's mode-aware (soft/hard + pre-warm) handler that
 # SessionControl.js / the admin Health panel actually drive (they POST
 # {"mode": "soft"|"hard"} and read back `mode`). Worse, the openclaw-session-file
 # path below (`/home/node/.openclaw/...`) lives inside the OPENCLAW container, so
@@ -5299,14 +5299,14 @@ def conversation_reset():
 #
 # FIX (additive, no deletion): this route is moved to the explicit, distinct
 # '/api/session/reset-openclaw' path. `/api/session/reset` is now unambiguously
-# served by server.py's canonical soft/hard handler. Both remain reachable; the
+# served by app/main.py's canonical soft/hard handler. Both remain reachable; the
 # deep openclaw-file clear is opt-in via the new path.
 @conversation_bp.route('/api/session/reset-openclaw', methods=['POST'])
 def session_reset():
     """Clear the corrupted openclaw session state and return a fresh session key.
     Deep reset (opt-in): clears the openclaw session JSONL file so orphaned
     messages don't cascade, then bumps the voice session key so the next request
-    starts completely fresh. The default /api/session/reset (server.py) handles
+    starts completely fresh. The default /api/session/reset (app/main.py) handles
     the common soft/hard reset."""
     old_key = get_voice_session_key()
     # Find and clear the openclaw session file for the current session key

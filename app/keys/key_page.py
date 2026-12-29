@@ -153,7 +153,7 @@ def key_host_gate():
     if here or host.startswith(HOST_START):
         g.staff_host = True                       # biz.staff_host_headers: no framing, no CORS, no caching
     if here and request.blueprint == key_page_bp.name and request.method in ('GET', 'POST'):
-        g.staff_host_ok = True                    # app.py: signed in by this origin's cookie, checked below
+        g.staff_host_ok = True                    # app/factory.py: signed in by this origin's cookie, checked below
         g.key_host = True
         return None
     if here or host.startswith(HOST_START) or request.path.startswith(PREFIX):

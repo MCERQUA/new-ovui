@@ -19,7 +19,7 @@ GET  /api/maps/satellite?lat=..&lng=..&zoom=..&size=WxH  -> the satellite pictur
   nor Google's error text ever appears in an answer.
 
 Auth: there is NO per-route decorator here on purpose — the global
-`require_auth` before_request gate in app.py covers every /api/* path that is
+`require_auth` before_request gate in app/factory.py covers every /api/* path that is
 not in its public allowlists. /api/maps/* is intentionally NOT listed there,
 so all endpoints require a Clerk session (browser / canvas authFetch) or the
 internal X-Agent-Key (openclaw agent inside the Docker network). Same pattern

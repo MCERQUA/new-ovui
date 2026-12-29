@@ -69,7 +69,7 @@ class ToolDef:
     capability: str
     params: Dict[str, Any]         # JSON Schema object
     dangerous: bool = False
-    handler: Optional[str] = None  # server_* only: handler id in routes/tools.py
+    handler: Optional[str] = None  # server_* only: handler id in app/talk/tools.py
     event: Optional[str] = None    # client only: EventBridge event
     marker: Optional[MarkerSpec] = field(default=None)
 

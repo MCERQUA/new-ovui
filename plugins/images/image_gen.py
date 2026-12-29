@@ -139,7 +139,7 @@ HF_IMAGES_BASE = 'https://router.huggingface.co/nscale/v1/images/generations'
 # Cheap-by-default (Mike 2026-07-28): last month's ~$100 Gemini bill was driven by
 # generation defaulting to Nano Banana PRO (~$0.13-0.24/img). Flash image is ~4-6x
 # cheaper and fine for drafts. Pro is still available — callers must ASK for it.
-# 2026-11-22: Gemini image generation is impossible (services/gemini_guard.py); the
+# 2026-11-22: Gemini image generation is impossible (plugins/images/gemini_guard.py); the
 # default is FLUX.1-schnell on HF/nscale.
 DEFAULT_MODEL = DEFAULT_IMAGE_MODEL
 
@@ -399,7 +399,7 @@ def _generate_imagen(model, prompt, aspect='1:1'):
 @image_gen_bp.route('/api/image-gen', methods=['POST'])
 def generate_image():
     # Agents do not build images; a person in the UI still can. The refusal comes BEFORE any
-    # provider call, so an agent request spends nothing. See services/agent_image_gate.py.
+    # provider call, so an agent request spends nothing. See app/talk/agent_image_gate.py.
     refused = agent_image_refusal('/api/image-gen')
     if refused:
         return refused

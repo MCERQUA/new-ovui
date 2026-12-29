@@ -14,7 +14,7 @@ app/talk/voice_tool.py — voices as an agent TOOL (Mike, 2026-12-08).
 USE (per-reply markup ``[voice:name]...[/voice]``) lives in the /api/conversation TTS path;
 MAKE is the existing POST /api/tts/clone (app/talk/conversation.py). Policy and markup rules:
 app/talk/voice_markup.py. Auth: GETs are public-read under /api/tts/ like /api/tts/voices;
-POSTs need the tenant agent key (X-Agent-Key) or a Clerk session (app.py gate).
+POSTs need the tenant agent key (X-Agent-Key) or a Clerk session (app/factory.py gate).
 [probation] NEWBORN 2026-12-08.
 """
 from __future__ import annotations
@@ -100,7 +100,7 @@ def agent_voices():
     from app.talk.voice_tool_state import load_state
     st = load_state()
     sticky = st.get('sticky')
-    if sticky and g.get('signed_out', False):   # app.py: the voice, not who asked for it, why or when
+    if sticky and g.get('signed_out', False):   # app/factory.py: the voice, not who asked for it, why or when
         sticky = {k: sticky.get(k) for k in ('profile_id', 'provider', 'voice')}
     return jsonify({
         'default_voice': _profile_voice(),
@@ -253,7 +253,7 @@ def tts_story():
 
 @voice_tool_bp.route('/api/tts/stories', methods=['GET'])
 def tts_stories():
-    # PRIVATE: every row carries a signed address, and that opens the recording without a login. Under app.py's public-read
+    # PRIVATE: every row carries a signed address, and that opens the recording without a login. Under app/factory.py's public-read
     # /api/tts/ prefix, so it gates itself like /api/faces: signed-in user or the tenant's own agent key (2026-12-24).
     from app.pages.canvas import _private_canvas_api_denied
     denied = _private_canvas_api_denied('stories')

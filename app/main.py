@@ -3,12 +3,12 @@
 OpenVoiceUI Server — Entry Point
 
 Initialises the Flask application and registers all route blueprints.
-Routes are split into focused blueprints under routes/; this file handles
+Routes are split into focused blueprints under app/ and plugins/; this file handles
 startup wiring, session management, usage tracking, and standalone endpoints
 that don't belong to a specific feature blueprint.
 
 Start:
-    venv/bin/python3 server.py
+    venv/bin/python3 -m app.main
 
 See README.md for full setup instructions.
 """
@@ -39,7 +39,7 @@ from dotenv import load_dotenv
 from flask import Response, g, request, jsonify
 
 # The app runs as __main__. Without these lines an import under its old or moved name (`server` or
-# `app.main`; routes/conversation.py's fallback) would load this file a second time: a second app,
+# `app.main`; app/talk/conversation.py's fallback) would load this file a second time: a second app,
 # a second gateway connection, and an empty set of push sockets that takes over every background
 # message until the next restart.
 if __name__ == "__main__":
@@ -49,7 +49,7 @@ if __name__ == "__main__":
 faulthandler.enable()  # print traceback on hard crashes (SIGSEGV etc.)
 
 # Gemini = vision/text only, never image generation (2026-11-22). Importing the guard
-# wraps requests.Session.send for the whole process; see services/gemini_guard.py.
+# wraps requests.Session.send for the whole process; see plugins/images/gemini_guard.py.
 # Optional: when the images plugin is absent, core simply has no guard.
 try:
     import plugins.images.gemini_guard as _ovui_services_gemini_guard  # noqa: F401,E402
@@ -1055,7 +1055,7 @@ def deepgram_stt_token():
     gate is ever loosened.
     """
     # Defense-in-depth auth check (only enforced when Clerk auth is configured;
-    # local/self-hosted mode with no Clerk key runs fully open per app.py).
+    # local/self-hosted mode with no Clerk key runs fully open per app/factory.py).
     _clerk_configured = bool(
         (os.getenv("CLERK_PUBLISHABLE_KEY") or os.getenv("VITE_CLERK_PUBLISHABLE_KEY", "")).strip()
     )
@@ -1570,7 +1570,7 @@ def upload_file():
     return jsonify(result)
 
 
-# GET /api/uploads (the uploads listing) lives in routes/static_files.py::list_uploads, behind
+# GET /api/uploads (the uploads listing) lives in app/files/static_files.py::list_uploads, behind
 # the same uploads gate as the files themselves.
 
 
@@ -1971,7 +1971,7 @@ def _serve_push_socket(ws, keepalive_s=None, user_id=None):
 
     threading.Thread(target=_reader, name="push-socket-reader", daemon=True).start()
     # A proactive push that arrives while this user's voice turn is open is
-    # held until the turn ends (services/push_turn_hold.py). Fail-open: no
+    # held until the turn ends (app/talk/push_turn_hold.py). Fail-open: no
     # hold if the module cannot load.
     try:
         from app.talk.push_turn_hold import SocketHold
@@ -2240,7 +2240,7 @@ except Exception as _e:
 def push_websocket(ws):
     """Proactive-push channel: background-job results reach the open app.
 
-    app.py's require_auth has already checked the Clerk session (the __session
+    app/factory.py's require_auth has already checked the Clerk session (the __session
     cookie; a browser WebSocket cannot send a Bearer header). The internal agent
     key also passes that gate, but this channel is for the owner's browser only.
     """
@@ -2444,7 +2444,7 @@ def games_systems_api():
 # ---------------------------------------------------------------------------
 # limiter.limit() returns a wrapped function — must assign it back into
 # app.view_functions or the limit is silently discarded.
-# The table lives in services/rate_limits.py (importable + tested).
+# The table lives in app/safety/rate_limits.py (importable + tested).
 from app.safety.rate_limits import apply_endpoint_rate_limits
 apply_endpoint_rate_limits(app)
 

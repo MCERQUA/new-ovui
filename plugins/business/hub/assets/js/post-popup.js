@@ -15,11 +15,11 @@ import { shortDay } from './dates.js';
 import { registerDraft, LEAVE_QUESTION } from './unsaved.js';
 import { esc } from './ui.js';
 
-/* states in which the server accepts new words (services/biz/packs/social.py EDITABLE) */
+/* states in which the server accepts new words (plugins/business/biz/packs/social.py EDITABLE) */
 export const EDITABLE_STATES = ['draft', 'awaiting_approval', 'changes_requested', 'revised', 'approved'];
 export const canEditWords = post => EDITABLE_STATES.includes(String(post && post.state));
 
-/* states in which the server accepts a new / cleared day (services/biz/packs/social.py PRE_PUBLISH; a lapsed post is 'expired') */
+/* states in which the server accepts a new / cleared day (plugins/business/biz/packs/social.py PRE_PUBLISH; a lapsed post is 'expired') */
 export const DATE_STATES = ['draft', 'awaiting_approval', 'changes_requested', 'revised', 'approved', 'expired'];
 export const canChangeDate = post => DATE_STATES.includes(String(post && post.state));
 /** Has the day on this post already gone by without it being posted? */

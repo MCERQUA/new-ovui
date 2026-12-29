@@ -332,5 +332,5 @@ def _check_tts() -> CheckResult:
         return CheckResult(healthy=False, message="tts_providers module not importable")
 
 
-# Module-level singleton — imported by server.py
+# Module-level singleton — imported by app/main.py
 health_checker = HealthChecker()

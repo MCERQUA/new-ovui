@@ -1,5 +1,5 @@
 """
-routes/booking.py — Booking (Cal.diy) Blueprint
+plugins/booking/routes/booking.py — Booking (Cal.diy) Blueprint
 
 Bridges OpenVoiceUI to your Cal.diy instance.
 Cal.diy is Cal.com-lineage: REST API v2 with Bearer auth, webhooks signed
@@ -80,7 +80,7 @@ CAL_API_VERSION = os.environ.get("CAL_API_VERSION", "2024-08-13")
 # container's writable layer and be LOST on the next recreate. Caught and
 # fixed 2026-07-23 before this plugin was ever actually deployed to a tenant.)
 #
-# 2026-11-19 (SEC-092): both are DOTFILES. routes/static_files.py serve_upload refuses every
+# 2026-11-19 (SEC-092): both are DOTFILES. app/files/static_files.py serve_upload refuses every
 # dotfile in every UPLOADS_AUTH_MODE, while the old names were downloadable unauthenticated at
 # /uploads/booking-config.json (Cal API key + Cal login password) on every tenant whose uploads
 # mode was not "enforce". The legacy file is still READ when no dotfile exists yet (never
@@ -92,7 +92,7 @@ WEBHOOK_LOG_PATH = UPLOADS_DIR / ".booking-events.jsonl"
 # Optional host workers can drain notification requests from this private directory.
 NOTIFY_QUEUE_DIR = UPLOADS_DIR / ".booking-notify-queue"
 # The webhook signing secret lives in its OWN dotfile, never in booking-config.json:
-# routes/static_files.py serve_upload refuses every dotfile in every UPLOADS_AUTH_MODE,
+# app/files/static_files.py serve_upload refuses every dotfile in every UPLOADS_AUTH_MODE,
 # while booking-config.json itself is reachable at /uploads/booking-config.json on a
 # tenant whose uploads mode is not "enforce" (measured 2026-11-19). A secret anyone can
 # download signs nothing. Written by the host provisioning script (or POST /config).
@@ -119,7 +119,7 @@ WEBHOOK_MAX_BYTES = 256 * 1024
 
 
 # ---------------------------------------------------------------------------
-# Config persistence (mirror of routes/onboarding.py + airadio_bridge.py)
+# Config persistence (mirror of app/people/onboarding.py + airadio_bridge.py)
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
@@ -128,7 +128,7 @@ WEBHOOK_MAX_BYTES = 256 * 1024
 # without following symlinks, relative to a pinned directory fd, and replaced
 # through an UNPREDICTABLE O_EXCL temp. The old `booking-config.json.tmp` /
 # `<ts>.json.tmp` names were predictable: the agent could pre-plant one as a
-# symlink to /app/server.py (or the vault, or the server's private dir) and
+# symlink to /app/app/main.py (or the vault, or the server's private dir) and
 # POST /api/booking/config wrote agent-chosen JSON into it (review 3 of
 # OpenVoiceUI PR #597, B3).
 # ---------------------------------------------------------------------------
@@ -725,7 +725,7 @@ def _public_webhook_gate():
 def _install_public_webhook_gate(state):
     """Make the webhook reachable by Cal's servers (no Clerk session) WITHOUT an image change.
 
-    app.py's require_auth answers 401 to any path not in its public lists, and a plugin
+    app/factory.py's require_auth answers 401 to any path not in its public lists, and a plugin
     blueprint's own before_request hooks run after it. So the plugin places
     _public_webhook_gate in the app's before_request chain IMMEDIATELY BEFORE require_auth:
     the rate limiter, staff-origin gate and WebSocket guard ahead of it still run, the

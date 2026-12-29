@@ -1,6 +1,6 @@
 /* uploadsMediaRecover.js — an owner's /uploads/ pictures and videos come back after their session went stale.
  *
- * Classic script on purpose: routes/canvas.py inlines this file into every private canvas page it serves to a
+ * Classic script on purpose: app/pages/canvas.py inlines this file into every private canvas page it serves to a
  * verified viewer, and the app shell imports it for its own media (web/main.js). One source for both.
  *
  * Why (SEC-062): with uploads auth enforced, a media element (<img>, <video>, <audio>, <source>) sends cookies only.

@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 _CONFIG_PATH = Path(__file__).parent.parent.parent / 'app' / 'config' / 'tts-fallback.json'
 
-# Inline fallback — the historical services/tts.py dicts, with voice_gender
+# Inline fallback — the historical app/talk/tts.py dicts, with voice_gender
 # coverage extended for qwen3/resemble/custom voices where determinable (TTS-12).
 _DEFAULT_FALLBACK: Dict[str, Any] = {
     "chain": {

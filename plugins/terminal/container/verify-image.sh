@@ -1,11 +1,11 @@
 #!/bin/bash
 # Prove the terminal sandbox in a throwaway container (no network, no tenant data).
 #
-#   deploy/terminal-sandbox/verify-image.sh [base-image]
+#   plugins/terminal/container/verify-image.sh [base-image]
 #
-# Builds a small overlay of THIS checkout's server.py + services/terminal_sandbox.py
-# + deploy/terminal-sandbox/ on top of base-image (default jambot/openvoiceui:latest),
-# running the same install.sh the Dockerfile runs, then drives server.py's own
+# Builds a small overlay of THIS checkout's app/main.py + plugins/terminal/terminal_sandbox.py
+# + plugins/terminal/container/ on top of base-image (default jambot/openvoiceui:latest),
+# running the same install.sh the Dockerfile runs, then drives plugins/terminal/socket_handler.py's own
 # /ws/terminal handler (verify_probe.py) with:
 #   - a fake platform secret in the server's environment
 #   - a world-writable (0777) "db" dir mounted at /app/runtime/db
@@ -24,7 +24,7 @@
 # can see a leak when there is one.
 set -euo pipefail
 BASE="${1:-jambot/openvoiceui:latest}"
-REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
 TAG="ovu-terminal-sandbox-verify:local"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/ovu-sbx-verify.XXXXXX")"
 
@@ -40,18 +40,18 @@ for f in $OVERLAY; do
     COPIES="$COPIES
 COPY --chown=appuser:appuser $f /app/$f"
 done
-mkdir -p "$WORK/ctx/deploy"; cp -r "$REPO/deploy/terminal-sandbox" "$WORK/ctx/deploy/"
+mkdir -p "$WORK/ctx/plugins/terminal"; cp -r "$REPO/plugins/terminal/container" "$WORK/ctx/plugins/terminal/"
 cat > "$WORK/ctx/Dockerfile" <<EOF
 FROM $BASE
 USER root
 $COPIES
-COPY --chown=appuser:appuser deploy/terminal-sandbox/ /app/deploy/terminal-sandbox/
-RUN sh /app/deploy/terminal-sandbox/install.sh
+COPY --chown=appuser:appuser plugins/terminal/container/ /app/plugins/terminal/container/
+RUN sh /app/plugins/terminal/container/install.sh
 # PROOF-ONLY variant (never in the real image): takes the container address from
 # OVU_TEST_IPV4 so two --network none runs can stand in for two tenants.
 RUN gcc -O2 -Wall -Wextra -Werror -DOVU_SANDBOX_TEST_BUILD -DCALLER_UID=1001 \
         -DSANDBOX_FALLBACK_UID=1500 -DSANDBOX_GID=1500 '-DSANDBOX_WORKSPACE="/srv/code-workspace"' \
-        -o /usr/local/libexec/ovu-sandbox-shell-testaddr /app/deploy/terminal-sandbox/ovu-sandbox-shell.c \
+        -o /usr/local/libexec/ovu-sandbox-shell-testaddr /app/plugins/terminal/container/ovu-sandbox-shell.c \
     && chown root:appuser /usr/local/libexec/ovu-sandbox-shell-testaddr \
     && chmod 4750 /usr/local/libexec/ovu-sandbox-shell-testaddr
 ENV CODE_WORKSPACE_DIR=/srv/code-workspace
@@ -71,7 +71,7 @@ run() {  # $1 = label, rest = extra docker args
         -e CANVAS_REQUIRE_AUTH=true \
         -v "$WORK/db:/app/runtime/db" \
         -v "$WORK/fake-keys.env:/mnt/platform/fake-keys.env:ro" \
-        "$@" --entrypoint python3 "$TAG" /app/deploy/terminal-sandbox/verify_probe.py
+        "$@" --entrypoint python3 "$TAG" /app/plugins/terminal/container/verify_probe.py
 }
 run "sandbox (hosted tenant, helper present)"
 run "negative control (legacy same-user shell)" -e PROBE_LEGACY=1 -e CANVAS_REQUIRE_AUTH=false -e TERMINAL_SANDBOX=auto

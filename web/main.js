@@ -2621,7 +2621,7 @@ connectAiradio();
             // A generation that does not go through must be SAID, not only shown in a banner
             // the user may never look at (2026-09-28: a client was told "45 seconds" for his
             // son's song; Suno refused it for credits and nothing told him or the agent). The
-            // server queues the failure for the agent's next turn (routes/suno.py
+            // server queues the failure for the agent's next turn (plugins/music/suno.py
             // SUNO-REJECT-SURFACED); this says it now — after the agent's own sentence finishes,
             // so it never talks over it. Deliberately plain: no cause, no promise.
             async _announceFailure(kind) {
@@ -5872,7 +5872,7 @@ connectAiradio();
                             .replace(/\[REGISTER_FACE:[^\]]*\]/gi, '')
                             .replace(/\[SOUND:[^\]]*\]/gi, '')
                             .replace(/\[AIRADIO_[A-Z_]+(?::[^\]]*)?\]/gi, '')
-                            .replace(/\[\s*\/?\s*voice\s*(?::[^\]\[]*)?\]/gi, '');  // voice-tool markup (services/voice_markup.py)
+                            .replace(/\[\s*\/?\s*voice\s*(?::[^\]\[]*)?\]/gi, '');  // voice-tool markup (app/talk/voice_markup.py)
                         // Strip [CANVAS_ACTION:{...}] tags via brace walker (nested {} and []
                         // in the JSON payload defeat the regex chain above). NOTE: the original
                         // 2026-05-08 stash had `return` on the chain above, making this block
@@ -8035,7 +8035,7 @@ connectAiradio();
                             .replace(/\[SLEEP\]/gi, '')
                             .replace(/\[MOOD:[^\]]*\]/gi, '')
                             .replace(/\[AIRADIO_[A-Z_]+(?::[^\]]*)?\]/gi, '')
-                            .replace(/\[\s*\/?\s*voice\s*(?::[^\]\[]*)?\]/gi, '');  // voice-tool markup (services/voice_markup.py)
+                            .replace(/\[\s*\/?\s*voice\s*(?::[^\]\[]*)?\]/gi, '');  // voice-tool markup (app/talk/voice_markup.py)
                         displayText = (window.__canvasAction?.strip(displayText) ?? displayText).trim();
                         this.callbacks.onTranscript(displayText, false);
                         TranscriptPanel.addMessage('assistant', displayText);
@@ -8238,7 +8238,7 @@ connectAiradio();
                             .replace(/\[SLEEP\]/gi, '')
                             .replace(/\[MOOD:[^\]]*\]/gi, '')
                             .replace(/\[AIRADIO_[A-Z_]+(?::[^\]]*)?\]/gi, '')
-                            .replace(/\[\s*\/?\s*voice\s*(?::[^\]\[]*)?\]/gi, '');  // voice-tool markup (services/voice_markup.py)
+                            .replace(/\[\s*\/?\s*voice\s*(?::[^\]\[]*)?\]/gi, '');  // voice-tool markup (app/talk/voice_markup.py)
                         const displayTextClean = (window.__canvasAction?.strip(displayText) ?? displayText).trim();
 
                         this.callbacks.onTranscript(displayTextClean, false);

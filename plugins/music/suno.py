@@ -100,7 +100,7 @@ logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Songs in progress: every open page shows them, whoever started them.
-# server.py sets the listener (it sends a `song_job` frame down each push socket);
+# app/main.py sets the listener (it sends a `song_job` frame down each push socket);
 # GET ?action=active is the catch-up read for a page that was not connected.
 # ---------------------------------------------------------------------------
 ACTIVE_JOB_MAX_AGE_S = 15 * 60   # a job that never ends drops out (src/core/songJobs.js too)
@@ -108,7 +108,7 @@ ACTIVE_JOB_MAX_AGE_S = 15 * 60   # a job that never ends drops out (src/core/son
 # back without it may have failed and been announced already: recovered quietly.
 _SUBMIT_ROW_V = 2
 _job_listener = None
-_collector_on = False            # server.py turns it on (start_collector)
+_collector_on = False            # app/main.py turns it on (start_collector)
 _collector_thread = None
 _collecting_jobs: set = set()    # job_ids one status request is collecting right now
 
@@ -187,7 +187,7 @@ def _provider_receipt(op: str, units: str = '1') -> None:
 
 
 # ---------------------------------------------------------------------------
-# Spend guards (NEWBORN 2026-11-13 — services/suno_guard.py has the why).
+# Spend guards (NEWBORN 2026-11-13 — plugins/music/suno_guard.py has the why).
 # Daily cap + 3-retry rule are PROBATION: in the default 'shadow' mode they only log
 # "[probation] would-block" and append generated_music/suno-guard-log.jsonl (the host's
 # scripts/suno-spend-guard.py independently re-derives the same verdicts from the task log and
@@ -331,7 +331,7 @@ def _switched_on() -> bool:
 
 def _owner_login() -> bool:
     """True only for a request signed in as the owner. SUNO_OWNER_LOGIN_IDS holds the login id(s);
-    g.clerk_user_id is set by app.py after it verified the session. An agent key never sets it, and
+    g.clerk_user_id is set by app/factory.py after it verified the session. An agent key never sets it, and
     nothing in the request body or address is read. Unset = nobody is exempt."""
     if not has_request_context():
         return False
@@ -1194,7 +1194,7 @@ def _guess_genre(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-# 'active' is also NOT in app.py's _PUBLIC_READ_ACTIONS, so the global sign-in check covers it too.
+# 'active' is also NOT in app/factory.py's _PUBLIC_READ_ACTIONS, so the global sign-in check covers it too.
 _PRIVATE_READ_ACTIONS = frozenset({'list', 'list_jingles', 'status', 'active', 'song_kit', 'cover_image_info',
                                    'recover_audio_info', 'remove_fx_info', 'midi_info'})   # jingle_styles, credits: not tenant data
 
@@ -1224,7 +1224,7 @@ def handle_suno():
         action = request.args.get('action', 'list')
         _q = lambda k, default='': request.args.get(k, default)
 
-    # app.py lets GET list/list_jingles/status through its global check (_PUBLIC_READ_ACTIONS). They return this
+    # app/factory.py lets GET list/list_jingles/status through its global check (_PUBLIC_READ_ACTIONS). They return this
     # tenant's songs (titles, descriptions, lyrics) and job records, so they gate themselves with the /api/canvas/
     # private-read gate (one policy): logged-out test-dev listed 257 songs, lyrics on 138 (2026-11-27). Callers: the
     # signed-in app + sing-along page (same-origin cookie), admin (Bearer), the agent (X-Agent-Key).
@@ -1235,7 +1235,7 @@ def handle_suno():
             return denied
 
     # Host ruling 2026-12-10: reseller-Suno music is not cleared for client use. Refuse audio-producing actions
-    # for client tenants (JAMBOT_TENANT not internal). Kill switch + log: services/suno_client_guard.py.
+    # for client tenants (JAMBOT_TENANT not internal). Kill switch + log: plugins/music/suno_client_guard.py.
     if action in _CLIENT_REFUSED_ACTIONS:
         try:
             from plugins.music.suno_client_guard import check as _client_guard_check
@@ -2234,7 +2234,7 @@ def _song_status(job_id: str, job: dict, retry: bool = False) -> dict:
                     final_why = ''   # set when trying again could not help
                     for song in songs:
                         # sourceAudioUrl is the original/high-quality URL the
-                        # sounds endpoint returns (see routes/story.py); kept as
+                        # sounds endpoint returns (see plugins/stories/story.py); kept as
                         # a fallback so SFX jobs download correctly. Additive —
                         # songs/jingles still prefer audioUrl, unchanged.
                         audio_url = song.get('audioUrl') or song.get('audio_url') or song.get('sourceAudioUrl')
@@ -2606,7 +2606,7 @@ def _wake_collector(recover: bool = False) -> None:
 
 
 def start_collector() -> None:
-    """Called once by server.py at app start."""
+    """Called once by app/main.py at app start."""
     global _collector_on
     _collector_on = True
     _wake_collector(recover=True)
@@ -3704,7 +3704,7 @@ def _submit_process_job(endpoint: str, request_body: dict, kind: str,
 # callback shape (sunoapi.org docs: wav/mp4 callbacks are snake_case `task_id`
 # with `audioWavUrl` / `video_url`; lyrics callbacks are camelCase `taskId` with
 # `callbackType` and a `data` list of {text, title, status}).
-# Files land in generated_music/<subdir>/ and are served by routes/music.py at
+# Files land in generated_music/<subdir>/ and are served by plugins/music/music.py at
 # /generated_music/<subdir>/<file>. Lyrics are saved as JSON (not served).
 # ---------------------------------------------------------------------------
 

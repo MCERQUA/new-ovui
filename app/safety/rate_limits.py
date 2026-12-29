@@ -1,7 +1,7 @@
 """Per-endpoint rate limits, applied after every route is registered.
 
-Kept out of server.py so the table is importable and testable without
-booting the whole monolith. server.py calls apply_endpoint_rate_limits(app)
+Kept out of app/main.py so the table is importable and testable without
+booting the whole monolith. app/main.py calls apply_endpoint_rate_limits(app)
 at the very end of route registration.
 
 Keys are Flask ENDPOINT names (the keys of app.view_functions): a blueprint
@@ -12,7 +12,7 @@ tests/test_voice_clone_seam.py asserts the clone key resolves to a real
 endpoint and actually returns 429.
 
 A key that resolves to the WRONG endpoint is just as silent: 'upload_file' named
-server.py's shadowed duplicate /api/upload route (the blueprint rule matches first),
+app/main.py's shadowed duplicate /api/upload route (the blueprint rule matches first),
 so the real upload handler ran at the 200/minute default (#587).
 tests/test_rate_limit_keys.py asserts every key is the endpoint url_map actually
 matches for its path.
@@ -33,7 +33,7 @@ ENDPOINT_RATE_LIMITS = {
     # below the card count 429s part of a single legitimate clone action.
     # 10/minute = one full fan-out + one retry; 30/hour = 6 full fan-outs.
     'conversation.tts_clone_voice':  '10/minute;30/hour',
-    # POST /api/upload. The blueprint handler, NOT server.py's bare upload_file (a shadowed
+    # POST /api/upload. The blueprint handler, NOT app/main.py's bare upload_file (a shadowed
     # duplicate rule that never serves a request, #587). 200/minute is the limit the route has
     # really run at; the tight cap is for anonymous callers only (ANONYMOUS_RATE_LIMITS).
     'static_files.upload_file':      '200/minute',
