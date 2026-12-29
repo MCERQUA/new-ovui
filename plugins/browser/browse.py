@@ -12,7 +12,7 @@ Thin proxy from OVU to an optional co-browsing container. Three roles:
      turn — text-sight so the agent can navigate without a full screenshot round-trip.
 
 The live video path (CDP screencast) is a WebSocket, which flask-sock owns in
-server.py — see `/ws/browse-stream` there. This module is HTTP + page serving only.
+app/main.py — see `/ws/browse-stream` there. This module is HTTP + page serving only.
 
 Auth: these routes ride the app's normal `before_request` gate (Clerk session or
 the internal agent key for non-admin calls), same as /api/conversation. The
@@ -64,7 +64,7 @@ def _svc_headers() -> dict:
 
 
 def stream_upstream():
-    """(tenant, ws_url, headers) for server.py's /ws/browse-stream upstream leg.
+    """(tenant, ws_url, headers) for app/main.py's /ws/browse-stream upstream leg.
 
     The key travels in the X-Browse-Key header, never in the URL: the URL ends up
     in access and proxy logs. Headers is None when no key is configured."""

@@ -54,7 +54,7 @@ class SupertonicProvider(TTSProvider):
 
     Key Behavior:
         This provider REINITIALIZES SupertonicTTS with the requested voice
-        for each generate_speech() call, matching the behavior of server.py
+        for each generate_speech() call, matching the behavior of app/main.py
         (lines ~3089-3094). This ensures proper voice switching without
         state management issues, at the cost of slightly higher latency
         on first use of each voice.

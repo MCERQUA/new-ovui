@@ -402,7 +402,7 @@ def _list_faces_data():
 
 @vision_bp.route('/api/faces', methods=['GET'])
 def list_faces():
-    # PRIVATE: names of the people enrolled for face recognition. Under app.py's public-read /api/faces prefix, so it
+    # PRIVATE: names of the people enrolled for face recognition. Under app/factory.py's public-read /api/faces prefix, so it
     # gates itself with the /api/canvas/ private-read gate (one policy; logged-out 200 on test-dev, 2026-11-27).
     # Caller: the signed-in app's face panel (same-origin cookie).
     from app.pages.canvas import _private_canvas_api_denied

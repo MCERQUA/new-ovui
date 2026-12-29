@@ -44,7 +44,7 @@ def _no_store(resp):
 
 
 def _styles_denied(what):
-    """Gate for the GETs below. app.py waves every /api/canvas/ GET past its global auth check, so each one gates
+    """Gate for the GETs below. app/factory.py waves every /api/canvas/ GET past its global auth check, so each one gates
     itself with the same policy as the manifest reads (app/pages/canvas.py _private_canvas_api_denied)."""
     from app.pages.canvas import _private_canvas_api_denied
     return _private_canvas_api_denied(what)

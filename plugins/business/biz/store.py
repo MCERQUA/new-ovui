@@ -365,7 +365,7 @@ class BizStore(PageRegistryMixin):
                                                 'an agent key cannot', collection=collection, fields=hit)
 
     def _pack_hooks(self, op, collection, data, current, *, by, agent, via_pack):
-        """Run every enabled pack's check_write for this collection (contract: services/biz/packs)."""
+        """Run every enabled pack's check_write for this collection (contract: plugins/business/biz/packs)."""
         from plugins.business.biz import packs as _packs
         for pack in self.registry.pack_of(collection):
             mod = _packs.hooks_for(pack)
@@ -436,7 +436,7 @@ class BizStore(PageRegistryMixin):
         return _err(409, 'idem_reused', 'This was already saved with different details. Nothing new was added; '
                                         'check the list before you add it again.', record_id=rid)
 
-    # ── a payment moves its invoice (the rule: services/biz/rules.py) ───
+    # ── a payment moves its invoice (the rule: plugins/business/biz/rules.py) ───
     def _paid_before(self, conn, invoice_ids):
         return {iid: rules.paid_on_invoice(conn, iid) for iid in invoice_ids if isinstance(iid, str) and iid}
 

@@ -1,6 +1,6 @@
 {
   "library_version": 1,
-  "_about": "Shared field library: platform-level DEFINITIONS only (no data). Ships with the engine; tenants adopt fields (POST /api/biz/v1/schema/adopt) and never write here. New definitions arrive only through a release, after services/biz/promote.py vets tenant candidates. A unit, min or max is set only where a source states it; null means not sourced.",
+  "_about": "Shared field library: platform-level DEFINITIONS only (no data). Ships with the engine; tenants adopt fields (POST /api/biz/v1/schema/adopt) and never write here. New definitions arrive only through a release, after plugins/business/biz/promote.py vets tenant candidates. A unit, min or max is set only where a source states it; null means not sourced.",
   "sources": {
     "foam-log": "A spray-foam contractor's daily foam log",
     "foam-estimate": "A spray-foam contractor's estimate and job-cost tools (pilot tenant)",

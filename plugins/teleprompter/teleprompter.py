@@ -5,7 +5,7 @@ plugins/teleprompter/teleprompter.py — Teleprompter tool backend (UI-only canv
   POST /api/teleprompter/drafts  {script, blogTitle, blogDraft, captions} -> {ok: true, id}
   GET  /api/teleprompter/drafts  -> {drafts: [{id, createdAt, script, blogTitle, blogDraft, captions}]}
 
-Auth: not on any public list in app.py, so require_auth (Clerk session or agent key) gates all three.
+Auth: not on any public list in app/factory.py, so require_auth (Clerk session or agent key) gates all three.
 Generation uses the tenant's existing server-side LLM path (app.talk.zai_direct.zai_messages_post, the
 same call app/talk/chat.py makes); no new key. With no LLM key configured it answers 501 "not configured".
 Drafts live in uploads/teleprompter/drafts.json on the tenant volume, written atomically.

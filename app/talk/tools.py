@@ -8,13 +8,13 @@ Voice Agent Tool Bus — HTTP surface.
     GET  /api/tools/events           SSE — job completions pushed to the browser
 
 Auth: every /api/* path is already covered by the app-wide `require_auth`
-before_request gate in app.py. We resolve user_id here only for provenance.
+before_request gate in app/factory.py. We resolve user_id here only for provenance.
 
 ── WHY SSE AND NOT A WEBSOCKET ────────────────────────────────────────────────
 The spec originally named this /ws/agent-events. SSE won because the channel is
 strictly one-way (server → browser), EventSource reconnects natively with
 Last-Event-ID semantics we get for free via ?since=, and it stays inside a
-blueprint instead of requiring surgery on server.py's @sock routes. server.py
+blueprint instead of requiring surgery on app/main.py's @sock routes. app/main.py
 runs app.run(threaded=True), so a held SSE connection costs one thread — fine
 for a single-user tenant. nginx needs X-Accel-Buffering: no, which is set below
 and matches the existing SSE routes in app/admin/admin.py.

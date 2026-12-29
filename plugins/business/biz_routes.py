@@ -6,7 +6,7 @@ store is plugins/business/biz/store.py: one business.db per tenant, in the tenan
 dir. The tenant and the db dir come from the container env ONLY; no route takes a
 tenant or a path, and a request that names a tenant is refused.
 
-Auth (in addition to app.py require_auth):
+Auth (in addition to app/factory.py require_auth):
   owner  Clerk session (__session cookie or Bearer)        by = clerk:<user id>
   agent  this tenant's X-Agent-Key (AGENT_API_KEY)          by = agent:<tenant>
          agent writes must carry source = {channel, ref, confidence, words}
@@ -50,7 +50,7 @@ GET    /api/biz/v1/packs                   the packs this engine ships + the one
 GET    /api/biz/v1/quoting/jobs            read-only quoting board, /jobs/<id>, /jobs/<id>/estimate.png
        (plugins/business/biz_quoting.py; owner + own agent only; every other verb 405)
 POST   /api/biz/v1/packs/<name>/enable     turn a pack on (additive, permanent; agent writes need a source)
-       /api/biz/v1/<prefix>/...            a turned-on pack's own routes (contract: services/biz/packs)
+       /api/biz/v1/<prefix>/...            a turned-on pack's own routes (contract: plugins/business/biz/packs)
 
 Company system (phase 2, design section 9):
 GET    /api/biz/v1/registry/pages          ?archived=1   the pages of this company system
@@ -223,7 +223,7 @@ _secret_lock = threading.Lock()
 _secrets: dict = {}
 
 
-# The functions below that take `so` also serve a second protected origin (routes/key_page.py): same sign-in,
+# The functions below that take `so` also serve a second protected origin (app/keys/key_page.py): same sign-in,
 # same cookie, same page token, each signed for its own origin and worth nothing on the other one. That origin
 # passes `_mac`, its own signature with its own secret: it never uses the staff secret or the business store.
 # `so` without `_mac` is an error, so that forgetting it cannot bring the staff secret there.
@@ -687,7 +687,7 @@ def _authenticate():
             token = auth.get_token_from_request()
             uid = auth.verify_clerk_token(token) if token else None
             if not uid and token and auth.token_failure_reason(token) == auth.TOKEN_NOT_ALLOWED:
-                # a real session of another business's user: forbidden here, not "sign in" (app.py does the same)
+                # a real session of another business's user: forbidden here, not "sign in" (app/factory.py does the same)
                 return _fail(403, 'not_this_business',
                              'This session belongs to someone who is not a user of this business')
         if not uid:
@@ -697,7 +697,7 @@ def _authenticate():
         g.biz_session = 'clerk'
         from app.people import auth as _auth
         # The platform operator's session may READ any business's feed; it never acts on a card
-        # (routes/biz_feed.py: 403 admin_read_only, and each read is recorded as feed_admin_read).
+        # (plugins/business/biz_feed.py: 403 admin_read_only, and each read is recorded as feed_admin_read).
         g.biz_admin = _auth.is_platform_admin(uid)
     else:
         if os.getenv('CANVAS_REQUIRE_AUTH', '').strip().lower() == 'true':
@@ -1222,7 +1222,7 @@ def file_get_meta(fid):
     return jsonify(g.biz_store.file_meta(fid))
 
 
-# ── packs (design section 6; contract in services/biz/packs/__init__.py) ──────
+# ── packs (design section 6; contract in plugins/business/biz/packs/__init__.py) ──────
 @biz_bp.get(f'{API}/packs')
 def packs_list():
     reg = g.biz_store.registry
@@ -1547,7 +1547,7 @@ def dev_page_put(file_name):
         raise SchemaError(422, 'validation_failed', 'html must be the page\'s full HTML text', field='html')
     g.biz_store.check_source(body.get('source'), agent=True)
     # PR #597 class (gate-4 re-check #7, D1): the sandbox's canvas folder is agent-writable, so every open here is
-    # no-follow and beneath the canvas-pages mount (services/safe_open.py). A symlink (or anything not a regular file)
+    # no-follow and beneath the canvas-pages mount (app/files/safe_open.py). A symlink (or anything not a regular file)
     # at the page's name is refused, never followed: the history copy can never carry another file's bytes
     # (staff-surface.key included) into the agent's folder, and the write never lands outside it.
     root = _canvas_dir()
@@ -1758,7 +1758,7 @@ def jb_index():
     return redirect('/jb/v1/sdk.md', code=302)
 
 
-# ── serve-time shell injection (called by routes/canvas.py for every served page) ──
+# ── serve-time shell injection (called by app/pages/canvas.py for every served page) ──
 def _shell_tags(page: dict, sandbox: str | None) -> bytes:
     attrs = [('id', 'jb-shell-js'), ('src', '/jb/v1/shell.js'), ('data-page', page['id']),
              ('data-variant', page['shell'])]
@@ -1936,7 +1936,7 @@ def _register_pack_routes():
 PACK_ROUTES = _register_pack_routes()
 
 
-# ── the client feed (feed app phase 2): routes/biz_feed.py, on this blueprint so this gate runs first ──
+# ── the client feed (feed app phase 2): plugins/business/biz_feed.py, on this blueprint so this gate runs first ──
 from plugins.business.biz_feed import register as _register_feed  # noqa: E402  (needs PackContext, defined above)
 FEED_ROUTES = _register_feed(biz_bp, API, PackContext)
 

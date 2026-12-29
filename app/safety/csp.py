@@ -1,6 +1,6 @@
 """Deployment-specific Content-Security-Policy sources.
 
-The app's CSP (app.py) and the canvas-page CSP (app/pages/canvas.py) are the same for every
+The app's CSP (app/factory.py) and the canvas-page CSP (app/pages/canvas.py) are the same for every
 install except for the hosts a deployment runs its own services on. Those come from one
 setting instead of being written into the policy:
 

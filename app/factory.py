@@ -11,7 +11,7 @@ This factory pattern allows:
 - Clean extension initialization
 
 ADR-009 (simple manager pattern): factory returns app + sock tuple so
-server.py module-level decorators (@app.route, @sock.route) keep working.
+app/main.py module-level decorators (@app.route, @sock.route) keep working.
 """
 import logging
 import os
@@ -72,7 +72,7 @@ def create_app(config_override: dict = None):
     # Initialize Flask-Sock for WebSocket support
     sock = Sock(app)
     # Plugins that own WebSocket routes (e.g. the OpenClaw add-on) reach the
-    # same Sock instance through app.extensions instead of a server.py import.
+    # same Sock instance through app.extensions instead of an app/main.py import.
     app.extensions['ovu_sock'] = sock
 
     # ── Rate limiting ─────────────────────────────────────────────────────────
@@ -93,7 +93,7 @@ def create_app(config_override: dict = None):
     # Canvas-page ASSET GETs the viewer may already load (grant cookie, public-page reference or a
     # verified Clerk session) skip the default limit: every /pages/ file is ONE endpoint bucket, so a
     # frame-image scroll animation 429'd its signed-in owner (2026-12-02). The canvas asset gate still
-    # runs in the view; HTML pages, _data/ and API routes stay limited. See routes/canvas.py.
+    # runs in the view; HTML pages, _data/ and API routes stay limited. See app/pages/canvas.py.
     @limiter.request_filter
     def _canvas_asset_rate_exempt():
         if not request.path.startswith('/pages/'):
@@ -174,7 +174,7 @@ def create_app(config_override: dict = None):
 
     app.before_request_funcs.setdefault(None, []).insert(0, _protected_origin_fail_closed)
 
-    # OWNER_KEY_ORIGIN, the same idea for the page where the owner types a key (routes/key_page.py).
+    # OWNER_KEY_ORIGIN, the same idea for the page where the owner types a key (app/keys/key_page.py).
     from app.keys.key_page import check_setting as _check_key_setting, key_host_gate as _key_host_gate
     _check_key_setting()
     app.before_request(_key_host_gate)
@@ -189,7 +189,7 @@ def create_app(config_override: dict = None):
     # site). Refuse the upgrade before flask_sock accepts it when the Origin's
     # host differs from the request Host. Runs whether or not Clerk is on: an
     # open local install is just as reachable from another page. A missing
-    # Origin passes (non-browser clients; see services.auth.websocket_origin_allowed).
+    # Origin passes (non-browser clients; see app/people/auth.py::websocket_origin_allowed).
     # /ws/clawdbot and /ws/terminal self-authenticate from the same cookie and
     # are listed in _PUBLIC_EXACT, so before this guard nothing checked where the
     # upgrade came from: another tenant's page could drive the user's agent or
@@ -221,7 +221,7 @@ def create_app(config_override: dict = None):
 
     @app.before_request
     def extension_body_limit_guard():
-        # /api/biz/v1/* enforces its own default 1 MB cap + extension overrides inside routes/biz.py.
+        # /api/biz/v1/* enforces its own default 1 MB cap + extension overrides inside plugins/business/biz_routes.py.
         if request.path.startswith('/api/biz/v1'):
             return None
         from app.plugins import extensions as _extensions
@@ -238,11 +238,11 @@ def create_app(config_override: dict = None):
     _clerk_key = (os.getenv('CLERK_PUBLISHABLE_KEY') or os.getenv('VITE_CLERK_PUBLISHABLE_KEY', '')).strip()
     _auth_enabled = bool(_clerk_key)
     # Route-level guards that must agree with THIS gate (not with the import-time
-    # view in services.auth) read it from here — e.g. routes/vault.py
+    # view in app/people/auth.py) read it from here — e.g. app/keys/vault.py
     # _platform_admin_only (SEC-069).
     app.config['CLERK_AUTH_ENABLED'] = _auth_enabled
 
-    # Privileged surfaces — require an admin user (services.auth.ADMIN_USER_IDS),
+    # Privileged surfaces — require an admin user (app/people/auth.py, ADMIN_USER_IDS),
     # not just any allowlisted tenant user. ALLOWED_USER_IDS gates the voice app;
     # these endpoints can rewrite vault credentials, openclaw.json (incl. provider
     # baseUrl/apiKey), agent workspace files, and inject into the live agent session.
@@ -318,7 +318,7 @@ def create_app(config_override: dict = None):
                                   # to recipients with no app login). Non-sensitive (client's own
                                   # jingles); the /api/music track list is already public anyway.
             '/images/',    # canvas images (individual pages check their own flag)
-            '/uploads/',   # uploaded/generated files — page assets. routes/static_files.py gates it
+            '/uploads/',   # uploaded/generated files — page assets. app/files/static_files.py gates it
                            # itself: always-private areas (field-dock/, sms/) are enforced, the rest
                            # follows UPLOADS_AUTH_MODE (shadow/enforce)
             '/canvas-data/',  # processed-song media (audio stems) + fixtures for the Suno Studio editor — non-sensitive, served like /uploads/ (added 2026-06-25)
@@ -338,11 +338,11 @@ def create_app(config_override: dict = None):
             # '/checkpoints/' and '/openclaw-ui/' are not public prefixes: both need a Clerk session (or
             # the agent key). The /registry/checkin page's fetch and the Control UI SPA are same-origin,
             # so a signed-in browser sends __session. The /openclaw-ui WebSocket (exact path) is in
-            # _PUBLIC_EXACT because it authenticates itself as an ADMIN (server.py openclaw_ui_websocket).
+            # _PUBLIC_EXACT because it authenticates itself as an ADMIN (app/main.py openclaw_ui_websocket).
             '/share/capture/', # Camera Capture share portal — token-gated public access for clients
             '/jb/',        # business page SDK (/jb/v1/jb.js): a fixed JS asset served from
-                           # the image (routes/biz.py). The data behind it (/api/biz/) is NOT public.
-            '/u/',         # Signed one-time upload links (routes/intake.py) — the TOKEN is the
+                           # the image (plugins/business/biz_routes.py). The data behind it (/api/biz/) is NOT public.
+            '/u/',         # Signed one-time upload links (plugins/business/intake.py) — the TOKEN is the
                            # gate, not Clerk; GET renders the form, POST accepts the upload. Never
                            # add '/api/intake/mint' here — minting stays behind require_auth below
                            # (agent key or Clerk session), only /u/<token> itself is public.
@@ -359,7 +359,7 @@ def create_app(config_override: dict = None):
             '/api/canvas/',   # GET: writes gated (SEC-2/3/8). Stays a prefix because public pages and the
                               # JamWall read their own page history / audited _data files under it; every
                               # PRIVATE GET (manifest, page metadata, categories, mtime, context, ...) gates
-                              # itself with routes/canvas.py _private_canvas_api_denied.
+                              # itself with app/pages/canvas.py _private_canvas_api_denied.
             '/api/tts/',      # GET provider list — clone/default-writes gated (SEC-9)
             '/api/chat',      # LLM proxy — POST gated so anon can't burn the LLM budget (SEC-6)
             '/api/music',     # GET shared track list — see _PUBLIC_READ_ACTIONS and _PRIVATE_READS
@@ -429,14 +429,14 @@ def create_app(config_override: dict = None):
             '/api/upload',          # file upload (POST). Public here because canvas pages lose the Clerk JWT
                                     # on long sessions; the handler SELF-AUTHENTICATES like chunk/start
                                     # (session, agent key or upload grant) and limits the rest, see
-                                    # services/upload_gate.py and UPLOAD_POST_AUTH.
+                                    # app/files/upload_gate.py and UPLOAD_POST_AUTH.
                                     # EXACT match only: /api/uploads (the listing) is NOT public.
             '/api/upload/chunk',    # slices of a file over Cloudflare's ~100 MB edge cap (phone
                                     # videos). Write-only, no listing; the signed upload_id that
                                     # /api/upload/chunk/start issued IS the credential, so a long
                                     # upload survives the session token expiring mid-way.
             '/api/upload/chunk/start',  # handler SELF-AUTHENTICATES (Clerk Bearer/cookie, agent
-                                    # key, or the upload grant routes/canvas.py embeds in a page
+                                    # key, or the upload grant app/pages/canvas.py embeds in a page
                                     # served to a signed-in viewer); anonymous -> 401.
             '/api/suno/callback',   # Suno's servers POST here from external IPs (no Clerk token)
             '/api/version',         # Version check — loaded before auth to show update banner
@@ -452,7 +452,7 @@ def create_app(config_override: dict = None):
             '/openclaw-ui',     # WebSocket upgrade for OpenClaw Control UI proxy (no trailing slash)
             '/ws/browse-stream', # WebSocket — co-browsing screencast (#154); handler self-auths
                                  # via Clerk token + injects the service key server-side
-            # Per-post visitor review links (routes/review_links.py, #769). The TOKEN in the X-Review-Token
+            # Per-post visitor review links (plugins/social/review_links.py, #769). The TOKEN in the X-Review-Token
             # header is the gate, not Clerk: the page is static (no data), the two API paths read/write only
             # the one post snapshot the token was minted for. EXACT paths only, never a prefix: minting,
             # listing and revoking (/api/review-links...) stay behind this gate (agent key or Clerk session).
@@ -464,7 +464,7 @@ def create_app(config_override: dict = None):
             '/api/review/v1/media',   # the snapshot's one media file; short-lived per-tenant HMAC sig in the query
         }
 
-        # Public for ONE write method on ONE exact path shape. routes/forms.py: an anonymous
+        # Public for ONE write method on ONE exact path shape. plugins/business/forms.py: an anonymous
         # visitor submits a canvas-page form (sign-ups) with POST /api/forms/<form_id>. The
         # handler is the gate (definition must exist + be enabled, Origin/Referer = this host,
         # per-IP + per-form rate limits, field allowlist, size cap). Every OTHER method and
@@ -492,7 +492,7 @@ def create_app(config_override: dict = None):
             if not _clerk_key:
                 return  # No Clerk configured — open access (single-user / self-hosted)
             if g.get('staff_host_ok'):
-                return  # the staff origin: routes/biz.py staff_host_gate authenticated it by its own cookie
+                return  # the staff origin: plugins/business/biz_routes.py staff_host_gate authenticated it by its own cookie
 
             path = request.path
 
@@ -554,15 +554,15 @@ def create_app(config_override: dict = None):
             # same-origin iframe sends __session.
             if path.startswith('/pages/'):
                 return
-            # The Business Hub (routes/hub.py) gates itself with the SAME grants (this business's Clerk users or its
+            # The Business Hub (plugins/business/hub.py) gates itself with the SAME grants (this business's Clerk users or its
             # own agent key) and sends a page navigation to /?redirect=/hub/ so sign-in comes back to the Hub.
             if path == '/hub' or path.startswith('/hub/'):
                 return
-            # Hub Connector Card endpoints (routes/hub_connectors.py) gate themselves with the same grants and
+            # Hub Connector Card endpoints (plugins/business/hub_connectors.py) gate themselves with the same grants and
             # always answer JSON 401/403 (never a 302 HTML redirect).
             if path.startswith('/connect/v1/'):
                 return
-            # Zero-trust per-tenant loopback MCP connector proxy (routes/mcp_connectors.py) gates itself
+            # Zero-trust per-tenant loopback MCP connector proxy (app/connect/mcp_connectors.py) gates itself
             # strictly via AGENT_API_KEY (hmac.compare_digest) and refuses tenant params / missing key
             # with JSON 401/403/503 (never a 302 HTML redirect).
             if path == '/mcp/connectors' or path.startswith('/mcp/connectors/'):
@@ -667,7 +667,7 @@ def create_app(config_override: dict = None):
         response.headers.setdefault(
             'Permissions-Policy', 'camera=(self), microphone=*, geolocation=(self), pointer-lock=*'
         )
-        # Hosts this deployment runs its own services on (CSP_TRUSTED_HOSTS, services/csp.py).
+        # Hosts this deployment runs its own services on (CSP_TRUSTED_HOSTS, app/safety/csp.py).
         # Empty on a stock install; never hard-code a deployment's domain here.
         from app.safety import csp as _csp
         _trusted = _csp.sources()

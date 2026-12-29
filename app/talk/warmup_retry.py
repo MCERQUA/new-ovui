@@ -1,8 +1,8 @@
 """
-Generic retry-until-success loop, used by server.py's gateway boot warm-up.
+Generic retry-until-success loop, used by app/main.py's gateway boot warm-up.
 
 Split into its own module (no side effects on import) so it can be unit
-tested without pulling in server.py's module-level app/thread setup or
+tested without pulling in app/main.py's module-level app/thread setup or
 gateway_manager's module-level gateway registration.
 """
 

@@ -75,7 +75,7 @@ def server_processes() -> int:
 # The server's own song count. The song log sits in a folder the agent can write, so it can be
 # emptied. This copy sits in a folder mounted from the host for this account only (COUNT_DIR), so
 # that a container recreate keeps it; the limit uses the larger of the two. Without such a mount the
-# limit cannot be checked. Used only with a switch on. The caller holds routes/suno.py's _guard_lock.
+# limit cannot be checked. Used only with a switch on. The caller holds plugins/music/suno.py's _guard_lock.
 # ---------------------------------------------------------------------------
 COUNT_FILE = 'songs.json'
 COUNT_KEEP_S = 2 * 86400     # how old a song can be and still matter

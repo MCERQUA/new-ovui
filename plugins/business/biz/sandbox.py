@@ -13,7 +13,7 @@ one database. Instead each sandbox has:
   its own db      <db dir>/sandboxes/<name>/business.db, meta.tenant = <tenant>-sbx-<name>
   its own pages   <canvas pages>/sandbox/<name>/*.html  (served at /pages/sandbox/<name>/...)
 
-A sandbox key reaches /api/biz/ only (app.py lets nothing else through with it).
+A sandbox key reaches /api/biz/ only (app/factory.py lets nothing else through with it).
 """
 from __future__ import annotations
 

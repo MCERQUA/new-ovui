@@ -66,7 +66,7 @@ register_startup_hook("jamflow_schedule", _start_schedule)
 
 @jamflow_bp.before_request
 def _require_signed_in_admin():
-    """Enforce the exact same signed-in admin check as /admin (app.py)."""
+    """Enforce the exact same signed-in admin check as /admin (app/factory.py)."""
     if not current_app.config.get("CLERK_AUTH_ENABLED"):
         return None
     user_id = getattr(g, "clerk_user_id", None)

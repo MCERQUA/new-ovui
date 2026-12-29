@@ -41,7 +41,7 @@ SHELLS = ('office', 'field', 'off')
 MAX_TABS = 5
 MAX_PAGES = 200
 
-# Icons the shell can draw, beyond the canvas icon library (services/canvas_styles._ICON_PATHS).
+# Icons the shell can draw, beyond the canvas icon library (app/pages/canvas_styles.py::_ICON_PATHS).
 # Same 24x24 stroke format: stroke=currentColor, so they follow every style's palette.
 SHELL_ICON_PATHS = {
     'clipboard': '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/>'

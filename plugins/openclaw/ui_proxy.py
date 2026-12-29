@@ -45,7 +45,7 @@ _OPENCLAW_UI_PREFIX = '/openclaw-ui/'
 # new dangerous header (Set-Cookie, Service-Worker-Allowed, Clear-Site-Data,
 # Content-Security-Policy[-Report-Only], Cross-Origin-*, Origin-Agent-Cluster,
 # Refresh, Link, Access-Control-*, ...) can never reach the browser by default.
-# app.py's add_security_headers then supplies OVU's own CSP / XFO / nosniff.
+# app/factory.py's add_security_headers then supplies OVU's own CSP / XFO / nosniff.
 _OPENCLAW_UI_RESPONSE_HEADERS = frozenset({
     'content-type',
     'cache-control',
@@ -150,7 +150,7 @@ def openclaw_ui_proxy(path=''):
     Routes HTTP requests to the internal openclaw gateway container, which
     serves the built-in dashboard SPA at its basePath (/openclaw-ui). The
     operator-scope part (gateway RPC) is the /openclaw-ui WebSocket in
-    server.py, which is admin-gated; this HTTP path takes the normal auth gate.
+    app/main.py, which is admin-gated; this HTTP path takes the normal auth gate.
     The gateway runs agent-controllable code (see the block comment above
     the configured gateway), so the proxy is also confined to the prefix, relays
     only allowlisted headers, and never follows upstream redirects.

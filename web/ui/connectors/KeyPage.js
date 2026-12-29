@@ -1,5 +1,5 @@
 /**
- * KeyPage: the one page where an owner types a key (routes/key_page.py), on an address of its own.
+ * KeyPage: the one page where an owner types a key (app/keys/key_page.py), on an address of its own.
  *
  * It is alone there: no app, no canvas page, nothing an agent wrote except the escaped text of the
  * card. It draws with the same views as the app and talks to routes of its own.

@@ -1,7 +1,7 @@
 // pushChannel.js — the browser's always-on proactive-push socket (/ws/push).
 //
 // When a background job finishes after the voice turn that started it, the server
-// pushes the result to every open app (server.py push_proactive_message). That push
+// pushes the result to every open app (app/main.py push_proactive_message). That push
 // used to ride only on /ws/clawdbot, which the app opens only when the user SWITCHES
 // the voice transport to supertonic. Supertonic is already the default, so the switch
 // never ran and no browser ever connected: every push fleet-wide logged "no connected
@@ -73,7 +73,7 @@ export class PushChannel {
         this._clockGap = Infinity;   // smallest (our clock - server clock) seen, in seconds
     }
 
-    // Tell the server what a frame that asked for it did (server.py push_app_control).
+    // Tell the server what a frame that asked for it did (app/main.py push_app_control).
     ack(id, result) {
         if (!id || !this.connected || !this.ws) return false;
         try {

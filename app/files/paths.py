@@ -21,7 +21,7 @@ TRANSCRIPTS_DIR = RUNTIME_DIR / "transcripts"
 # graceful "[SESSION_RECOVERED]" pickup. OVUI_DB_PATH points it at a bind-mounted
 # dir (/app/runtime/db) so history survives recreates.
 DB_PATH = Path(os.getenv("OVUI_DB_PATH", str(RUNTIME_DIR / "usage.db")))
-# Ready-made pages held back from an update (services/default_pages.py): beside the database, so it
+# Ready-made pages held back from an update (app/pages/default_pages.py): beside the database, so it
 # is on the server's own volume.
 KEPT_PAGES_PATH = DB_PATH.parent / "default-pages-kept.json"
 CANVAS_MANIFEST_PATH = RUNTIME_DIR / "canvas-manifest.json"
@@ -83,7 +83,7 @@ DEFAULT_PAGES_DIR = APP_ROOT / 'web' / 'start'
 # Shared JS modules for canvas pages, seeded into <canvas-pages>/_shared/ on startup
 CANVAS_SHARED_DIR = APP_ROOT / 'web' / 'shared'
 
-# business backend (services/biz): core collection schemas + the shared
+# business backend (plugins/business/biz): core collection schemas + the shared
 # field library ship in the image; the page SDK is served at /jb/v1/jb.js.
 BIZ_SCHEMAS_DIR = APP_ROOT / 'plugins' / 'business' / 'schemas'
 JB_SDK_DIR = APP_ROOT / 'plugins' / 'social' / 'web'

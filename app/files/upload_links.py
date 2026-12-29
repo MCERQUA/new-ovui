@@ -189,7 +189,7 @@ def _verify_url(url: str) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog='python -m services.upload_links',
+    ap = argparse.ArgumentParser(prog='python -m app.files.upload_links',
                                  description='Mint or check signed /uploads/ links.')
     sub = ap.add_subparsers(dest='cmd', required=True)
     s = sub.add_parser('sign', help='print a signed URL for one upload')

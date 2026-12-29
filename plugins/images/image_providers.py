@@ -10,7 +10,7 @@ from __future__ import annotations
 from plugins.images.gemini_guard import GeminiGenerationBlocked  # noqa: F401  (re-export)
 
 # The text-to-image default: FLUX.1-schnell on HF's nscale router
-# (routes/image_gen.py _generate_huggingface), keyed by HF_TOKEN.
+# (plugins/images/image_gen.py _generate_huggingface), keyed by HF_TOKEN.
 DEFAULT_IMAGE_MODEL = 'hf:black-forest-labs/FLUX.1-schnell'
 
 GEMINI_DISABLED_MESSAGE = (

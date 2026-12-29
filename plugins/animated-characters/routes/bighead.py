@@ -1,5 +1,5 @@
 """
-routes/bighead.py — BigHead Avatar Character API (animated-characters plugin)
+plugins/animated-characters/routes/bighead.py — BigHead Avatar Character API (animated-characters plugin)
 
 Endpoints (registered with full paths; the blueprint is mounted without a url_prefix):
   GET    /api/bighead/characters        — list saved characters
@@ -23,7 +23,7 @@ caller's text in any directory the server could write, including /app. Now:
   * every file and directory is opened without following a symlink, walked one component
     at a time from an fd on the anchoring root (the workspace dir, or RUNTIME_DIR for
     bighead/), and files are checked to be regular before they are read or written.
-With services/safe_open (OVU >= PR #597) it uses Anchored; on an older image (this plugin
+With app/files/safe_open.py (OVU >= PR #597) it uses Anchored; on an older image (this plugin
 dir is a per-tenant mount, rolled separately from the image) it uses its own fd-based
 no-follow helpers below.
 """
@@ -66,7 +66,7 @@ def _valid_id(value) -> bool:
     return isinstance(value, str) and _ID_RE.fullmatch(value) is not None
 
 
-# ── no-follow fallback (an OVU image without services/safe_open) ──────────────────────
+# ── no-follow fallback (an OVU image without app/files/safe_open.py) ──────────────────────
 
 def _root_fd(root) -> int:
     """fd on the anchoring root itself; its own last component is not followed (ELOOP)."""

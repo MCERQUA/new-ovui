@@ -65,7 +65,7 @@ MAX_LOG_LINE = 256 * 1024        # never more of one line than this is held
 MAX_LOG_ROWS = 1000              # the newest songs kept
 _TEXT_FIELDS = frozenset({'prompt', 'lyrics', 'fullLyrics', 'title', 'style', 'tags', 'negativeTags', 'brand'})
 
-# Spanish section names -> the English label Suno and routes/suno.py's mode check recognise.
+# Spanish section names -> the English label Suno and plugins/music/suno.py's mode check recognise.
 # Keys are accent-stripped, lower-case. Only UNAMBIGUOUS section words are listed on purpose
 # ("final", "cierre" are left alone: they are also ordinary words).
 _LABEL_MAP = {

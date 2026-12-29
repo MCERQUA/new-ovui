@@ -1,7 +1,7 @@
 """
 plugins/music/music.py — Music System Blueprint (P2-T4)
 
-Extracted from server.py during Phase 2 blueprint split.
+Extracted from app/main.py during Phase 2 blueprint split.
 Registers routes:
   GET  /music/<filename>
   GET  /generated_music/<filename>
@@ -490,7 +490,7 @@ def serve_generated_music_file(filename):
 
 
 # Generated files that are not songs live in fixed subfolders of generated_music/
-# (routes/suno.py): sfx/ sound effects, wav/ lossless conversions, video/ music
+# (plugins/music/suno.py): sfx/ sound effects, wav/ lossless conversions, video/ music
 # videos. The route above takes a single path segment, so every link Suno's status
 # and callback handed out for these (/generated_music/sfx/<file>, ...) was a 404.
 _GENERATED_SUBDIRS = ("sfx", "wav", "video", "covers", "recovered", "removefx", "midi", "speech", "versions")
@@ -580,7 +580,7 @@ def handle_music():
     requested = request.args.get("playlist")
     # Listening to one song (the popup, or a song named from Other) must not make
     # that list the one that next / autoplay carry on with.
-    # Without a sign-in (app.py sets this; only "list" and "latest" get here then): the shared
+    # Without a sign-in (app/factory.py sets this; only "list" and "latest" get here then): the shared
     # lists only, and the player is not moved.
     signed_out = g.get("signed_out", False)
     if signed_out and requested and (requested == "other" or requested.startswith("pl_")):

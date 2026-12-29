@@ -10,7 +10,7 @@
  * cannot change uid itself; this small setuid-root binary does exactly one
  * thing: drop to the sandbox uid/gid, scrub the environment, and exec bash.
  *
- * Installed by deploy/terminal-sandbox/install.sh as root:appuser mode 4750,
+ * Installed by plugins/terminal/container/install.sh as root:appuser mode 4750,
  * so only the server's uid (and group) can run it; the sandbox user cannot.
  *
  * Three modes, nothing else:
@@ -110,7 +110,7 @@ static void die(const char *what) {
 static uid_t sandbox_uid;   /* derived once in main() */
 
 #ifdef OVU_SANDBOX_TEST_BUILD
-/* Proof builds ONLY (deploy/terminal-sandbox/verify-image.sh): stand in for two
+/* Proof builds ONLY (plugins/terminal/container/verify-image.sh): stand in for two
  * containers with different addresses inside --network none throwaway runs. The
  * image's real helper is never built with this. */
 static char test_ipv4[32];

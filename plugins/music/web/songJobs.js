@@ -8,12 +8,12 @@
 // push socket (onFrame) and GET /api/suno?action=active on load and on every reconnect
 // (sync). A status poll every POLL_MS is the fallback, only while the page is visible.
 // No page has to be open for a song to be saved: the server collects it itself
-// (routes/suno.py _collect_due).
+// (plugins/music/suno.py _collect_due).
 //
 // Nothing here touches browser storage or the DOM. All dependencies are passed in so
 // node can test it (tests/js/song-jobs.test.js).
 
-// Matches ACTIVE_JOB_MAX_AGE_S in routes/suno.py.
+// Matches ACTIVE_JOB_MAX_AGE_S in plugins/music/suno.py.
 export const MAX_AGE_MS = 15 * 60 * 1000;
 export const POLL_MS = 10000;
 const TITLE_MAX = 40;

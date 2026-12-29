@@ -17,7 +17,7 @@ Works in ALL deployment scenarios:
   - Docker multi-tenant
   - Pinokio
 
-Usage from server.py:
+Usage from app/main.py:
     from app.admin.update_manager import UpdateManager
     mgr = UpdateManager(Path(__file__).parent)
     result = mgr.apply_update()
@@ -54,8 +54,8 @@ CLI_AGENTS = [
 # Files that are HIGH RISK if they have local modifications and the upstream
 # update touches them.  The agent prompt enumerates these explicitly.
 HIGH_RISK_FILES = [
-    "server.py",
-    "app.py",
+    "app/main.py",
+    "app/factory.py",
     "app/admin/admin.py",
     "app/pages/canvas.py",
     "app/talk/conversation.py",
@@ -111,14 +111,14 @@ user has added.
 ## Your Update Checklist — Review EVERY item before proceeding
 
 ### 1. SERVER & APP CORE
-- [ ] **server.py** — Check for custom routes, middleware, rate limits, monitor
+- [ ] **app/main.py** — Check for custom routes, middleware, rate limits, monitor
       endpoints, or any @app.route additions not in the upstream version.
       If the user added custom API endpoints (like /api/monitor/*), they MUST
       be preserved after the update.
-- [ ] **app.py** — Check for auth logic changes, before_request hooks, CSP
+- [ ] **app/factory.py** — Check for auth logic changes, before_request hooks, CSP
       header modifications, CORS settings, or custom middleware.
-- [ ] **routes/*.py** — Every route file. Look for custom endpoints, modified
-      response formats, or patched behaviour.
+- [ ] **app/ and plugins/*/routes/ modules** — Every route file. Look for custom
+      endpoints, modified response formats, or patched behaviour.
 
 ### 2. FRONTEND
 - [ ] **web/main.js** — This file often has monkey-patches and custom behaviour.
@@ -189,9 +189,9 @@ user has added.
    - Re-apply any stashed customisations that were overwritten
    - `pip install -r requirements.txt` (if requirements changed)
 6. **Verify:**
-   - `python3 -c "from app.main import app.factory as app; print('Import OK')"` must pass
+   - `python3 -c "from app.main import app; print('Import OK')"` must pass
    - Check that custom endpoints still respond
-   - Check that no import errors in routes/
+   - Check that no import errors in app/ or plugins/
 7. **If ANYTHING fails** → rollback:
    - `git reset --hard {current_commit}`
    - Restore .pre-update backups
@@ -473,17 +473,26 @@ class UpdateManager:
         return plugins
 
     def _detect_custom_routes(self, upstream_changed: list) -> list:
-        """Detect locally-added route files not tracked upstream."""
+        """Detect locally-added Python route files not tracked upstream."""
         custom = []
-        routes_dir = self.app_dir / "routes"
-        if routes_dir.is_dir():
-            # Check which route files exist locally but aren't in upstream
-            r = self._git("ls-tree", "-r", "--name-only", "origin/main", "--", "routes/")
-            upstream_routes = set(r.stdout.strip().splitlines())
-            for f in routes_dir.glob("*.py"):
-                rel = f"routes/{f.name}"
-                if rel not in upstream_routes and f.name != "__pycache__":
-                    custom.append(rel)
+        # Check which route files exist locally but aren't in upstream
+        r = self._git("ls-tree", "-r", "--name-only", "origin/main", "--", "app/", "plugins/")
+        upstream_routes = set(r.stdout.strip().splitlines())
+        candidates = []
+        app_dir = self.app_dir / "app"
+        if app_dir.is_dir():
+            candidates.extend(app_dir.rglob("*.py"))
+        plugins_dir = self.app_dir / "plugins"
+        if plugins_dir.is_dir():
+            for routes_dir in sorted(plugins_dir.glob("*/routes")):
+                if routes_dir.is_dir():
+                    candidates.extend(routes_dir.rglob("*.py"))
+        for f in sorted(set(candidates)):
+            if "__pycache__" in f.parts:
+                continue
+            rel = f.relative_to(self.app_dir).as_posix()
+            if rel not in upstream_routes:
+                custom.append(rel)
         return custom
 
     # ── Agent prompt generation ──────────────────────────────────────────

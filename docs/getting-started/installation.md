@@ -186,11 +186,7 @@ sudo journalctl -u openvoiceui -f
 
 Open `https://your-domain.com` in your browser.
 
-<<<<<<< HEAD
 See [`install/server/`](https://github.com/MCERQUA/new-ovui/tree/main/install/server) in the repository for the server setup scripts.
-=======
-See the [`install/`](https://github.com/MCERQUA/new-ovui/tree/main/install) directory in the repository for production install scripts.
->>>>>>> Rewrite docs for the clean app/web/agent/plugins layout
 
 ## Container Architecture
 

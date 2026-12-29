@@ -1,7 +1,7 @@
 """
 app/talk/tts.py — Unified TTS Service
 
-Consolidates all TTS generation logic from server.py and tts_providers/.
+Consolidates all TTS generation logic from app/main.py and tts_providers/.
 Provides a single entry point for generating speech audio.
 
 Providers:
@@ -196,9 +196,9 @@ def generate_tts_chunked(provider, text: str, voice: str, max_chars: int = 800) 
 # The chain is followed TRANSITIVELY with cycle protection (TTS-7): e.g.
 # resemble → groq → supertonic, elevenlabs → groq → supertonic, groq →
 # supertonic. The chain + voice-gender map now live in config/tts-fallback.json
-# (WO-3.1) and are read THROUGH services.tts_fallback at call time so an admin
+# (WO-3.1) and are read THROUGH app.talk.tts_fallback at call time so an admin
 # edit takes effect on the next utterance with no restart. The inline defaults
-# in services.tts_fallback._DEFAULT_FALLBACK are the guaranteed fallback.
+# in app/talk/tts_fallback.py::_DEFAULT_FALLBACK are the guaranteed fallback.
 from app.talk.voice_catalog import owner_of, voice_mismatch
 from app.talk.tts_fallback import (  # noqa: E402
     get_fallback_chain, get_voice_gender_map,

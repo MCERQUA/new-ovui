@@ -296,8 +296,8 @@ def search_global_icons(query, limit=10, min_score=0, source=None):
     return scored[:limit]
 
 # ── Provider config ──
-# Icon provider = FLUX.1-schnell via HF/nscale (routes/image_gen.py _generate_huggingface).
-# Gemini never generates images (operator rule 2026-11-22; services/gemini_guard.py), so
+# Icon provider = FLUX.1-schnell via HF/nscale (plugins/images/image_gen.py _generate_huggingface).
+# Gemini never generates images (operator rule 2026-11-22; plugins/images/gemini_guard.py), so
 # the Gemini helper below is kept but unreachable.
 ICON_HF_MODEL = 'black-forest-labs/FLUX.1-schnell'
 GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')

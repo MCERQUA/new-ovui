@@ -298,7 +298,7 @@ def classify_message_full(text: str, agent_busy: bool = False) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Self-test (python routes/message_classifier.py)
+# Self-test (python app/talk/message_classifier.py)
 # ---------------------------------------------------------------------------
 
 if __name__ == '__main__':

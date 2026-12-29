@@ -1929,7 +1929,7 @@ def evaluate(store, assignment_id, today: date) -> dict:
     return evaluate_inputs(gather(store, assignment_id), today)
 
 
-# ── write hooks (contract: services/biz/packs/__init__.py) ─────────────────
+# ── write hooks (contract: plugins/business/biz/packs/__init__.py) ─────────────────
 def _used(store, set_id) -> bool:
     return bool(store.list('crt_review', where={'requirement_set_id': set_id}, limit=1, archived=True)['records'])
 
@@ -2171,7 +2171,7 @@ def set_diff(store, rec) -> dict:
     return out
 
 
-# ── routes (contract: services/biz/packs/__init__.py) ──────────────────────
+# ── routes (contract: plugins/business/biz/packs/__init__.py) ──────────────────────
 def register_routes(bp, api, ctx):
     from flask import jsonify, request
 

@@ -664,9 +664,9 @@ def admin_gateway_configure(gateway_id):
 # TTS fallback policy — chain + voice-gender map (WO-3.1)
 # ---------------------------------------------------------------------------
 # The fallback chain + voice-gender map live in config/tts-fallback.json and are
-# read THROUGH services.tts_fallback at runtime (services/tts.py), so an edit
+# read THROUGH app/talk/tts_fallback.py at runtime (app/talk/tts.py), so an edit
 # here takes effect on the next utterance with no restart. These endpoints are
-# admin-gated by app.py (they live under /api/admin/).
+# admin-gated by app/factory.py (they live under /api/admin/).
 
 _TTS_FALLBACK_CONFIG_PATH = _PROJECT_ROOT / 'config' / 'tts-fallback.json'
 
@@ -758,7 +758,7 @@ def update_tts_fallback():
 
 # ---------------------------------------------------------------------------
 # Ready-made pages that were not updated because the installed copy carries its
-# own changes (services/default_pages.py). Read only, platform admin only.
+# own changes (app/pages/default_pages.py). Read only, platform admin only.
 # ---------------------------------------------------------------------------
 
 @admin_bp.route('/api/admin/default-pages/kept', methods=['GET'])
@@ -774,7 +774,7 @@ def get_kept_default_pages():
 
 # ---------------------------------------------------------------------------
 # Update manager panel (WO-4.2) — admin-gated wrappers over
-# services/update_manager.py. All live under /api/admin/ so they inherit the
+# app/admin/update_manager.py. All live under /api/admin/ so they inherit the
 # admin gate. The app-level /api/version* endpoints stay untouched (the main-app
 # UpdateBanner still uses them); these are the operator-panel surface with an
 # explicit preview → apply → verify → ROLLBACK flow.
@@ -887,7 +887,7 @@ def admin_update_rollback():
 
 # ---------------------------------------------------------------------------
 # Marketplace update-diff + one-click update (WO-5.1) — thin wrappers over
-# services/plugins.py. Version-diff each installed plugin vs the catalog/GitHub
+# app/plugins/plugins.py. Version-diff each installed plugin vs the catalog/GitHub
 # registry; update reuses the install lifecycle (soft-archive + reinstall).
 # ---------------------------------------------------------------------------
 

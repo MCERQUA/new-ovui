@@ -10,7 +10,7 @@ and enum values to core collections.
      "collections": ["<p>_thing", ...],               one <p>_thing.json beside pack.json each
      "extends": {"<core collection>": {"fields": {"<p>_field": {...}},
                                         "enum_add": {"<enum field>": ["value", ...]}}},
-     "hooks": "<python module in services/biz/packs/>" | null}
+     "hooks": "<python module in plugins/business/biz/packs/>" | null}
 
 Rules the loader enforces (a pack that breaks one is not loaded, and the reason is logged):
   - every pack collection and every field a pack adds to a core collection starts with "<prefix>_"

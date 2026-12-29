@@ -119,7 +119,7 @@ def gather_sources(tenant_root, mapping_rel: str) -> dict:
     """{source key: parsed JSON} for one tenant: the mapping plus every store it names.
 
     Reads ONLY beneath tenant_root, one component at a time, no symlink followed anywhere
-    (services/safe_open). A mapping path or a store name that could climb out is refused; a store the
+    (app/files/safe_open.py). A mapping path or a store name that could climb out is refused; a store the
     mapping names that is missing is left out (the plan reports it). Nothing is written.
     """
     from app.files import safe_open

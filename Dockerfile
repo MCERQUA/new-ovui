@@ -45,7 +45,7 @@ RUN useradd -m -u 1001 appuser && chown -R appuser:appuser /app
 # Terminal sandbox: the terminal canvas block's shell runs as its own `sandbox`
 # user (uid 1500) through a setuid helper, never as appuser — so it cannot read
 # the server's env/secrets, /app (db, vault, uploads) or the /mnt key mounts.
-# See deploy/terminal-sandbox/install.sh.
+# See plugins/terminal/container/install.sh.
 RUN sh /app/plugins/terminal/container/install.sh
 ENV CODE_WORKSPACE_DIR=/srv/code-workspace
 
@@ -58,7 +58,7 @@ RUN git config --global --add safe.directory /app
 ENV HOST=0.0.0.0
 
 # Installed plugins + local catalog: the documented container mounts. A bare (non-Docker)
-# install defaults to runtime/plugins instead (services/paths.py).
+# install defaults to runtime/plugins instead (app/files/paths.py).
 ENV PLUGIN_DIR=/app/plugins PLUGIN_CATALOG_DIR=/app/plugin-catalog
 
 EXPOSE 5001

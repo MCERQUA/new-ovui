@@ -2,7 +2,7 @@
  * feed.js — the card feed renderer, contract v1 (feed app phase 2, step 3).
  *
  * One renderer for both feed backends, which share one card contract (feed app design section 2):
- *   - a business's own feed: GET /api/biz/v1/feed (routes/biz_feed.py), through jb.feed in /jb/v1/jb.js
+ *   - a business's own feed: GET /api/biz/v1/feed (plugins/business/biz_feed.py), through jb.feed in /jb/v1/jb.js
  *   - Mike's operator feed:  GET /api/mesh/cards/v1/items (host blueprint), through jbFeed.meshBackend()
  *
  * A business's Home page draws its feed with two lines (the shell injects jb.js on registered pages; feed.js

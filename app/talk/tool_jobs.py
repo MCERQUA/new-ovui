@@ -19,7 +19,7 @@ It is also the security answer: the container never gains code execution. The
 worker runs on the host with a pinned model and a scoped working directory.
 
 ── DURABILITY ─────────────────────────────────────────────────────────────────
-Jobs default to living beside the durable DB (services/paths.DB_PATH), which is
+Jobs default to living beside the durable DB (app/files/paths.py::DB_PATH), which is
 documented there as bind-mounted precisely because the container's writable layer
 is WIPED on recreate. A job that vanishes on a container recreate would leave a
 voice agent that promised a result and can never deliver one — the exact

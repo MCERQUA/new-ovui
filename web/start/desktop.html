@@ -3386,7 +3386,7 @@ function restoreAll() {
 async function emptyRecycleBin() {
   if (recycleBin.length === 0) return;
   // Archive real canvas pages server-side (DELETE renames the .html to .bak
-  // and removes the manifest entry — see routes/canvas.py handle_page_metadata).
+  // and removes the manifest entry — see app/pages/canvas.py handle_page_metadata).
   // Without this, only local browser state was cleared: the next fetchManifest()
   // poll would see the page is still known to the server, treat it as a "new"
   // page (it's no longer in knownPages), and silently re-add it to the desktop —

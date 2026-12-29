@@ -1002,7 +1002,7 @@ a.cc-btn {
     text-decoration: none;
 }
 
-/* The page of its own where a key is typed (routes/key_page.py) */
+/* The page of its own where a key is typed (app/keys/key_page.py) */
 .cc-page {
     margin: 0;
     min-height: 100vh;

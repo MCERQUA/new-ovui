@@ -11,7 +11,7 @@ lineage — REST API v2, Bearer auth, HMAC-signed webhooks).
   cached in the browser.
 - **Setup wizard** (`pages/booking-setup.html`) — enter your Cal.diy server URL, API
   key and username, test the connection, and copy the 3-line website embed snippet.
-- **Backend API** (`routes/booking.py`, blueprint `booking_bp`, prefix `/api/booking`) —
+- **Backend API** (`plugins/booking/routes/booking.py`, blueprint `booking_bp`, prefix `/api/booking`) —
   proxies the agent + canvas to Cal.diy so the API key stays server-side, plus a
   **signed webhook receiver** that fans booking events out to InkBox SMS + Twenty CRM.
 - **Server-side config** — settings stored at `uploads/.booking-config.json` (a dotfile `/uploads/` never serves)

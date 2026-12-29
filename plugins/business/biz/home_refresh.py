@@ -14,7 +14,7 @@ No raw lead row, name, phone number or secret is written: counts, domain names, 
 two plan steps the Home preview shows, and the ads guard fields hub._ads_guard() already
 filters. The tenant always comes from the store (JAMBOT_TENANT, verified against meta.tenant).
 
-server.py starts a background pass every BIZ_HOME_REFRESH_S seconds (default 1800, 300-3000, "off"
+app/main.py starts a background pass every BIZ_HOME_REFRESH_S seconds (default 1800, 300-3000, "off"
 disables), the first 20-300 s after start and each later one +-10%, so a fleet rolled together spreads out.
 Run one pass by hand inside a tenant container, from the app directory:
 
@@ -353,7 +353,7 @@ def interval_s():
 
 
 def start_background(first_after_s=None):
-    """Refresh in a daemon thread for the life of the server process (server.py __main__ only, never
+    """Refresh in a daemon thread for the life of the server process (app/main.py __main__ only, never
     on a request). Each pass opens and closes its own store connection; a failed pass is logged and
     the next one runs on schedule."""
     import logging

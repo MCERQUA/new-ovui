@@ -14,7 +14,7 @@ Who is who (no route takes a tenant; the tenant is the container's):
   agent     this business's X-Agent-Key (writes need source, as everywhere on the backend)
   owner     a Clerk login in the OWNER set: BIZ_OWNER_CLERK_IDS when the container has it, else ALLOWED_USER_IDS
             minus the platform admins (PLATFORM_ADMIN_USER_IDS) and the sub-host operators (PUSH_NON_OWNER_USER_IDS)
-            -- the same exclusion server.py uses for push "seen". Measured 2026-12-07 on one tenant: the derived set
+            -- the same exclusion app/main.py uses for push "seen". Measured 2026-12-07 on one tenant: the derived set
             equals registry clerk_user_id + owner_app_clerk_ids exactly. Empty set = nobody can approve (fail closed).
   delegate  a login named in settings.delegates, ONLY while settings.approval_authority = owner_or_delegate AND the
             platform switch SOC_DELEGATION_ALLOWED=1 is set in the container (Mike has not ruled on delegation)
@@ -228,7 +228,7 @@ def _settings_rec(store, *, conn=None):
 
 def allowed_platforms() -> list:
     """The ONE list of platforms this service lets a post name (Facebook only for now). Same source as the
-    Postiz calendar filter: widen it in services/postiz_calendar.DEFAULT_PLATFORMS or env SOC_CALENDAR_PLATFORMS."""
+    Postiz calendar filter: widen it in plugins/social/postiz_calendar.py::DEFAULT_PLATFORMS or env SOC_CALENDAR_PLATFORMS."""
     return [p for p in PLATFORMS if p in enabled_platforms()] or ['facebook']
 
 

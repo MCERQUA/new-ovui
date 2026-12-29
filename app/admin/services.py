@@ -21,7 +21,7 @@ Endpoints
   GET /api/services/catalog  — full descriptor list + credential_status map
   GET /api/services/health   — per-service health (cheap probes only)
 
-SECURITY: both are gated by app.py require_auth() — '/api/services/' is in the
+SECURITY: both are gated by app/factory.py require_auth() — '/api/services/' is in the
 admin-only prefix set. NO secret values ever appear in the output (credential
 status is has_value booleans + masked hints only). Health probes are cheap
 (gateway socket, TTS singleton flags) — NEVER a vendor API call.
@@ -69,7 +69,7 @@ _TTS_CRED_ENV = {
     'grok': 'XAI_API_KEY',
 }
 
-# STT providers derived from the live /api/stt/* handlers (server.py) + the
+# STT providers derived from the live /api/stt/* handlers (app/main.py) + the
 # providers.registry STT registrations. webspeech is client-side (browser).
 _STT_STATIC = {
     'webspeech': {
@@ -434,7 +434,7 @@ def build_catalog() -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Routes (admin-gated by app.py)
+# Routes (admin-gated by app/factory.py)
 # ---------------------------------------------------------------------------
 
 @services_bp.route('/api/services/catalog', methods=['GET'])
@@ -443,7 +443,7 @@ def services_catalog():
     try:
         return jsonify(build_catalog())
     except Exception as exc:
-        logger.error("services/catalog failed: %s", exc)
+        logger.error("/api/services/catalog failed: %s", exc)
         return jsonify({'error': 'Failed to build service catalog'}), 500
 
 
@@ -453,7 +453,7 @@ def services_health():
     try:
         catalog = build_catalog()
     except Exception as exc:
-        logger.error("services/health failed: %s", exc)
+        logger.error("/api/services/health failed: %s", exc)
         return jsonify({'error': 'Failed to probe service health'}), 500
 
     health = []

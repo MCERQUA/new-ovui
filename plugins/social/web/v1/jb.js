@@ -3,7 +3,7 @@
  *
  *   <script src="/jb/v1/jb.js"></script>
  *
- * Served from the OpenVoiceUI image (routes/biz.py), never copied into a tenant's
+ * Served from the OpenVoiceUI image (plugins/business/biz_routes.py), never copied into a tenant's
  * canvas-pages folder, so one improvement reaches every page. A page that shows or
  * saves business data (customers, jobs, quotes, invoices, costs, materials, crew,
  * documents) reads and writes it ONLY through this SDK: never /api/canvas/data,

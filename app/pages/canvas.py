@@ -1,8 +1,8 @@
 """
-Canvas routes blueprint — extracted from server.py (P2-T5).
+Canvas routes blueprint — extracted from app/main.py (P2-T5).
 
 Provides all canvas-related HTTP endpoints plus the canvas context tracking
-and manifest management helpers that other modules (e.g. server.py's
+and manifest management helpers that other modules (e.g. app/main.py's
 conversation handler) need via direct import.
 """
 
@@ -78,7 +78,7 @@ _CANVAS_OPEN_ASSET_EXTS = frozenset({
     'glb', 'gltf', 'wasm', 'webmanifest',
 })
 # The app's own screens, shown in its canvas frame. They need the same sign-in as a private page; without one they,
-# like any private page asked for in a frame, get the small waiting page of services/waiting_page.py.
+# like any private page asked for in a frame, get the small waiting page of app/people/waiting_page.py.
 _CANVAS_OS_PAGES = frozenset({'desktop.html', 'file-explorer.html', 'terminal.html'})
 
 CATEGORY_KEYWORDS = {
@@ -155,7 +155,7 @@ def _notify_brain(event_type: str, **data) -> None:
     try:
         event = {'type': event_type, 'timestamp': datetime.now().isoformat()}
         event.update(data)
-        # owner-checked, no-follow append (services/events_file.py): /tmp is
+        # owner-checked, no-follow append (app/files/events_file.py): /tmp is
         # shared with the terminal sandbox user
         from app.files.events_file import append_event
         append_event(event, BRAIN_EVENTS_PATH)
@@ -193,7 +193,7 @@ def extract_page_icon_from_file(filepath: Path) -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# Canvas context helpers (imported by server.py conversation handler)
+# Canvas context helpers (imported by app/main.py conversation handler)
 # ---------------------------------------------------------------------------
 
 def update_canvas_context(page_path: str, title: str = None, content_summary: str = None) -> None:
@@ -479,8 +479,8 @@ def _kick_off_pending_icon_generation(manifest: dict) -> None:
     # failed pages stay pending and re-fire every sync). Mike confirmed pages show only
     # default icons. Re-enable ONLY once icon-gen is repointed off Gemini to the Mac's
     # ComfyUI (env AUTO_ICON_GEN=on). Root fix = the Mac creative node, not this path.
-    # 2026-11-22: routes/icons.py now generates on HF FLUX.1-schnell; Gemini never
-    # generates images (services/gemini_guard.py). This gate is unchanged: turning
+    # 2026-11-22: app/pages/icons.py now generates on HF FLUX.1-schnell; Gemini never
+    # generates images (plugins/images/gemini_guard.py). This gate is unchanged: turning
     # auto-gen on is a separate spend decision (one metered HF call per pending page).
     import os
     if os.getenv('AUTO_ICON_GEN', '').strip().lower() not in ('1', 'true', 'yes', 'on'):
@@ -1259,7 +1259,7 @@ def _upload_grant_for_viewer(viewer_id):
 # 60 s Clerk __session cookie every 50 s (src/app.js _syncSessionCookie); a top-level canvas page has nothing that
 # does, so once the token it arrived with expires, every asset the browser fetches later (a lazy <img> below the
 # fold, a video seek = a new Range request) would 401 under the default-deny asset gate. Measured 2026-11-21: the
-# served page carries no Clerk script, and services/auth.verify_clerk_token has no leeway.
+# served page carries no Clerk script, and app/people/auth.py::verify_clerk_token has no leeway.
 # Fix: when the private-page gate has verified a viewer, it also sets this signed, tenant-bound, HttpOnly cookie,
 # scoped to /pages/. The asset-type gate accepts it; nothing else does (pages, _data/, json/pdf/md still need Clerk).
 _ASSET_GRANT_COOKIE = 'ovu_canvas_assets'
@@ -1334,7 +1334,7 @@ def _uploads_media_recover_script() -> bytes:
 def canvas_asset_rate_exempt() -> bool:
     """True when this request is a canvas-page ASSET GET the viewer is already allowed to load.
 
-    app.py registers it as the Flask-Limiter request_filter. The 200/minute default limit is one
+    app/factory.py registers it as the Flask-Limiter request_filter. The 200/minute default limit is one
     bucket per endpoint, and every /pages/ file is the same endpoint (canvas_pages_proxy): a
     scroll animation built from frame images (acme-3d-demo: ~1072 files) 429'd its own signed-in
     owner halfway through the first load (2026-12-02). Exempted ONLY when the asset gate in
@@ -1415,7 +1415,7 @@ def _page_view_gate(path: str, redirect_html: bool = True):
 
 
 def _agent_key_presented() -> bool:
-    """The tenant's own agent key (X-Agent-Key == AGENT_API_KEY), compared in constant time. app.py's gate accepts
+    """The tenant's own agent key (X-Agent-Key == AGENT_API_KEY), compared in constant time. app/factory.py's gate accepts
     it on every non-admin path; the canvas-pages skill tells the agent to list a page's versions with it."""
     import hmac as _hmac
     expected = os.getenv('AGENT_API_KEY', '').strip()
@@ -1607,7 +1607,7 @@ def canvas_pages_proxy(path):
                 # Colors come from the style the page was authored under (canvas
                 # style system); pages with no style stamp get the legacy dark base.
                 # Color rules are :where()-wrapped (zero specificity) so page-authored
-                # CSS always wins — see services/canvas_styles.py.
+                # CSS always wins — see app/pages/canvas_styles.py.
                 from app.pages.canvas_styles import base_css_for
                 _page_style = None
                 try:
@@ -1740,7 +1740,7 @@ def canvas_pages_proxy(path):
                     except Exception as exc:  # never fail a page serve over the grant
                         logger.warning('[canvas] could not mint asset grant: %s', exc)
                     # Same, for the /uploads/ media the page embeds (SEC-062 owner-media grant, see
-                    # routes/static_files.py UPLOAD_ASSET_COOKIE): its own cookie, scoped to /uploads/.
+                    # app/files/static_files.py UPLOAD_ASSET_COOKIE): its own cookie, scoped to /uploads/.
                     try:
                         from app.files.static_files import (UPLOAD_ASSET_COOKIE, mint_upload_asset_grant,
                                                          upload_asset_grant_ttl_s)
@@ -1762,7 +1762,7 @@ def canvas_pages_proxy(path):
                 # Canvas CSP: allow scripts and styles inline, allow API connections
                 # for interactive apps (Awesome App Library etc.) that call AI APIs
                 # directly from the browser with user's own API keys.
-                # Deployment hosts come from CSP_TRUSTED_HOSTS (services/csp.py); a stock
+                # Deployment hosts come from CSP_TRUSTED_HOSTS (app/safety/csp.py); a stock
                 # install trusts none. Never hard-code a deployment's domain here.
                 from app.safety import csp as _csp
                 _trusted = _csp.sources()
@@ -1990,7 +1990,7 @@ def get_canvas_manifest():
     Pass ?sync=1 to force an immediate sync (bypasses throttle).
 
     PRIVATE (2026-12-19): the manifest is the tenant's whole page inventory (names, display names, descriptions,
-    tags, the desktop layout). It sat under app.py's public-read /api/canvas/ prefix with no gate of its own, so a
+    tags, the desktop layout). It sat under app/factory.py's public-read /api/canvas/ prefix with no gate of its own, so a
     logged-out GET returned all of it and also triggered a manifest sync write. Callers are the signed-in app,
     desktop.html inside the app iframe (same-origin __session cookie), admin.html, and the tenant agent
     (X-Agent-Key). No public page reads it.
@@ -2199,7 +2199,7 @@ def _page_patch_refusal(data, page: dict) -> tuple[dict, int] | None:
 
     # Guard: locked pages — visibility can only be changed by an admin.
     # The unauthenticated path is already 401'd by require_auth (SEC-2 fix in
-    # app.py); this guard is defense-in-depth and blocks the agent key too.
+    # app/factory.py); this guard is defense-in-depth and blocks the agent key too.
     # Only the UNSAFE direction is blocked: making a page PUBLIC needs an admin.
     # Making a page PRIVATE is always allowed — an agent that realises it exposed
     # something must never be prevented from closing it.
@@ -2307,7 +2307,7 @@ def handle_page_metadata(page_id):
 
     GET is PRIVATE (2026-12-19): an entry carries the page's description and, for the ``desktop`` /
     ``desktop-tablet`` / ``desktop-phone`` pseudo-entries, the whole desktop layout (folders, recycle bin, custom
-    page ids). PATCH/DELETE were already gated by app.py; the GET rode the public-read prefix.
+    page ids). PATCH/DELETE were already gated by app/factory.py; the GET rode the public-read prefix.
     """
     if request.method == 'GET':
         denied = _private_canvas_api_denied('canvas/manifest/page')
@@ -2979,7 +2979,7 @@ _CANVAS_DATA_DIR = CANVAS_PAGES_DIR / '_data'
 # privacy, nameservers) -- effectively a domain-sniping target list -- while the
 # page rendering it sat behind Clerk.
 #
-# ROOT CAUSE: app.py's require_auth() exempts GET under _PUBLIC_READ_PREFIXES,
+# ROOT CAUSE: app/factory.py's require_auth() exempts GET under _PUBLIC_READ_PREFIXES,
 # which contains '/api/canvas/' for "manifest/context/pages". That prefix also
 # matches /api/canvas/data/. Separately the same gate waves /pages/ through
 # entirely because "canvas pages have their own auth logic" -- and that logic
@@ -3016,7 +3016,7 @@ def _canvas_data_denied(filename):
         return None                                   # self-hosted default: open
     if Path(filename).name in _PUBLIC_DATA_FILES:
         return None                                   # explicit, audited exemption
-    # The tenant's own agent key: app.py's gate already lets it POST the same file
+    # The tenant's own agent key: app/factory.py's gate already lets it POST the same file
     # (canvas_data_write), so refusing its GET only broke read-modify-write by the agent.
     if _agent_key_presented():
         return None
@@ -3044,7 +3044,7 @@ def _clerk_session_denied(tag, what):
 def _private_canvas_api_denied(what):
     """Gate for an /api/canvas/ GET that returns tenant-private data and is not tied to one page.
 
-    app.py waves every /api/canvas/ GET past its global check (_PUBLIC_READ_PREFIXES), so such a route must gate
+    app/factory.py waves every /api/canvas/ GET past its global check (_PUBLIC_READ_PREFIXES), so such a route must gate
     itself. Same acceptance as the page/history gates: CANVAS_REQUIRE_AUTH off -> open (as /pages/); else the
     tenant's own agent key (_agent_key_presented) or a verified Clerk session (_clerk_session_denied).
     """
@@ -3288,12 +3288,12 @@ def canvas_data_write(filename):
 # Workspace file API — backs the Monaco code-editor canvas block.
 # Scoped to CODE_WORKSPACE_DIR. NOT under the public /api/canvas/ prefix, so the
 # global Clerk before_request gate protects every read/write when auth is
-# enabled (it is in app.py _ADMIN_ONLY_PREFIXES).
+# enabled (it is in app/factory.py _ADMIN_ONLY_PREFIXES).
 #
 # In the image this tree is shared with the terminal's `sandbox` user, who owns
 # it and can rename/symlink anything in it at any moment. So the server NEVER
 # resolves-then-opens by name here: every read, write, mkdir and listing walks
-# the path with no-follow fds (services/safe_open.py). A symlink anywhere in the
+# the path with no-follow fds (app/files/safe_open.py). A symlink anywhere in the
 # path is refused, and a directory swapped for a symlink mid-request cannot
 # redirect the I/O (review of PR #597, M1).
 # ---------------------------------------------------------------------------
@@ -3399,7 +3399,7 @@ def workspace_file_write():
     rel = _workspace_rel(raw)
     if rel is None:
         return jsonify({'error': 'invalid path'}), 400
-    # Same browser-storage rule as PUT /api/workspace/file (routes/workspace.py) and
+    # Same browser-storage rule as PUT /api/workspace/file (app/files/workspace.py) and
     # POST /api/canvas/pages: a Canvas/*.html page is refused before anything is written.
     _parts = rel.strip('/').split('/')
     if _parts[0] == 'Canvas' and _parts[-1].lower().endswith(('.html', '.htm')):

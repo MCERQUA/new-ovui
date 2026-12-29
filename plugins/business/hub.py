@@ -126,7 +126,7 @@ def _who():
 
 
 def _is_clerk_admin(kind: str | None, detail: str | None) -> bool:
-    """Fail-closed Clerk admin check matching app.py (app.people.auth.is_admin_user)."""
+    """Fail-closed Clerk admin check matching app/factory.py (app.people.auth.is_admin_user)."""
     if kind != 'clerk' or not detail:
         return False
     try:
@@ -171,7 +171,7 @@ def _tenant_label() -> str:
 
 
 # JamDash's own scripts, styles, drawings and fonts are the same for every business: the browser keeps them and asks
-# each time whether they changed (services/own_files.py). Pictures, the page itself and every data answer do not.
+# each time whether they changed (app/files/own_files.py). Pictures, the page itself and every data answer do not.
 _KEPT = ('.js', '.mjs', '.css', '.svg', '.woff2')
 
 

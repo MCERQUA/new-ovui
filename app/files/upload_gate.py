@@ -1,7 +1,7 @@
 """
 What an upload to ``POST /api/upload`` must carry, and what one without a credential may still do.
 
-The path is public in app.py's gate so that a canvas page whose 60 s Clerk token has lapsed can
+The path is public in app/factory.py's gate so that a canvas page whose 60 s Clerk token has lapsed can
 still send a phone photo. The handler (app/files/static_files.py) therefore decides here, BEFORE the
 body is read, so a refused upload never reaches the disk.
 
@@ -53,7 +53,7 @@ BUDGET_FILE = Path(DB_PATH).parent / 'anon-upload-budget.json'
 LOG_NAME = '.upload-post-auth.jsonl'
 _LOG_MAX_BYTES = 5 * MB
 
-# The grant routes/canvas.py and /api/uploads/grant set for a signed-in viewer. The browser sends it
+# The grant app/pages/canvas.py and /api/uploads/grant set for a signed-in viewer. The browser sends it
 # by itself, so a page that only does fetch('/api/upload', ...) needs no change. HttpOnly: no script
 # reads it. No Domain: this host only. Path: the upload routes only (not the /api/uploads listing).
 GRANT_COOKIE = 'ovu_upload_grant'

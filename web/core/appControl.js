@@ -1,6 +1,6 @@
 // appControl.js: an agent acts in this app without a turn that started here ("open the
 // desktop" said in a voice room). The server sends one `app_control` frame to ONE window
-// (server.py push_app_control). This runs the tags in it and says what really happened,
+// (app/main.py push_app_control). This runs the tags in it and says what really happened,
 // so the agent never claims a page or a song that is not there.
 //
 // Fixed list, existing pages and songs only: CANVAS, CANVAS_MENU, CANVAS_CLOSE, MUSIC_PLAY,

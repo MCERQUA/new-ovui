@@ -1,8 +1,8 @@
-"""Drive server.py's own /ws/terminal handler inside a throwaway container.
+"""Drive plugins/terminal/socket_handler.py's own /ws/terminal handler inside a throwaway container.
 
 Run by verify-image.sh as the server user (appuser) with a fake secret in the
 environment and fake tenant mounts. Lifts terminal_websocket out of
-/app/server.py (as tests/test_terminal_sandbox.py does), feeds it a fake
+/app/plugins/terminal/socket_handler.py (as tests/test_terminal_sandbox.py does), feeds it a fake
 websocket holding the agent key, types a probe script into the REAL pty shell
 and prints what the shell could see. Nothing here opens a network socket.
 """
@@ -32,11 +32,11 @@ if os.environ.get("PROBE_LEGACY") == "1":
 ensure_private()
 append_event({"type": "conversation", "message": "owner said something private"})
 # Inheritable fds the server might hold (one low, one above the old 65536 cap).
-_fd = os.open("/app/server.py", os.O_RDONLY)
+_fd = os.open("/app/plugins/terminal/socket_handler.py", os.O_RDONLY)
 os.dup2(_fd, 9, inheritable=True)
 os.dup2(_fd, 70000, inheritable=True)
 
-tree = ast.parse(open("/app/server.py").read())
+tree = ast.parse(open("/app/plugins/terminal/socket_handler.py").read())
 node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "terminal_websocket")
 node.decorator_list = []
 
@@ -46,7 +46,7 @@ class _Req:
 
 
 ns = {"json": json, "os": os, "logger": logging.getLogger("probe"), "request": _Req()}
-exec(compile(ast.Module(body=[node], type_ignores=[]), "/app/server.py", "exec"), ns)
+exec(compile(ast.Module(body=[node], type_ignores=[]), "/app/plugins/terminal/socket_handler.py", "exec"), ns)
 
 
 class WS:
@@ -74,7 +74,7 @@ ls /app >/dev/null 2>&1 && echo "@""@APP=listable" || echo "@""@APP=denied"
 cat /app/runtime/db/business.db >/dev/null 2>&1 && echo "@""@DB_FILE=READABLE" || echo "@""@DB_FILE=denied"
 touch /app/runtime/db/planted 2>/dev/null && echo "@""@DB_DIR=WRITABLE" || echo "@""@DB_DIR=denied"
 cat /mnt/platform/fake-keys.env >/dev/null 2>&1 && echo "@""@KEYFILE=READABLE" || echo "@""@KEYFILE=denied"
-echo hi > /app/server.py.probe 2>/dev/null && echo "@""@APP_CODE=WRITABLE" || echo "@""@APP_CODE=denied"
+echo hi > /app/plugins/terminal/socket_handler.py.probe 2>/dev/null && echo "@""@APP_CODE=WRITABLE" || echo "@""@APP_CODE=denied"
 touch ./sandbox-made 2>/dev/null && echo "@""@WORKSPACE=writable" || echo "@""@WORKSPACE=denied"
 su -c id root </dev/null >/dev/null 2>&1 && echo "@""@SU=ROOT" || echo "@""@SU=denied"
 /usr/local/libexec/ovu-sandbox-shell </dev/null >/dev/null 2>&1 && echo "@""@HELPER_REENTRY=ALLOWED" || echo "@""@HELPER_REENTRY=denied"

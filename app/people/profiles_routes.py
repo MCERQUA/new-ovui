@@ -75,7 +75,7 @@ def speaks_unprompted() -> bool:
 def list_profiles():
     """Return summary list of all profiles plus the active profile id."""
     profiles = get_profile_manager().list_profiles()
-    if g.get("signed_out", False):   # app.py: names only, no description and no adapter settings
+    if g.get("signed_out", False):   # app/factory.py: names only, no description and no adapter settings
         profiles = [{"id": p["id"], "name": p["name"]} for p in profiles]
     answering = get_profile_manager().get_profile(_active_profile_id)   # a saved id with no profile: the default answers
     return jsonify({
@@ -87,7 +87,7 @@ def list_profiles():
 def _private_read_denied(what):
     """The /api/canvas/ private-read gate (app/pages/canvas.py _private_canvas_api_denied), reused: one policy.
 
-    A FULL profile carries the agent's system_prompt and LLM/voice/STT config and sits under app.py's public-read
+    A FULL profile carries the agent's system_prompt and LLM/voice/STT config and sits under app/factory.py's public-read
     /api/profiles prefix, so the two full-profile GETs gate themselves (logged-out 200 on test-dev, 2026-11-27).
     The summary list (GET /api/profiles) stays open. Callers: the signed-in app (same-origin cookie, after sign-in),
     admin (Bearer), the agent (X-Agent-Key)."""

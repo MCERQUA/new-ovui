@@ -2,7 +2,7 @@
  * social-approvals.js — the post feed: one component, two mounts (contract v1).
  *
  * It draws a business's social posts from the common backend (pack:social, /api/biz/v1/soc, the contract in
- * services/biz/packs/social.py) and lets a signed-in person act on them:
+ * plugins/business/biz/packs/social.py) and lets a signed-in person act on them:
  *
  *   Mount A, the page on the business's desktop (plugins/social/pages/post-feed.html):
  *       <div data-jb-soc data-variant="page"></div>

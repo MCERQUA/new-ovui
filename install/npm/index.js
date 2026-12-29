@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // OpenVoiceUI CLI — zero-dependency entry point
-// Usage: openvoiceui <command> [options]
+// Run from a clone of this repository: node install/npm/index.js <command> [options]
+// The published `openvoiceui` npm package currently installs the earlier project.
 
 const { execSync, spawn } = require("child_process");
 const fs = require("fs");
@@ -211,9 +212,9 @@ async function cmdSetup() {
   ════════════════════════════════════════════════════════
   Setup complete!
 
-  Start OpenVoiceUI:   openvoiceui start
+  Start OpenVoiceUI:   node install/npm/index.js start
   Open in browser:     http://localhost:${port}
-  View logs:           openvoiceui logs
+  View logs:           node install/npm/index.js logs
   ════════════════════════════════════════════════════════
   `);
 }
@@ -222,13 +223,13 @@ async function cmdSetup() {
 function cmdStart() {
   printBanner();
   if (!hasDocker()) {
-    console.error("  ERROR: Docker not found. Run: openvoiceui setup\n");
+    console.error("  ERROR: Docker not found. Run: node install/npm/index.js setup\n");
     process.exit(1);
   }
 
   const envPath = path.join(PROJECT_DIR, ".env");
   if (!fs.existsSync(envPath)) {
-    console.error("  ERROR: No .env file found. Run: openvoiceui setup\n");
+    console.error("  ERROR: No .env file found. Run: node install/npm/index.js setup\n");
     process.exit(1);
   }
 
@@ -240,8 +241,8 @@ function cmdStart() {
   OpenVoiceUI is running!
 
   App:          http://localhost:${port}
-  Stop:         openvoiceui stop
-  Logs:         openvoiceui logs
+  Stop:         node install/npm/index.js stop
+  Logs:         node install/npm/index.js logs
   `);
   if (!getEnvValue("AGENT_MODEL_KEY")) {
     console.log(
@@ -291,13 +292,13 @@ function cmdUpdate() {
   printBanner();
   console.log("  Updating OpenVoiceUI...\n");
 
-  // Check if this is a git repo (cloned install) or npm install
+  // Check if this is a git repo (cloned install) or another copy
   const gitDir = path.join(PROJECT_DIR, ".git");
   if (fs.existsSync(gitDir)) {
     console.log("  Pulling latest source...\n");
     run("git pull --ff-only");
   } else {
-    console.log("  Installed via npm — update with: npm update -g openvoiceui\n");
+    console.log("  Not a git clone — update this copy where it came from. The published npm package installs the earlier project.\n");
   }
 
   console.log("  Rebuilding Docker images...\n");
@@ -314,15 +315,15 @@ function cmdUpdate() {
 // --- help ---
 function cmdHelp() {
   printBanner();
-  console.log("  Usage: openvoiceui <command>\n");
+  console.log("  Usage: node install/npm/index.js <command>\n");
   console.log("  Commands:\n");
   for (const [name, cmd] of Object.entries(commands)) {
     console.log(`    ${name.padEnd(12)} ${cmd.desc}`);
   }
   console.log(`
   Quick start:
-    openvoiceui setup     # choose model and voice + build images
-    openvoiceui start     # launch the app
+    node install/npm/index.js setup     # choose model and voice + build images
+    node install/npm/index.js start     # launch the app
     open http://localhost:5001
   `);
 }

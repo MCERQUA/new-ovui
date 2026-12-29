@@ -814,16 +814,16 @@ def get_container_status(plugin_id: str) -> Optional[dict]:
 
 # ── Plugin static files: face assets public, the rest owner-only (2026-11-27) ──
 #
-# app.py lists '/plugins/' as an all-method public prefix because index.html loads a face
+# app/factory.py lists '/plugins/' as an all-method public prefix because index.html loads a face
 # plugin's script + CSS (the URLs /api/plugins/assets lists) BEFORE sign-in. This used to be a
 # Flask static blueprint over the WHOLE plugin dir, so a logged-out GET read plugin.json, the
 # plugin's Python source, its example character profiles and its lore transcripts (measured on
 # two accounts). Now only the face assets are public: the files a `faces[]` entry names
 # (script / css / preview) plus static-asset files inside the folders those files live in,
 # never the plugin root itself. Everything else answers the owner gate every other private
-# read uses (routes/canvas._private_canvas_api_denied: CANVAS_REQUIRE_AUTH off -> open; else
+# read uses (app/pages/canvas.py::_private_canvas_api_denied: CANVAS_REQUIRE_AUTH off -> open; else
 # the tenant agent key or a verified Clerk session). Files are opened no-follow beneath the
-# plugin dir (services.safe_open.send_file_beneath).
+# plugin dir (app/files/safe_open.py::send_file_beneath).
 
 _FACE_ASSET_KEYS = ("script", "css", "preview")
 _FACE_FOLDER_EXTS = frozenset({
@@ -1014,7 +1014,7 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
                     if src.is_file() and not dst.exists():
                         _copy_into(src, CANVAS_PAGES_DIR, dst)   # canvas-pages: no-follow create
                         logger.info(f"[Plugin:{plugin_id}] Copied page: {Path(page_file).name}")
-                        # Browser-storage rule (services/canvas_storage_guard.py): plugin pages
+                        # Browser-storage rule (app/pages/canvas_storage_guard.py): plugin pages
                         # are platform-shipped and the plugin already runs its own Python in this
                         # process, so the copy is SCANNED AND WARNED, not refused - refusing would
                         # leave a half-installed plugin (routes registered, page missing). The

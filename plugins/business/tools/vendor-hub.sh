@@ -6,7 +6,7 @@
 # * Reads the tree with `git archive <commit> public` (never the working copy, so uncommitted edits never ship).
 # * Drops public/data/ (the demo fixtures): a business's host never carries made-up numbers.
 # * Keeps hub/_ovu/ (OpenVoiceUI's own files, e.g. hub-auth.js); refuses if jamdash itself ships an _ovu/ dir.
-# * Writes hub/VENDORED.json: repo, full commit, UTC time, file count, sha256 per file. routes/hub.py serves it
+# * Writes hub/VENDORED.json: repo, full commit, UTC time, file count, sha256 per file. plugins/business/hub.py serves it
 #   as /hub/version.json and stamps the commit into every /hub/ page (<meta name="jambot-hub">).
 # Nothing outside hub/ is touched. The previous tree is MOVED (never deleted) into the temp dir printed at the end;
 # git also tracks every vendored file, so any earlier pin is recoverable.

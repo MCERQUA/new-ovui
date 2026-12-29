@@ -129,7 +129,7 @@ class GatewayManager:
             event_queue.put({'type': 'error', 'error': err})
             return
 
-        # Per-turn speaker goes out of band (services.gateways.base.get_turn_speaker), never as a
+        # Per-turn speaker goes out of band (app/talk/gateways/base.py::get_turn_speaker), never as a
         # kwarg: gateways that do not take **kwargs keep working unchanged.
         from app.talk.gateways.base import _TURN_SPEAKER
         _tok = _TURN_SPEAKER.set(kwargs.pop('speaker', None))
@@ -386,7 +386,7 @@ class GatewayManager:
 
 
 # ---------------------------------------------------------------------------
-# Singleton — used everywhere via: from services.gateway_manager import gateway_manager
+# Singleton — used everywhere via: from app.talk.gateway_manager import gateway_manager
 # ---------------------------------------------------------------------------
 
 gateway_manager = GatewayManager()
