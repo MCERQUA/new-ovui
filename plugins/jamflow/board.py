@@ -248,7 +248,7 @@ BUILTIN_HELPERS: list[dict[str, Any]] = [
     {
         "id": "day-reflection",
         "name": "Reflection of the day",
-        "what": "Once a day, after the person's day has ended, gives the agent that day's transcripts as its own turn, not spoken. The agent writes notes/YYYY/MM-DD.md and moves lasting facts into knowledge/pages with their source and date.",
+        "what": "After the local day ends, a tool-free model returns a reflection. JamFlow appends it to notes/YYYY/MM-DD.md and saves sourced facts in knowledge/pages.",
         "needs": ["model", "time zone (timezone) in day-reflection.json"],
         "when": "once a day, after the person's day ends",
         "every_s": 86400,
@@ -641,10 +641,12 @@ class JamFlowBoard:
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             raise RuntimeError("not connected: the agent bridge address is not usable")
         token = self._bridge_token()
-        path = (parsed.path.rstrip("/") + "/turn") or "/turn"
+        reflection = helper_id == "day-reflection"
+        path = parsed.path.rstrip("/") + ("/reflection" if reflection else "/turn")
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
-        body = json.dumps({"text": text, "speaker": f"helper:{helper_id}", "session": ""}).encode("utf-8")
-        headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
+        payload = {"text": text} if reflection else {"text": text, "speaker": f"helper:{helper_id}", "session": ""}
+        body = json.dumps(payload).encode("utf-8")
+        headers = {"Content-Type": "application/json", "Accept": "application/json" if reflection else "text/event-stream"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
         deadline = time.monotonic() + limit
@@ -655,6 +657,16 @@ class JamFlowBoard:
             resp = conn.getresponse()
             if resp.status != 200:
                 raise RuntimeError("not connected: the agent bridge did not accept the question")
+            if reflection:
+                # Old bridges must fail closed. Never retry on the writable /turn endpoint.
+                raw = resp.read(131073)
+                if len(raw) > 131072:
+                    raise RuntimeError("not connected: reflection answer too large")
+                result = json.loads(raw)
+                answer = result.get("text") if isinstance(result, dict) else None
+                if not isinstance(answer, str) or not answer.strip():
+                    raise RuntimeError("not connected: no reflection answer")
+                return answer.strip()
             said: list[str] = []
             event = ""
             saw_done = False
@@ -1727,7 +1739,11 @@ class JamFlowBoard:
                 if h["id"] == "day-reflection":   # by the person's day; an hour between two tries, so a failure does not use up the day's runs
                     due = now_ts - then >= 3600 and _DR_MOD.is_due(self.runtime_dir, now=now_ts)
                 if due:
-                    self.run_helper(h["id"])
+                    if h["id"] == "day-reflection" and now is not None:
+                        self.run_helper(h["id"], runner=lambda: _DR_MOD.run(
+                            self._helper_context("day-reflection"), now=now_ts))
+                    else:
+                        self.run_helper(h["id"])
                     ran.append(h["id"])
             for wf_id in _TB_MOD.run_due_scheduled_workflows(self, now=now):
                 ran.append(f"workflow:{wf_id}")

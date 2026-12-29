@@ -59,7 +59,7 @@ ALLOWED_MISSING = [
     ),
     (
         r"^(?:workspace/)?(?:notes(?:/.*)?|knowledge/pages(?:/.*)?)$",
-        "day-reflection workspace notes and knowledge pages, written by the agent at run time",
+        "day-reflection workspace notes and knowledge pages, written by JamFlow at run time",
     ),
     (
         r"^(?:plugins/)?my-(?:face|pages|gateway)(?:-plugin)?(?:/.*)?$",

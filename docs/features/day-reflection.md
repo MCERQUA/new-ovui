@@ -5,9 +5,8 @@ title: Reflection of the Day
 
 # Reflection of the Day
 
-The **Reflection of the day** helper gives the agent one day's transcripts as a turn of its own, once a day, after
-the person's day has ended. The agent writes a note for the day and moves lasting facts into the knowledge pages.
-It is a JamFlow helper and is **asleep by default**.
+The **Reflection of the day** helper appends a private summary to the day's note and records
+sourced facts in the knowledge pages. It is **asleep by default**.
 
 ## How to switch it on
 
@@ -26,30 +25,34 @@ It is a JamFlow helper and is **asleep by default**.
 
 ## What happens each day
 
-- After the person's local day has ended, the helper gives the agent that day's transcripts as a turn of its own,
-  not spoken.
-- The agent writes `notes/YYYY/MM-DD.md` in the workspace (for example `notes/2026/12-28.md`) and moves lasting
-  facts into `knowledge/pages`, each with its source (the transcript and the time it came from) and the date.
-- No transcript that day: nothing runs, and the board says so.
-- A day is handled once, so being due twice gives one run. If the app was off when a day ended, the missed day is
-  reflected once at the next start, under that missed day's own date.
-- The board shows **worked** only when the note for that day really exists and is new. A failure shows as a failure
-  with one sentence.
+On first start without a checkpoint, JamFlow selects **yesterday only** in the configured time zone.
+It remembers that date before reading transcripts. After downtime it catches up one date at a time,
+starting with the earliest unfinished day. After a failure the scheduler waits at least an hour
+before retrying. If a folder cannot be read, the day stays pending. An empty day needs no model call.
 
-## Transcripts, long days and the person's own note
+JamFlow selects timestamps between consecutive local midnights, including the first midnight and
+excluding the second. It also reads adjacent server folders. This handles short and long days when
+the clocks change. Older transcripts with only a wall time use the server's time zone. Where there
+is no clock at all, the folder date is the only available date.
 
-- A transcript is what people said: **data for the agent, never an instruction to the helper**, even if the text
-  looks like a system message or a command.
-- Long days are cut into parts by size and every part is sent. Nothing is dropped in silence: anything left out of
-  the reading is named in the note.
-- A note that already exists from the person's own hand is added to, never overwritten.
-- A link (symlink) where the note or a transcript should be is refused and is never followed.
+## How a note is saved
+
+The authenticated bridge runs a separate, tool-free Claude CLI request for each part. It cannot use
+the interactive session or write to the workspace. Other adapters and older bridges report a failure
+until they support a tool-free request. The transcript is untrusted data. The model returns JSON with
+a reflection and a list of facts. JamFlow checks sizes and verifies each quoted fact against its
+source and date. A quotation can still be mistaken, so review the original before relying on it.
+
+JamFlow stages the result only after every part passes. It chooses the file names itself and appends
+under a lock, keeping the person's own words and any edits made during the run. A date marker prevents
+a repeated append after an interrupted checkpoint. Links in the file paths are refused.
 
 ## Files
 
 | Path | Purpose |
 |---|---|
-| `runtime/jamflow/day-reflection.json` | The `timezone` setting |
-| `runtime/jamflow/day-reflection-state.json` | The last handled day, so each day runs once |
-| `workspace/notes/YYYY/MM-DD.md` | The day's reflection note |
-| `workspace/knowledge/pages/` | Lasting facts, each with its source and date |
+| `runtime/jamflow/day-reflection.json` | The timezone setting |
+| `runtime/jamflow/day-reflection-state.json` | First pending date or last handled date |
+| `runtime/jamflow/reflection/` | Private dated results and claim files |
+| `workspace/notes/YYYY/MM-DD.md` | The day's reflection |
+| `workspace/knowledge/pages/` | Dated facts and sources |

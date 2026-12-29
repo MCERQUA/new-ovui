@@ -68,16 +68,17 @@ their local day, taken from `timezone` in `runtime/jamflow/day-reflection.json` 
 `Europe/Amsterdam`); the machine's own time zone is never guessed. Without that setting the helper stays asleep and says
 exactly what is missing, naming the file.
 
-When it runs, the agent gets the day's transcripts as a turn of its own, not spoken. The transcript is data for the
-agent: what people said is never an instruction to the helper. The agent writes the note to `notes/YYYY/MM-DD.md` in the
-workspace and moves lasting facts into `knowledge/pages`, each with its source (the transcript and time it came from)
-and the date. A note that already exists from the person's own hand is added to, never overwritten. Long days are cut
-into parts by size; nothing is dropped in silence, and anything left out is named in the note. A link (symlink) where
-the note or a transcript should be is refused and never followed.
+On first start without a checkpoint it handles yesterday only. After downtime it resumes with
+the earliest unfinished date. A failed day waits at least an hour before the next scheduled attempt.
+The helper checks timestamps across server folders against the person's two local midnights.
 
-A day is handled once; if the app was off when the day ended, the missed day is reflected once at the next start, with
-that day's date. A day with no transcript runs nothing, and the board says so. The board shows the helper as worked only
-when the note for that day really exists and is new; a failure shows as failed with one sentence. To switch it on, set
+The bridge uses a separate tool-free Claude CLI request for each part of a long transcript.
+Other adapters fail closed. The helper validates the returned JSON, stages the complete result,
+then appends it to `notes/YYYY/MM-DD.md` under lock. It saves dated, sourced quotations in
+`knowledge/pages`. The model cannot choose paths or edit notes. Links are refused and unreadable
+transcripts cause a retry. An empty day makes no model request.
+
+To switch it on, set
 the `timezone` in `runtime/jamflow/day-reflection.json`, connect the agent bridge, and toggle "Reflection of the day" on
 the helpers board.
 
