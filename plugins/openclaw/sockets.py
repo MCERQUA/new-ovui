@@ -111,7 +111,7 @@ def clawdbot_websocket(ws):
                 challenge = json.loads(await asyncio.wait_for(gw.recv(), timeout=10.0))
                 logger.debug(f"Gateway challenge: {challenge.get('event')}")
 
-                from app.talk.gateways.compat import build_connect_params
+                from plugins.openclaw.compat import build_connect_params
                 connect_params = build_connect_params(
                     auth_token=auth_token,
                     client_id="webchat",

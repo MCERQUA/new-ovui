@@ -83,15 +83,15 @@ VISION_MODELS = [
     {'id': 'glm-4v-plus',   'label': 'GLM-4V Plus (Legacy · Paid)',     'provider': 'zai'},
 ]
 
-# Gemini is THE vision provider for this stack (Mike, 2026-09-06), matching the openclaw
-# media chain in openclaw.json which is confirmed working on the same test images.
+# Gemini is THE vision provider for this stack (Mike, 2026-09-06), matching the
+# gateway's media chain which is confirmed working on the same test images.
 #
 # ⚠️ DO NOT point this at Z.AI/GLM. GLM models ARE vision-capable, but the endpoint we are
 # mandated to use (api.z.ai/api/anthropic) SILENTLY STRIPS IMAGE CONTENT — measured 2026-05-05
 # against one screenshot on glm-5.1 / glm-5 / glm-5-turbo / glm-4.5v: every one confidently
 # described a desktop that does not exist. The same glm-4.5v on the native paas/v4 endpoint was
 # correct. A stripped image does not error; the model confabulates, which is worse than a failure.
-# Until openclaw's zaiProvider routes image requests via paas/v4, Z.AI is text-only here.
+# Until the gateway's provider routes image requests via paas/v4, Z.AI is text-only here.
 DEFAULT_VISION_MODEL    = os.environ.get('VISION_MODEL', 'gemini-flash-latest')
 DEFAULT_VISION_FALLBACK = os.environ.get('VISION_MODEL_FALLBACK', 'gemini-pro-latest')
 DEFAULT_VISION_PROVIDER = 'google'
@@ -114,68 +114,6 @@ def _get_vision_model() -> tuple[str, str]:
     except Exception as exc:
         logger.debug('Could not read vision config from profile: %s', exc)
     return DEFAULT_VISION_MODEL, DEFAULT_VISION_PROVIDER
-
-
-def _call_vision_via_claude(container_img_path: str, prompt: str) -> str:
-    """
-    Analyze an uploaded image file using headless Claude Code (subscription, no marginal cost).
-
-    Runs `docker run jambot/openclaw:latest` — the openclaw image has the claude binary
-    and sources CLAUDE_CODE_OAUTH_TOKEN from the mounted platform-keys env. Same
-    subscription path as the image-intel cron sweep; no Groq/Gemini/OpenAI.
-
-    container_img_path: path to image inside the OVU container (/app/runtime/uploads/<file>).
-    Converts to the host filesystem path for the docker-run -v bind.
-    """
-    import subprocess
-
-    tenant = (os.environ.get('CLIENT_NAME') or '').strip().lower()
-    if not tenant:
-        raise ValueError('CLIENT_NAME env not set — cannot derive host image path')
-
-    from app.files.paths import clients_root, platform_root
-    croot = clients_root()
-    if croot is None:
-        raise ValueError('OVU_CLIENTS_ROOT not set — cannot derive host image path')
-    filename = Path(container_img_path).name
-    host_img_path = f'{croot}/{tenant}/openvoiceui/uploads/{filename}'
-    # Key file the headless run sources for its subscription token (operator deployments).
-    keys_file = (os.environ.get('VISION_KEYS_ENV_FILE') or '').strip()
-    if not keys_file and platform_root() is not None:
-        keys_file = str(platform_root() / '.host-keys.env')
-    import shlex
-
-    vision_prompt = f'Read the image file at {host_img_path} and then: {prompt}'
-
-    # Source platform keys to get CLAUDE_CODE_OAUTH_TOKEN, then run claude with full path
-    bash_cmd = (
-        f'set -a; source {shlex.quote(keys_file or "/dev/null")} 2>/dev/null; set +a; '
-        'PATH="/home/node/.local/bin:$PATH" '
-        'claude -p --model claude-sonnet-5 '
-        '--allowedTools Read --output-format text "$VISION_PROMPT"'
-    )
-
-    proc = subprocess.run(
-        ['docker', 'run', '--rm',
-         '-v', '/mnt:/mnt:ro',
-         '-e', f'VISION_PROMPT={vision_prompt}',
-         'jambot/openclaw:latest',
-         '/bin/bash', '-c', bash_cmd],
-        capture_output=True,
-        text=True,
-        timeout=90,
-    )
-
-    if proc.returncode != 0:
-        raise RuntimeError(
-            f'claude vision rc={proc.returncode}: {(proc.stderr or "")[:300]}'
-        )
-
-    result = proc.stdout.strip()
-    if not result:
-        raise RuntimeError('claude vision returned empty response')
-
-    return result
 
 
 def _gemini_vision(image_b64: str, mime: str, prompt: str, model: str) -> str:
@@ -210,11 +148,9 @@ def _call_vision(image_b64: str, prompt: str, model: str | None = None, file_pat
 
     ONE path for uploads and camera frames alike (2026-09-06). What this replaced, and why:
 
-      * uploaded files spawned a whole container per image —
-        `docker run --rm -v /mnt:/mnt:ro jambot/openclaw:latest claude -p --model claude-sonnet-5`
-        — a container launch, a 90s timeout, and the entire /mnt tree (every tenant's data and
-        .host-keys.env) bind-mounted in, to look at one picture. Retained below as
-        _call_vision_via_claude() for reference; no longer called.
+      * uploaded files spawned a whole container per image — a container launch, a
+        90s timeout, and the entire /mnt tree (every tenant's data and .host-keys.env)
+        bind-mounted in, to look at one picture. That helper is gone; it had no caller.
       * camera frames were hardcoded to Groq qwen3.6-27b, bypassing the configured provider
         entirely — while this stack's standing rule is that Groq is STT/TTS only.
       * _get_vision_model() was read and its result DISCARDED: the `model` argument existed and

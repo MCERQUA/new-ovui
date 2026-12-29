@@ -188,8 +188,6 @@ def test_terminal_verify_scripts_point_at_current_layout():
 def test_openclaw_bump_script_updates_current_pin_files(tmp_path):
     openclaw = tmp_path / "plugins" / "openclaw"
     (openclaw / "container").mkdir(parents=True)
-    compat = tmp_path / "app" / "talk" / "gateways"
-    compat.mkdir(parents=True)
     (openclaw / "compose.yml").write_text(
         "    args:\n        OPENCLAW_VERSION: ${OPENCLAW_VERSION:-2026.5.7}\n",
         encoding="utf-8",
@@ -198,7 +196,7 @@ def test_openclaw_bump_script_updates_current_pin_files(tmp_path):
         "ARG OPENCLAW_VERSION=2026.5.7\nRUN pnpm add -g openclaw@${OPENCLAW_VERSION}\n",
         encoding="utf-8",
     )
-    (compat / "compat.py").write_text(
+    (openclaw / "compat.py").write_text(
         'OPENCLAW_TESTED_VERSION = "2026.5.7"\n',
         encoding="utf-8",
     )
@@ -213,7 +211,7 @@ def test_openclaw_bump_script_updates_current_pin_files(tmp_path):
     assert r.returncode == 0, r.stderr
     assert "OPENCLAW_VERSION:-2099.1.2" in (openclaw / "compose.yml").read_text(encoding="utf-8")
     assert "OPENCLAW_VERSION=2099.1.2" in (openclaw / "container" / "Dockerfile").read_text(encoding="utf-8")
-    assert 'OPENCLAW_TESTED_VERSION = "2099.1.2"' in (compat / "compat.py").read_text(encoding="utf-8")
+    assert 'OPENCLAW_TESTED_VERSION = "2099.1.2"' in (openclaw / "compat.py").read_text(encoding="utf-8")
 
 
 def test_update_manager_finds_custom_files_in_new_layout(tmp_path):

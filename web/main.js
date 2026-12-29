@@ -5277,6 +5277,10 @@ connectAiradio();
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ source: 'stopVoiceInput' }),
+                    }).then((res) => res.json()).then((data) => {
+                        if (data && data.still_running && typeof UIModule !== 'undefined') {
+                            UIModule.showError('The last answer could not be stopped and is still running.');
+                        }
                     }).catch(() => {});
                 }
                 this.stopAudio();

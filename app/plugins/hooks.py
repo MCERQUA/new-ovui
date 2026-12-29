@@ -19,7 +19,12 @@ exact paths), ``public_prefixes`` (list), ``cors_origins`` (list).
   - A bind failing halfway is shown in the admin plugin list, not only logged.
 
 ``agent_capabilities``: ``gateway_id`` (str), ``capabilities`` (list/tuple/set
-of strings such as streaming, steer, sessions, tool-events, config-rpc, reset).
+of strings such as streaming, steer, sessions, tool-events, config-rpc, reset,
+fast-lane).
+
+``gateway_hints``: ``gateway_id`` (str), ``hint`` (callable(kind, name="") ->
+str). Core asks only the providers of the gateway it is talking to, so one
+add-on never answers for another.
 
 ``key_destinations``: ``id`` (str); optional ``label``, ``env_file``,
 ``service``, ``container_name`` (str). For later: ``env_file`` is a plain file
@@ -39,8 +44,9 @@ signed-in admin check, never the add-on's. A handler may take no argument or
 one plain dict body; a handler exception is logged and answered as a generic
 500 without taking the app down.
 
-Only page_routes, agent_capabilities and admin_actions are connected now; the
-other three are connected in the pull request that needs them.
+page_routes, agent_capabilities, instructions_folders and admin_actions are
+connected now; key_destinations and health_checks are connected in the pull
+request that needs them.
 """
 from __future__ import annotations
 
@@ -55,12 +61,14 @@ logger = logging.getLogger(__name__)
 
 PAGE_ROUTES = "page_routes"
 AGENT_CAPABILITIES = "agent_capabilities"
+GATEWAY_HINTS = "gateway_hints"
 KEY_DESTINATIONS = "key_destinations"
 INSTRUCTIONS_FOLDERS = "instructions_folders"
 HEALTH_CHECKS = "health_checks"
 ADMIN_ACTIONS = "admin_actions"
-HOOK_NAMES = frozenset({PAGE_ROUTES, AGENT_CAPABILITIES, KEY_DESTINATIONS,
-                        INSTRUCTIONS_FOLDERS, HEALTH_CHECKS, ADMIN_ACTIONS})
+HOOK_NAMES = frozenset({PAGE_ROUTES, AGENT_CAPABILITIES, GATEWAY_HINTS,
+                        KEY_DESTINATIONS, INSTRUCTIONS_FOLDERS, HEALTH_CHECKS,
+                        ADMIN_ACTIONS})
 
 
 class HookShapeError(ValueError):
@@ -175,6 +183,11 @@ def _validate_agent_capabilities(p, plugin, key):
                   {"gateway_id": _STR, "capabilities": _STRCOLL}, plugin, key)
 
 
+def _validate_gateway_hints(p, plugin, key):
+    _check_fields(GATEWAY_HINTS, p, ("gateway_id", "hint"), (),
+                  {"gateway_id": _STR, "hint": _CALL}, plugin, key)
+
+
 def _validate_key_destinations(p, plugin, key):
     fields = ("id", "label", "env_file", "service", "container_name")
     _check_fields(KEY_DESTINATIONS, p, ("id",), fields[1:],
@@ -225,6 +238,7 @@ def _validate_admin_actions(p, plugin, key):
 _VALIDATORS = {
     PAGE_ROUTES: _validate_page_routes,
     AGENT_CAPABILITIES: _validate_agent_capabilities,
+    GATEWAY_HINTS: _validate_gateway_hints,
     KEY_DESTINATIONS: _validate_key_destinations,
     INSTRUCTIONS_FOLDERS: _validate_instructions_folders,
     HEALTH_CHECKS: _validate_health_checks,

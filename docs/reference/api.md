@@ -94,8 +94,21 @@ Abort the active agent run for the current voice session. Fire-and-forget -- use
 |-------|------|-------------|
 | `source` | string | Label for logging (e.g. `stopVoiceInput`) |
 | `text` | string | User text that triggered the abort |
+| `gateway_id` | string | Optional: stop only the live runs of this session on that gateway. Without it, or with an empty or null name, every live run of the session is asked. |
 
-**Response:** `{ "ok": true, "aborted": true }`
+**Response:**
+```json
+{
+  "ok": true,
+  "aborted": true,
+  "delivered": true,
+  "asked": 1,
+  "confirmed": 1,
+  "still_running": false
+}
+```
+
+`asked` is the number of live runs asked to stop, `confirmed` the number that confirmed. `still_running` is true when at least one asked run was not confirmed and is still in the live table after its gateway was asked; with no recorded live run it is always false. `delivered` is false when there was no matching live run and nothing was sent.
 
 ### POST /api/conversation/steer
 

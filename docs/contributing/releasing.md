@@ -75,6 +75,6 @@ Create with `gh release create vYYYY.M.D --repo MCERQUA/new-ovui --title "..." -
   Reference exemplar: the `v2026.5.30` release body. Match its tone and density exactly.
 
 ## OpenClaw pin — separate from the app version
-The bundled OpenClaw version is pinned in three installer paths + `app/talk/gateways/compat.py`.
-Bump it **only** via `bash bump-openclaw-version.sh <version>` — never hand-edit (it keeps the
+The bundled OpenClaw version is pinned in three installer paths + `plugins/openclaw/compat.py`.
+Bump it **only** via `bash plugins/openclaw/bump-openclaw-version.sh <version>` — never hand-edit (it keeps the
 three paths in sync). This is a *component* bump, not an app release; the app version stays CalVer.

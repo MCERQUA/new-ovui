@@ -49,8 +49,15 @@ def build(tmp_path, monkeypatch, profiles=(SAVED,)):
                         {'name': 'Own brain', 'description': 'Our own.', 'source': 'plugin:own-brain'})
     files = tmp_path / 'instruction-files'     # never the real workspace or the app's own prompt
     files.mkdir()
-    for key, meta in _ovui_routes_instructions.ALL_FILES.items():
-        monkeypatch.setitem(meta, 'path', files / f'{key}.md')
+    real_all_files = _ovui_routes_instructions._all_files
+
+    def _tmp_all_files():
+        found = real_all_files()
+        for key, meta in found.items():
+            meta['path'] = files / f'{key}.md'
+        return found
+
+    monkeypatch.setattr(_ovui_routes_instructions, '_all_files', _tmp_all_files)
     app = Flask(__name__)
     for bp in (_ovui_routes_profiles.profiles_bp, _ovui_routes_admin.admin_bp, _ovui_routes_instructions.instructions_bp):
         app.register_blueprint(bp)
