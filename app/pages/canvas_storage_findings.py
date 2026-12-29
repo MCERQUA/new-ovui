@@ -41,7 +41,7 @@ LABEL = '[probation]'
 _MAX_NOTICE_PAGES = 3
 _HTML_SUFFIXES = ('.html', '.htm')
 
-# Next to usage.db: a persistent, server-private volume in JamBot (/app/runtime/db), not the
+# Next to usage.db: a persistent, server-private volume on hosted systems (/app/runtime/db), not the
 # container layer and not a dir the agent can write (canvas-pages/, uploads/). Overridable in tests.
 STATE_DIR = DB_PATH.parent
 

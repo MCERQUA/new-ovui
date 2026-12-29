@@ -84,5 +84,5 @@
   },
   "system": true,
   "route_owned": "/api/biz/v1/feed/posts",
-  "description": "A card the business's own agent posts to the owner's feed (a deliverable, a notice, something to approve, media), and the owner's comments on any card. Written only through /api/biz/v1/feed/posts and the comment verb (the generic record routes refuse it: route_owned), so every post is validated: same-origin links only, a post carrying money needs a second reader, author_role comes from the caller. Never deleted: withdraw keeps it. Feed app phase 2 step 4 (docs/jambot/feed-app-system-overview.md section 8)."
+  "description": "A card the business's own agent posts to the owner's feed (a deliverable, a notice, something to approve, media), and the owner's comments on any card. Written only through /api/biz/v1/feed/posts and the comment verb (the generic record routes refuse it: route_owned), so every post is validated: same-origin links only, a post carrying money needs a second reader, author_role comes from the caller. Never deleted: withdraw keeps it. Feed app phase 2 step 4."
 }

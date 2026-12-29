@@ -518,7 +518,7 @@ def upload_file():
 # ---------------------------------------------------------------------------
 # Chunked upload — files larger than one request can carry.
 #
-# Every *.jam-bot.com host is Cloudflare-proxied and the edge refuses any request body over
+# On some proxied installations the edge refuses any request body over
 # ~100 MB before the origin sees it (measured 2026-11-14: a 131 MB phone .MOV POSTed to
 # /api/upload got `413 ... cloudflare` after 5.3 MB). A phone video is routinely bigger than
 # that, so the client sends the file as sequential slices (each well under the edge cap) and
@@ -1648,7 +1648,7 @@ def _preview_rel(upload_path, width):
 def serve_upload(filename):
     """Serve uploaded files (path traversal guarded).
 
-    NO-CACHE POLICY (do not change without reading docs/jambot/no-cache-policy.md):
+    NO-CACHE POLICY:
     Uploads contain icons, wallpapers, agent-generated assets, and canvas page
     media that agents and admins regenerate live. Caching breaks the "live
     updates always visible" guarantee of the canvas system. The ONLY assets
@@ -1798,7 +1798,7 @@ def serve_face_photo(name, filename):
     """Serve face photos for the My Face section.
 
     CACHE ALLOWED — face photos are the documented exception to the
-    no-cache policy (docs/jambot/no-cache-policy.md). Face content does not
+    no-cache policy. Face content does not
     update live and is identity-stable. A long browser cache here is a
     deliberate perf win and does NOT violate the canvas/icons rule.
     """
@@ -1921,8 +1921,7 @@ def serve_sw():
 def serve_icon(filename):
     """PWA icons.
 
-    NO-CACHE: icons across the system are not cached. See
-    docs/jambot/no-cache-policy.md.
+    NO-CACHE: icons across the system are not cached.
     """
     icon_path = _safe_path(STATIC_DIR / 'icons', filename)
     if icon_path is None or not icon_path.exists():

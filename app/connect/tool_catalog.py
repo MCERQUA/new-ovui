@@ -2,7 +2,6 @@
 Voice Agent Tool Catalog — loads app/config/tools.yaml and generates every
 projection of the tool surface.
 
-Spec: docs/jambot/voice-agent-tool-bus.md
 
     from app.connect.tool_catalog import catalog
 

@@ -1,5 +1,5 @@
 /* INVENTORY — products, stock levels. Zero backing system today; general
-   retail/e-commerce/product businesses expect this even though JamBot's
+   retail/e-commerce/product businesses expect this even though the app's
    current client base skews service-business (which has no products at
    all — see api.unknownMetric tiles below staying honest either way). */
 

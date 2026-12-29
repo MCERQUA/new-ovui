@@ -1,22 +1,4 @@
-"""Review 5 of PR #597 (non-author): can tenant-loadable in-process code still escape the
-guard-scope test (test_every_known_tenant_plugin_module_is_scanned)?
-
-That test's population is `routes[].module` of the repo's plugins/*/plugin.json plus 4
-hard-coded names. OVU loads plugin code in-process by TWO mechanisms from the same
-per-tenant mount (/app/plugins = <clients-root>/<t>/openvoiceui/plugins):
-  1. app/plugins/plugins.py load_plugins: routes[].module            (modelled)
-  2. app/talk/gateway_manager.py _load_plugins: `provides: gateway` -> <dir>/gateway.py
-     exec_module'd in-process                                      (NOT modelled)
-Measured 2026-11-17: comms-brain/gateway.py on 13 tenants ("[Plugin:comms-brain] Loaded
-successfully" in tenant logs), hermes-agent/gateway.py on 5, hermes-brain/gateway.py on 1.
-None of them is in the repo or in UNSCANNED_TENANT_PLUGIN_MODULES.
-
-Plus one module the PR lists as LOW that is reachable with the agent key and writes
-outside its directory (bighead create_agent, fixture = byte copy of the module live on
-several tenants, sha256 9183ce5a...).
-
-Asserts the SAFE outcome: FAILED means the gap is real.
-"""
+"""Check coverage for plugin entry points loaded by the server."""
 import hashlib
 import importlib.util
 import json

@@ -3,8 +3,7 @@
 
    The views were written against the view-model shapes in public/data/*.json.
    The real per-tenant API (:6350, behind /social-api/) serves raw records in a
-   different shape (measured: docs/jambot/jamdash-fixture-audit-2026-11-07.md,
-   0 of 9 live keys matched). These adapters are the ONLY place that knows both
+   different shape. These adapters are the ONLY place that knows both
    shapes, so a real client plugs in with zero section (view) changes.
 
    Rules (host, 2026-11-08, pledge 9d8637cd):
@@ -131,7 +130,7 @@ const normOwner = o => {
   const s = String(o || '').toLowerCase();
   if (s === 'client') return 'client';
   if (s === 'together') return 'together';
-  return 'jambot';
+  return 'agent';
 };
 function historySeries(mh, key) {
   const arr = mh && Array.isArray(mh[key]) ? mh[key] : [];
@@ -162,23 +161,23 @@ function hostMatches(host, base) {
   return Boolean(host && base && (host === base || host.endsWith('.' + base)));
 }
 
-/** Pure guard: returns true iff `url` is safe to render as course evidence for this tenant. */
-export function isAllowedCourseEvidenceUrl(url, allowedDomains = [], tenantSlug = '') {
+/** Guard: returns true iff `url` is safe to render as course evidence for this tenant. */
+export function isAllowedCourseEvidenceUrl(url, allowedDomains = []) {
   const u = String(url || '').trim();
   if (!u) return false;
   if (u.startsWith('/pages/') || u.startsWith('/uploads/') || u.startsWith('file:')) {
     return !u.includes('..');
   }
   if (!/^https?:\/\//i.test(u)) return false;
-  let host;
+  let parsed;
   try {
-    host = normHost(new URL(u).hostname);
+    parsed = new URL(u);
   } catch (_) {
     return false;
   }
+  if (parsed.origin === globalThis.location?.origin) return true;
+  const host = normHost(parsed.hostname);
   if (!host) return false;
-  const slug = String(tenantSlug || '').trim().toLowerCase();
-  if (slug && host === `${slug}.jam-bot.com`) return true;
   for (const d of (Array.isArray(allowedDomains) ? allowedDomains : [])) {
     const clean = normHost(d);
     if (clean && hostMatches(host, clean)) return true;
@@ -200,7 +199,7 @@ function courseState(raw, ctx = {}) {
     const trimmed = u.trim();
     if (!trimmed) return '';
     if (!guardDomains) return trimmed;
-    return isAllowedCourseEvidenceUrl(trimmed, allowedDomains, tenantSlug) ? trimmed : '';
+    return isAllowedCourseEvidenceUrl(trimmed, allowedDomains) ? trimmed : '';
   };
   const modulesRaw = needArray(K, raw, 'modules');
   const progress = need(K, raw, 'progress');
@@ -2242,7 +2241,7 @@ function brandKit(raw) {
 }
 
 /* ---------- brand.vision (/api/biz/v1/brand/vision) ----------
-   Read-only pass-through normalizer for Step 1 internal JamBot brand/vision/journey slice.
+   Read-only pass-through normalizer for Step 1 internal brand/vision/journey slice.
    All tenant isolation, verbatim verification, and section parsing happen server-side. */
 function brandVision(raw) {
   const K = 'brand.vision';

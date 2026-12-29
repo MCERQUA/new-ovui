@@ -2,7 +2,7 @@
 write-anywhere through /api/bighead/create-agent) and the gateway-plugin hole in the
 guard-scope population.
 
-The reviewer's probes (tests/test_zz_review5_*.py, byte-identical) assert the attacks fail
+The reviewer's probes (see the companion regression tests) assert the attacks fail
 on the module the repo ships; these pin the legitimate behaviour, cover the plugin's
 fallback path (an OVU image without services/safe_open: the rollout copies the plugin
 before the image roll, so tenants run the fallback first), and keep both controls:

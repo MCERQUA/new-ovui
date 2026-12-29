@@ -1,6 +1,5 @@
 """Voice-clone PROVIDER-SEAM: per-tenant policy + provider selection.
 
-Spec: docs/jambot/ovu-voice-clone-seam-spec.md §2.5.
 
 Selection for POST /api/tts/clone =
     policy.allowed_providers  (ordered; per tenant)

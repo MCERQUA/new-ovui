@@ -253,24 +253,6 @@ export function buildSearchIndex({ nav = [], data = {} } = {}) {
     });
   }
 
-  // 9. Admin fleet clients (ONLY populated on jamdash.jam-bot.com from admin-data/clients.json)
-  const adminClients = Array.isArray(data.adminClients) ? data.adminClients : [];
-  for (const r of adminClients) {
-    if (!r || !r.hub_url) continue;
-    const name = r.name || r.tenant;
-    if (!name) continue;
-    const isClient = r.group === 'clients';
-    push({
-      category: isClient ? 'Client Businesses' : 'Accounts',
-      icon: isClient ? 'storefront' : 'person',
-      title: name,
-      subtitle: r.website ? `${r.website} · ${r.address || ''}`.replace(/ · $/, '') : (r.address || r.group_why || ''),
-      href: r.hub_url,
-      external: true,
-      keywords: [r.tenant, r.address, r.website, r.group, 'hub', 'client']
-    });
-  }
-
   return items;
 }
 

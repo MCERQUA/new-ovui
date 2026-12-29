@@ -1184,7 +1184,7 @@
                         escapeHtml(liveStatus(item.live)) + '</div></div></div>' +
                         '<p class="cm-card-desc">' + escapeHtml(item.description) + '</p>' +
                         '<div class="cm-notice">' + (item.live.managed_by
-                        ? 'JamBot looks after this connection for you.' : 'This connection was set up for you.') +
+                        ? 'Your administrator manages this connection.' : 'This connection was set up for you.') +
                         ' There is nothing to sign in to here. To change it, ask your agent.</div>';
                 } else if (item.kind === 'connector') {
                     body += '<div class="cm-kv-grid">' +

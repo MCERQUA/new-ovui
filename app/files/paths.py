@@ -19,7 +19,7 @@ TRANSCRIPTS_DIR = RUNTIME_DIR / "transcripts"
 # layer, which is WIPED on a container *recreate* (compose up with a new image /
 # --force-recreate) — that silently destroys conversation history and kills the
 # graceful "[SESSION_RECOVERED]" pickup. OVUI_DB_PATH points it at a bind-mounted
-# dir (/app/runtime/db) so history survives recreates. See docs/jambot.
+# dir (/app/runtime/db) so history survives recreates.
 DB_PATH = Path(os.getenv("OVUI_DB_PATH", str(RUNTIME_DIR / "usage.db")))
 # Ready-made pages held back from an update (services/default_pages.py): beside the database, so it
 # is on the server's own volume.
@@ -27,7 +27,7 @@ KEPT_PAGES_PATH = DB_PATH.parent / "default-pages-kept.json"
 CANVAS_MANIFEST_PATH = RUNTIME_DIR / "canvas-manifest.json"
 VOICE_CLONES_DIR = RUNTIME_DIR / "voice-clones"
 # Voice-clone PROVIDER-SEAM state (policy.json now; codes/consent/audit/jobs
-# later — docs/jambot/ovu-voice-clone-seam-spec.md). Lives INSIDE
+# later). Lives INSIDE
 # VOICE_CLONES_DIR because that is the bind-mounted, per-tenant volume
 # (<clients-root>/<tenant>/openvoiceui/voice-clones); a plain runtime/ subdir
 # is container-writable-layer only and is lost on recreate. The leading '_'
@@ -83,7 +83,7 @@ DEFAULT_PAGES_DIR = APP_ROOT / 'web' / 'start'
 # Shared JS modules for canvas pages, seeded into <canvas-pages>/_shared/ on startup
 CANVAS_SHARED_DIR = APP_ROOT / 'web' / 'shared'
 
-# JamBot client backend (services/biz): core collection schemas + the shared
+# business backend (services/biz): core collection schemas + the shared
 # field library ship in the image; the page SDK is served at /jb/v1/jb.js.
 BIZ_SCHEMAS_DIR = APP_ROOT / 'plugins' / 'business' / 'schemas'
 JB_SDK_DIR = APP_ROOT / 'plugins' / 'social' / 'web'

@@ -1,5 +1,5 @@
 """
-skill-runner/server.py — Shared JamBot skill execution service
+skill-runner/server.py — Shared skill execution service
 
 Runs on jambot-shared Docker network at http://skill-runner:8900
 NOT exposed to the host or the internet — internal only.

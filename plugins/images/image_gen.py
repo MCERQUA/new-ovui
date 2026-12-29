@@ -56,7 +56,7 @@ image_gen_bp = Blueprint('image_gen', __name__)
 # saved under image extensions, including:
 #   tenant-l/openvoiceui/uploads/example-jersey-{1..6}.jpg — 94 B of
 #     {"error":"The requested model is deprecated and no longer supported by provider
-#      hf-inference"} — served at HTTP 200 from tenant-l.jam-bot.com for 18 days
+#      hf-inference"} — served at HTTP 200 from workspace.example.com for 18 days
 #   4 URLs on 3 live tenant-k client domains returning 200 with text/empty bodies
 # tenant-l's own image-intel sidecar had diagnosed one of them on 2026-08-18 and nothing read it.
 #
@@ -227,7 +227,7 @@ def _generate_gemini(model, prompt, images):
     url = f'{GEMINI_BASE}/{model}:generateContent?key={GEMINI_KEY}'
     check_gemini_request(url, payload)   # raises GeminiGenerationBlocked: IMAGE modality
     resp = http.post(url, json=payload, timeout=90)
-    # JamBot Books: in-container Gemini image gen (requests, no SDK to attach).
+    # Usage accounting: in-container Gemini image gen (requests, no SDK to attach).
     try:
         from services.jambot_books_hook import record_provider_call
         record_provider_call('gemini', endpoint=f'/{model}:generateContent', op='image',
@@ -336,7 +336,7 @@ def _generate_huggingface(model_id, prompt, quality='standard', aspect='1:1'):
         'Content-Type': 'application/json',
     }
     resp = http.post(url, json=payload, headers=headers, timeout=120)
-    # JamBot Books: record the Hugging Face inference call (guarded).
+    # Usage accounting: record the Hugging Face inference call (guarded).
     try:
         from services.jambot_books_hook import record_provider_call
         record_provider_call('hf', endpoint='/' + model_id, status=resp.status_code,
@@ -375,7 +375,7 @@ def _generate_imagen(model, prompt, aspect='1:1'):
     url = f'{GEMINI_BASE}/{model}:predict?key={GEMINI_KEY}'
     check_gemini_request(url, payload)   # raises GeminiGenerationBlocked: :predict
     resp = http.post(url, json=payload, timeout=90)
-    # JamBot Books: in-container Imagen gen (same Google generativelanguage API + key).
+    # Usage accounting: in-container Imagen gen (same Google generativelanguage API + key).
     try:
         from services.jambot_books_hook import record_provider_call
         record_provider_call('gemini', endpoint=f'/{model}:predict', op='image',

@@ -1,7 +1,7 @@
 # Booking Plugin for OpenVoiceUI
 
-Adds appointment booking to client websites and the voice agent, backed by a
-**shared [Cal.diy](https://cal.com) instance** at `cal.jam-bot.com` (Cal.com
+Adds appointment booking to client websites and the voice agent, backed by your
+**[Cal.diy](https://cal.com) instance** (Cal.com
 lineage — REST API v2, Bearer auth, HMAC-signed webhooks).
 
 ## What This Plugin Provides
@@ -9,8 +9,8 @@ lineage — REST API v2, Bearer auth, HMAC-signed webhooks).
 - **Booking canvas page** (`pages/booking.html`) — list upcoming bookings, cancel,
   and block out a whole day. All state is loaded from the server API; nothing is
   cached in the browser.
-- **Setup wizard** (`pages/booking-setup.html`) — enter the per-tenant Cal.diy API
-  key + username, test the connection, and copy the 3-line website embed snippet.
+- **Setup wizard** (`pages/booking-setup.html`) — enter your Cal.diy server URL, API
+  key and username, test the connection, and copy the 3-line website embed snippet.
 - **Backend API** (`routes/booking.py`, blueprint `booking_bp`, prefix `/api/booking`) —
   proxies the agent + canvas to Cal.diy so the API key stays server-side, plus a
   **signed webhook receiver** that fans booking events out to InkBox SMS + Twenty CRM.
@@ -19,11 +19,10 @@ lineage — REST API v2, Bearer auth, HMAC-signed webhooks).
 
 ## Architecture
 
-One shared Cal.diy instance, **one user account per client**. The OVU plugin is the
+Connect your own Cal.diy instance and account. The OVU plugin is the
 bridge: voice agent and website both go through `/api/booking/*`, and the webhook
 receiver is the single place that notifies the client and records the booking in CRM.
 
-Full spec: `docs/jambot/booking-system-cal-diy.md`.
 
 > **Cal.diy is not deployed yet.** The plugin degrades gracefully — `/api/booking/status`
 > reports `configured:false` / `reachable:false`, and proxy endpoints return a clear
@@ -35,7 +34,7 @@ Resolved per-value as: **config file** (set via the wizard) → **env var** → 
 
 | Setting | Env var | Default | Notes |
 |---------|---------|---------|-------|
-| API base URL | `CAL_API_URL` | `https://cal.jam-bot.com` | Shared instance |
+| API base URL | `CAL_API_URL` | — | Required. No requests until both URL and key are set. |
 | API key | `CAL_API_KEY` | — | Per-tenant; usually set via the wizard, not env |
 | Username | `CAL_USERNAME` | — | The tenant's Cal.diy slug |
 | (config file) | — | `uploads/.booking-config.json` | Dotfile: `/uploads/` never serves it. The legacy `uploads/booking-config.json` is read only when the dotfile is absent and is never written again |
@@ -85,10 +84,8 @@ This plugin auto-loads from the manifest scan — copy the `booking/` directory 
 On load the blueprint registers at `/api/booking/*` and the two pages are copied into
 the canvas-pages runtime and registered in the manifest.
 
-## Deploy prerequisites (not yet met)
+## Deploy prerequisites
 
-- Cal.diy deployed at `cal.jam-bot.com` (Docker, ~4GB) + DNS + nginx + SMTP.
+- A Cal.diy server you control, reachable from OpenVoiceUI.
 - One Cal.diy user account per client, with an API key and a webhook pointed at
   this plugin's `/api/booking/webhook` URL.
-
-See `docs/jambot/booking-system-cal-diy.md` for the full deploy plan.

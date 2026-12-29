@@ -194,7 +194,6 @@ export const XAIRealtimeAdapter = {
         // Tool bus — loads the capability-filtered catalog for this profile and
         // opens the job-completion stream. Must finish before _onSessionCreated
         // fires, since session.update carries the tools[] array.
-        // Spec: docs/jambot/voice-agent-tool-bus.md
         try {
             await toolBridge.init(bridge, {
                 profileId: this._config.profile_id || this._config.id || 'xai-realtime',
@@ -467,8 +466,7 @@ export const XAIRealtimeAdapter = {
             || 'You are Grok, a witty and helpful voice assistant created by xAI. Be conversational, clear, and concise.';
 
         // Tools the profile has granted. A tool absent from this array is one the
-        // model never learns exists — capability gating by omission
-        // (docs/jambot/voice-agent-tool-bus.md §4).
+        // model never learns exists — capability gating by omission.
         const tools = toolBridge.realtimeTools();
 
         if (tools.length) {

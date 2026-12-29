@@ -1083,7 +1083,7 @@ def _safe_canvas_path(base: str, user_path: str) -> Path | None:
 
 # ── Public-page asset references (default-deny for /pages/ assets) ──────────────────────────────────────────────
 # A token in page text that names a file of an embeddable type: src="a.png", url(./b.webp), srcset="c.png 2x",
-# content="https://x.jam-bot.com/pages/og.png", "/pages/sub/d.svg". Commas, quotes, parens, whitespace end a token.
+# content="https://x.example.com/pages/og.png", "/pages/sub/d.svg". Commas, quotes, parens, whitespace end a token.
 _ASSET_REF_RE = re.compile(
     r'([^\s"\'()<>,`=]+?\.(?:' + '|'.join(sorted(_CANVAS_OPEN_ASSET_EXTS, key=len, reverse=True)) + r'))'
     r'(?=[?#"\'()\s<>,`;]|$)', re.IGNORECASE)
@@ -1688,7 +1688,7 @@ def canvas_pages_proxy(path):
                     content = _inject + content
                 # Inject nav/speak helpers + auth bridge before </body>
                 _body_inject = _nav_helpers + _auth_bridge
-                # Company-system menu shell (JamBot client backend, phase 2): only for pages the
+                # Company-system menu shell (business backend, phase 2): only for pages the
                 # business registered (/api/biz/v1/registry/pages, shell != off). Injected here so
                 # the page file never changes; returns b'' for every other page and on any error.
                 try:
@@ -1794,7 +1794,6 @@ def canvas_pages_proxy(path):
                 # Non-HTML files served from canvas-pages/ — icons, JSON state,
                 # backing images, generated audio, etc. Agents update these live
                 # via the API, so caching breaks the "live updates" guarantee.
-                # See docs/jambot/no-cache-policy.md.
                 # NOTE: conditional=True is kept so range requests still work for
                 # audio/video streaming playback; only the cache headers change.
                 resp = _page.send(conditional=True)
@@ -1817,7 +1816,7 @@ def canvas_pages_proxy(path):
 def canvas_images_proxy(path):
     """Serve files from Canvas images directory.
 
-    NO-CACHE: see docs/jambot/no-cache-policy.md. Canvas images are
+    NO-CACHE: Canvas images are
     agent-updatable surfaces.
     """
     try:

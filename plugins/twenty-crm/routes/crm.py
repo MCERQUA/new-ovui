@@ -32,13 +32,16 @@ CRM_REQUEST_TIMEOUT = 10
 
 
 def _load_config() -> dict:
-    """Load CRM config from disk. Returns empty dict if not configured."""
+    """Prefer the saved workspace. Otherwise use the configured server and its key."""
     if CONFIG_FILE.is_file():
         try:
             return json.loads(CONFIG_FILE.read_text())
         except Exception as e:
             logger.warning(f"Failed to read CRM config: {e}")
-    return {}
+    url = os.environ.get("TWENTY_CRM_URL", "").strip().rstrip("/")
+    if not url:
+        return {}
+    return {"crm_url": url, "api_key": os.environ.get("TWENTY_CRM_API_KEY", "").strip()}
 
 
 def _save_config(config: dict) -> None:
@@ -219,9 +222,10 @@ def get_status():
         # Update cached test result
         config["last_test"] = test
         config["last_test_at"] = datetime.now(timezone.utc).isoformat()
-        _save_config(config)
+        if CONFIG_FILE.is_file():
+            _save_config(config)
     else:
-        result["connection"] = {"ok": False, "message": "Not configured"}
+        result["connection"] = {"ok": False, "message": "Enter your server URL and API key in CRM Setup."}
 
     return jsonify(result)
 
@@ -259,7 +263,7 @@ def get_iframe_url():
     subdomain = config.get("subdomain") or username
 
     if not crm_url:
-        return jsonify({"error": "CRM not configured", "url": ""}), 404
+        return jsonify({"error": "Enter your server URL in CRM Setup.", "url": ""}), 404
 
     # Build workspace URL: https://<subdomain>.crm.example.com
     # from base URL: https://crm.example.com

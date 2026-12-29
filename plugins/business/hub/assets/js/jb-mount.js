@@ -1,5 +1,5 @@
 /* ==========================================================================
-   jb-mount.js — mount a shared JamBot component into a Hub view.
+   jb-mount.js — mount a shared component into a Hub view.
 
    OpenVoiceUI serves a few components at /jb/v1/ that a business's own pages also use. A Hub view that
    wants one leaves a mount point in its HTML and the router calls hydrateJbMounts() after it draws:

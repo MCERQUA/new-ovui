@@ -81,7 +81,7 @@ def create_app(config_override: dict = None):
     _extra_origins = [o.strip() for o in os.getenv('CORS_ORIGINS', '').split(',') if o.strip()]
     CORS(app, origins=[
         r'^http://localhost:\d+$',
-        r'^chrome-extension://',   # JamBot Browser Companion extension
+        r'^chrome-extension://',   # Browser Companion extension
         *_extra_origins,
     ], supports_credentials=True)
 
@@ -175,7 +175,7 @@ def create_app(config_override: dict = None):
     # ── WebSocket Origin guard ────────────────────────────────────────────────
     # A WebSocket upgrade is a GET, so require_auth's CSRF guard (state-changing
     # methods only) never sees it, while the browser still attaches the
-    # __session cookie (SameSite=Lax, and every *.jam-bot.com tenant is the same
+    # __session cookie (SameSite=Lax, and every sibling subdomain is the same
     # site). Refuse the upgrade before flask_sock accepts it when the Origin's
     # host differs from the request Host. Runs whether or not Clerk is on: an
     # open local install is just as reachable from another page. A missing
@@ -253,7 +253,7 @@ def create_app(config_override: dict = None):
 
     if not _auth_enabled:
         logger.info('No CLERK_PUBLISHABLE_KEY set — auth disabled (local mode)')
-        # Hosted tenants always set CANVAS_REQUIRE_AUTH=true (JamBot .env template).
+        # Hosted tenants always set CANVAS_REQUIRE_AUTH=true.
         # If the Clerk key goes missing there (broken .host-keys.env mount),
         # the admin surface must fail CLOSED — previously it failed open and every
         # /api/admin, /api/vault and RPC-proxy endpoint became unauthenticated.
@@ -325,7 +325,7 @@ def create_app(config_override: dict = None):
             # so a signed-in browser sends __session. The /openclaw-ui WebSocket (exact path) is in
             # _PUBLIC_EXACT because it authenticates itself as an ADMIN (server.py openclaw_ui_websocket).
             '/share/capture/', # Camera Capture share portal — token-gated public access for clients
-            '/jb/',        # JamBot client-backend page SDK (/jb/v1/jb.js): a fixed JS asset served from
+            '/jb/',        # business page SDK (/jb/v1/jb.js): a fixed JS asset served from
                            # the image (routes/biz.py). The data behind it (/api/biz/) is NOT public.
             '/u/',         # Signed one-time upload links (routes/intake.py) — the TOKEN is the
                            # gate, not Clerk; GET renders the form, POST accepts the upload. Never
@@ -536,7 +536,7 @@ def create_app(config_override: dict = None):
             # same-origin iframe sends __session.
             if path.startswith('/pages/'):
                 return
-            # The JamBot Hub (routes/hub.py) gates itself with the SAME grants (this business's Clerk users or its
+            # The Business Hub (routes/hub.py) gates itself with the SAME grants (this business's Clerk users or its
             # own agent key) and sends a page navigation to /?redirect=/hub/ so sign-in comes back to the Hub.
             if path == '/hub' or path.startswith('/hub/'):
                 return

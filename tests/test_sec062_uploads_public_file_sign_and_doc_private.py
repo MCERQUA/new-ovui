@@ -345,7 +345,7 @@ def test_sign_endpoint_end_to_end_and_tamper_rejection(client, monkeypatch):
     assert client.get(f"{parts.path}?exp={int(q['exp'][0]) + 1}&sig={sig}").status_code == 401
 
     # Aliases "file" and "ttl", boundary TTLs (1s and 30d), and internal host base URL
-    monkeypatch.setenv("JAMBOT_TENANT", "tenant-synth")
+    monkeypatch.setenv("DOMAIN", "photos.example.org")
     r2 = client.post(
         "/api/uploads/sign",
         json={"file": "brand/banner.webp", "ttl": 300},
@@ -354,7 +354,7 @@ def test_sign_endpoint_end_to_end_and_tamper_rejection(client, monkeypatch):
     assert r2.status_code == 200
     d2 = r2.get_json()
     assert d2["path"] == "brand/banner.webp" and d2["ttl_s"] == 300
-    assert d2["url"].startswith("https://tenant-synth.jam-bot.com/uploads/brand/banner.webp?exp=")
+    assert d2["url"].startswith("https://photos.example.org/uploads/brand/banner.webp?exp=")
 
     assert client.post("/api/uploads/sign", json={"path": "email-logo.jpg", "ttl_s": 1}, headers=hdr).status_code == 200
     assert client.post(

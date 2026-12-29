@@ -12,14 +12,14 @@ window.addEventListener('unhandledrejection', function(e) {
 });
 
 const SEO = {
-  // Auto-detect API: plugin route (OpenVoiceUI) vs social dashboard (JamBot standalone)
+  // Auto-detect API: plugin route (OpenVoiceUI) vs social dashboard (standalone)
   API: (function() {
     // If running inside OpenVoiceUI (canvas page), use plugin route
     if (window.location.pathname.indexOf('/pages/') !== -1 || document.querySelector('meta[name="seo-api-base"]')) {
       var meta = document.querySelector('meta[name="seo-api-base"]');
       return meta ? meta.content : '/api/seo-platform';
     }
-    // Standalone / JamBot deployment
+    // Standalone / hosted deployment
     return '/social-api/api/seo';
   })(),
   TENANT: window.location.hostname.split('.')[0],

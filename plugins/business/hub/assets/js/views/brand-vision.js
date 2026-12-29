@@ -62,7 +62,7 @@ function renderOverviewTab(d) {
   </div>
 
   ${block({
-    title: 'What JamBot is',
+    title: 'About the business',
     icon: 'lightbulb',
     body: `
       ${ov.one_paragraph_definition ? `

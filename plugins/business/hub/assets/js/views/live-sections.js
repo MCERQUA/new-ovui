@@ -1,12 +1,12 @@
 /* LIVE SECTIONS — Customers, Payments and Team for a real business on its own address
-   (https://<tenant>.jam-bot.com/hub/). Reads /api/biz/v1 collections (contact, job, invoice,
+   (/hub/). Reads /api/biz/v1 collections (contact, job, invoice,
    payment, person) and the hub summary, same-origin with the owner's Clerk session.
 
    Three states only, everywhere: real data · "Nothing here yet" (measured, none recorded) ·
    "Can't show this right now" with the reason (could not read) — plus "isn't connected yet" for
    parts with no system behind them (payment links, payouts, team chat, shared files).
    The fixture views in customers.js / payments.js / team.js are unchanged and still drive the
-   jamdash.jam-bot.com design sandbox. Buttons that would write are not shown here: the Hub
+   design sandbox. Buttons that would write are not shown here: the Hub
    reads; changes are made through the business's agent until write flows are built. */
 
 import { pageHead, tiles, block, table, rows, pill, filterbar, note, esc, grid, icon,

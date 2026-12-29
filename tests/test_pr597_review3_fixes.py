@@ -1,7 +1,7 @@
 """Review 3 of PR #597: the fixes for B2 (conversation image sidecar) and B3 (booking
 plugin temp files) keep the legitimate behaviour and refuse the planted symlinks.
 
-The reviewer's probes (tests/test_zz_review3_*.py) assert the attack fails; these assert
+The reviewer's probes (see the companion regression tests) assert the attack fails; these assert
 the feature still works with the SAME uploads dir the server uses (the probes point the
 request outside the real uploads mount, which the fix refuses outright).
 """

@@ -1,5 +1,5 @@
 /*
- * jb.js — the JamBot client-backend SDK, contract v1.
+ * jb.js — the business SDK, contract v1.
  *
  *   <script src="/jb/v1/jb.js"></script>
  *
@@ -113,7 +113,7 @@
 
     health: function () { return call('GET', '/health'); },
     /**
-     * The JamBot Hub overview in one call (read-only): for each section (customers, jobs, money, team,
+     * The Business Hub overview in one call (read-only): for each section (customers, jobs, money, team,
      * inventory, leads, seo, site) -> { label, verdict: 'ok'|'warn'|'bad'|'unknown', reason, state, counts,
      * last_activity }, plus overall. 'unknown' means not measured: show it as unknown, never as zero.
      */

@@ -402,11 +402,6 @@ SPAWN_ALLOWLIST = {
     'app/plugins/registry.py::_get_git_sha::subprocess.check_output':
         '(a) public: /checkpoints/snapshot, /registry/debug. fixed `git rev-parse HEAD`, fixed '
         'cwd, env=minimal_env(); the caller\'s repo/registry values never reach argv',
-    'app/admin/host_broker.py::queue_vision_task_legacy::subprocess.run':
-        '(a) agent (image upload) but only on a legacy non-broker tenant with a docker socket '
-        '(none on the fleet: RESTART_VIA_BROKER=1, no socket): fixed docker-exec argv, the '
-        'subject passed as "$1" (never spliced into the shell) and pre-validated '
-        '[A-Za-z0-9._-]; env=minimal_env()',
     'app/admin/update_manager.py::UpdateManager._git::subprocess.run':
         '(a) agent via /api/version/preview: fixed `git` subcommands chosen by the code, refs '
         'from git/GitHub, no shell, env=minimal_env()',
@@ -504,7 +499,6 @@ def test_agent_reachable_spawns_scrub_env():
         _START: ('run_command', 'get_version', 'local_stt'),
         'plugins/music/audio_clips.py': ('_encode_mp3_with_silence', '_mp3_duration_ms'),
         'app/plugins/registry.py': ('_get_git_sha',),
-        'app/admin/host_broker.py': ('queue_vision_task_legacy',),
         'plugins/music/quick_cues.py': ('_analyse', 'available'),
         'app/admin/update_manager.py': ('_git',),
         'app/talk/voices/qwen3_gpu_provider.py': ('_measure_duration', '_transcode_for_wire',

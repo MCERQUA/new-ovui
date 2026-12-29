@@ -1,4 +1,4 @@
-/* hub-auth.js — keeps the JamBot Hub signed in on the business's own hostname (OpenVoiceUI-owned, not vendored).
+/* hub-auth.js — keeps the Business Hub signed in on the business's own hostname (OpenVoiceUI-owned, not vendored).
  *
  * The Hub reads /api/biz/v1 with the same-origin Clerk `__session` cookie. Clerk session tokens live ~60 s,
  * so, exactly like the OpenVoiceUI shell (web/main.js _syncSessionCookie), this loads Clerk on the page and

@@ -1,4 +1,4 @@
-"""plugins/business/biz_routes.py — the JamBot client backend API (/api/biz/v1) and the page SDK (/jb/v1/jb.js).
+"""plugins/business/biz_routes.py — the business backend API (/api/biz/v1) and the page SDK (/jb/v1/jb.js).
 
 Every client page, dashboard or company app reads and writes business data through
 this one API (Rule Book mikes-decisions/client-apps-use-the-common-backend). The
@@ -12,7 +12,7 @@ Auth (in addition to app.py require_auth):
          agent writes must carry source = {channel, ref, confidence, words}
   A presented but wrong X-Agent-Key is 403, never a fall-through.
   staff surface (host rulings H4 + R1, rules 1.4.0): a SEPARATE origin, BIZ_STAFF_ORIGIN
-         (https://crt-staff-<tenant>.jam-bot.com), that serves only the platform staff pages, their API and
+         (https://crt-staff-<tenant>.example.com), that serves only the platform staff pages, their API and
          jb.js. Signed in there with a Clerk JWT whose azp IS that origin -> httpOnly __Host-jb_staff cookie;
          every write there also carries the page's token (X-JB-Staff-Surface). Where the risk-transfer pack
          is on, crt_* and /crt/... are written only there (403 staff_surface_required elsewhere); contact,
@@ -20,7 +20,7 @@ Auth (in addition to app.py require_auth):
          the staff surface (the verdict counts only staff-surface person-writes).
 
 GET    /api/biz/v1/health
-GET    /api/biz/v1/hub/summary             the JamBot Hub overview: per-section counts + verdicts (read-only)
+GET    /api/biz/v1/hub/summary             the Business Hub overview: per-section counts + verdicts (read-only)
 GET    /api/biz/v1/money/balances          per invoice: what is still owed, or "check" (read-only)
 GET    /api/biz/v1/brand-kit               the business's Brand Kit from uploads/ (read-only, metered)
 GET    /api/biz/v1/feed                    the client feed (plugins/business/biz_feed.py): ?view=needs|recent|favorites|done|all
@@ -197,7 +197,7 @@ def _schema_error(exc: SchemaError):
 # A page the tenant's agent can write (canvas-pages) runs in the staff browser on the tenant origin, and OVU's
 # canvas auth bridge hands that page the staff member's live Clerk JWT (gate-4 re-check #4, R1). So nothing a
 # canvas-origin script holds may person-write where the risk-transfer verdict reads person-writes:
-#   * The staff surface is a SEPARATE origin (BIZ_STAFF_ORIGIN, e.g. https://crt-staff-<tenant>.jam-bot.com).
+#   * The staff surface is a SEPARATE origin (BIZ_STAFF_ORIGIN, e.g. https://crt-staff-<tenant>.example.com).
 #     On that Host this app serves ONLY the platform staff pages (from the image), their JSON API and
 #     /jb/v1/jb.js -- never a canvas page, /openclaw-ui/, /uploads/ or anything the agent can influence.
 #   * Signing in there: a Clerk session JWT whose `azp` (authorized party) IS the staff origin. Clerk sets
@@ -229,7 +229,7 @@ _secrets: dict = {}
 # `so` without `_mac` is an error, so that forgetting it cannot bring the staff secret there.
 
 def staff_origin(setting: str = 'BIZ_STAFF_ORIGIN') -> str | None:
-    """The configured staff origin ('https://crt-staff-<tenant>.jam-bot.com'), or None (no staff surface)."""
+    """The configured staff origin ('https://crt-staff-<tenant>.example.com'), or None (no staff surface)."""
     raw = (os.getenv(setting) or '').strip().rstrip('/')
     if not raw:
         return None
@@ -803,7 +803,7 @@ def health():
 
 @biz_bp.get(f'{API}/hub/summary')
 def hub_summary():
-    """The JamBot Hub's one-call overview: per section counts, last activity and a verdict.
+    """The Business Hub's one-call overview: per section counts, last activity and a verdict.
 
     Tenant = this store's (env + meta.tenant); a dev sandbox key gets its sandbox, and its
     read-through sections say they are not shown. Contract: plugins/business/biz/hub.py docstring.
@@ -916,7 +916,7 @@ def autonomy_status():
 
 @biz_bp.get(f'{API}/brand/vision')
 def brand_vision():
-    """Read-only JamBot internal brand/vision/journey view (Step 1, host 494, test-dev only).
+    """Read-only internal brand/vision/journey view (Step 1, host 494, test-dev only).
 
     Tenant comes strictly from g.biz_store.tenant (server-side JAMBOT_TENANT; any caller
     tenant query/header/form/JSON param is refused with 400). Reads ONLY this container's

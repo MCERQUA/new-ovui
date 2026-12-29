@@ -16,7 +16,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Source-commit provenance — readable via `docker inspect` so the drift detector
 # reads the baked commit directly instead of guessing (closes ovui_commit_drift).
-# Passed by jambot-build-images.sh as: --build-arg SOURCE_COMMIT=$(git rev-parse --short HEAD)
+# Pass the source revision at build time with: --build-arg SOURCE_COMMIT=$(git rev-parse --short HEAD)
 #
 # Declared AFTER the apt/pip layers on purpose: every RUN that follows an ARG
 # sees it as an env var, so a per-build value declared above them changes their

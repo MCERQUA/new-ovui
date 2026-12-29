@@ -573,7 +573,7 @@ class ResembleProvider(CloneCapableTTSProvider):
         elapsed = int((time.time() - t) * 1000)
         logger.info(f"[Resemble] Generated {len(audio_bytes)} bytes in {elapsed}ms")
 
-        # JamBot Books: Resemble synthesis uses httpx but its client isn't an
+        # Usage accounting: Resemble synthesis uses httpx but its client isn't an
         # SDK we attach() to, so record the call explicitly (file-drop leg).
         try:
             from services.jambot_books_hook import record_provider_call

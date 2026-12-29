@@ -2,7 +2,7 @@
    Live mode reads tenant-scoped /api/biz/v1/payment, /cost_entry and /invoice
    records with honest empty states when zero records exist (never fake $0 green).
    Accounting/POS sync (QuickBooks/Xero) remains an optional connector card.
-   Distinct from Account > Billing, which is JamBot's own subscription billing. */
+   Distinct from Account > Billing, which is subscription billing. */
 
 import { pageHead, tiles, block, empty, icon, table, pill, note, liveBody, failed, partFailed, esc } from '../ui.js';
 import { connectorCard, resolveConnectorState } from '../connector-card.js';

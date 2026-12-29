@@ -630,7 +630,7 @@ def invite_sent(connector_id: str):
         prefix='inv',
         subject_slug=f'connector-invite-{connector_id}',
         body_note=(
-            f'The business owner clicked "I sent the invite" for connector "{connector_id}" in JamBot Hub.\n'
+            f'The business owner clicked "I sent the invite" for connector "{connector_id}" in Business Hub.\n'
             'Please verify access and confirm in the Hub.'
         ),
     )
@@ -694,7 +694,7 @@ def request_connect(connector_id: str):
         prefix='req',
         subject_slug=f'connector-request-{connector_id}',
         body_note=(
-            f'The business owner clicked "Connect" for "{label}" (connector_id: {connector_id}) in JamBot Hub.\n'
+            f'The business owner clicked "Connect" for "{label}" (connector_id: {connector_id}) in Business Hub.\n'
             'Please guide the owner through connecting this integration and confirm once active.'
         ),
     )

@@ -1,4 +1,4 @@
-"""Trade/business packs for the JamBot client backend (design section 6, amendment 2026-11-17).
+"""Trade/business packs for the business backend (design section 6, amendment 2026-11-17).
 
 A pack ships centrally in the image (plugins/business/schemas/packs/<name>/) and a business turns it
 on; a business never invents one. Turning a pack on is additive and is never undone (data

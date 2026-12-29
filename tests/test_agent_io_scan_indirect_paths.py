@@ -1,13 +1,4 @@
-"""Review 4 of PR #597 (non-author): blind spots of tests/agent_io_scan.py at 47d88bf,
-beyond review 3's 23.
-
-Each case is a tiny synthetic module that opens/writes/deletes/spawns BY NAME on a path
-under an agent-writable root -- what the guard promises to "classify or fail closed".
-Every test asserts the guard FLAGS it, so a FAIL is a blind spot. COVERED_* cases are
-forms the brief asked about that the guard already catches (they must PASS; they prove
-the harness discriminates). None of the blind-spot forms exists in the tree at 47d88bf
-(grep in the review doc): these are regression gaps, not live leaks.
-"""
+"""Check indirect paths, formatted names and process calls in the I/O scanner."""
 from pathlib import Path
 
 import pytest

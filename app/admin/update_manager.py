@@ -14,7 +14,7 @@ Instead of a blind `git pull`, this module:
 Works in ALL deployment scenarios:
   - Native / self-hosted (git repo on disk)
   - Docker single-user
-  - Docker multi-tenant (JamBot)
+  - Docker multi-tenant
   - Pinokio
 
 Usage from server.py:

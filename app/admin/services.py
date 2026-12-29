@@ -91,7 +91,7 @@ _STT_STATIC = {
     'whisper': {
         'name': 'Parakeet TDT 0.6B v3 (local)', 'source': 'builtin',
         'creds': [], 'app_uses': False,     # src/app.js has no case for it yet
-        'note': 'Shared on-box STT via jambot-parakeet:8770 (/api/stt/local). '
+        'note': 'Local speech service (/api/stt/local). '
                 'No API key, no per-call cost, audio stays on the server. '
                 'Falls back to in-process faster-whisper only if that service '
                 'is unreachable AND the package is installed. '
@@ -106,10 +106,9 @@ _STT_STATIC = {
 
 
 def _current_username() -> str:
-    domain = os.getenv('DOMAIN', '')
-    if domain and '.jam-bot.com' in domain:
-        return domain.split('.')[0]
-    return os.getenv('VAULT_USERNAME', 'default')
+    # The status panel must use the same account as the vault routes.
+    from app.keys.vault import resolve_vault_tenant
+    return resolve_vault_tenant(allow_default=True)
 
 
 def _env_present(name: str) -> bool:

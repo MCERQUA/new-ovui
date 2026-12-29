@@ -1,13 +1,4 @@
-"""Review 3 of PR #597 (non-author): /api/conversation image_path -> .image-intel sidecar.
-
-The handler takes a request-supplied absolute image_path, resolve()s it, checks only that a
-component is named 'uploads', then reads and WRITES `<img parent>/.image-intel/<img name>.json`
-BY NAME. uploads/ is agent-writable, so the agent plants `uploads/.image-intel -> <any dir
-the server can write>` (static symlink, no race) and the server overwrites `<dir>/<name>.json`.
-
-The AST guard never sees it: image_path comes from the request, not from a ROOT_NAMES root.
-Asserts the SAFE outcome: a FAIL means the attack worked.
-"""
+"""Conversation image metadata must stay inside the approved upload directory."""
 import json
 from pathlib import Path
 

@@ -1,7 +1,6 @@
 """
 Durable job store for async voice-agent tools.
 
-Spec: docs/jambot/voice-agent-tool-bus.md §3
 
 A `server_async` tool (generate_song, code_task) must NOT block the voice
 conversation. It writes a job here, returns {job_id, status: "dispatched"}

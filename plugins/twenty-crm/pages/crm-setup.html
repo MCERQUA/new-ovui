@@ -749,6 +749,7 @@ textarea.field-input {
     fetch('/api/crm/config')
       .then(function(r) { return r.json(); })
       .then(function(data) {
+        if (data.crm_url) crmUrlInput.value = data.crm_url;
         if (data.configured) {
           currentConfig.classList.add('visible');
           currentConfigDetail.innerHTML =
@@ -757,7 +758,6 @@ textarea.field-input {
             'API Key: <span>' + (data.api_key_preview || '?') + '</span>';
 
           // Pre-fill fields
-          if (data.crm_url) crmUrlInput.value = data.crm_url;
           if (data.subdomain) subdomainInput.value = data.subdomain;
           savedCrmUrl = data.crm_url || '';
           savedSubdomain = data.subdomain || data.username || '';

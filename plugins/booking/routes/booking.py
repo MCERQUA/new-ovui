@@ -1,7 +1,7 @@
 """
 routes/booking.py — Booking (Cal.diy) Blueprint
 
-Bridges OpenVoiceUI to the shared Cal.diy instance at cal.jam-bot.com.
+Bridges OpenVoiceUI to your Cal.diy instance.
 Cal.diy is Cal.com-lineage: REST API v2 with Bearer auth, webhooks signed
 with HMAC-SHA256 in the `x-cal-signature-256` header.
 
@@ -9,7 +9,6 @@ All endpoints are prefixed `/api/booking/`. The canvas pages and the voice
 agent skill call THESE routes — never Cal.diy directly — so the per-tenant
 API key stays server-side.
 
-Architecture: docs/jambot/booking-system-cal-diy.md
   - ONE shared Cal.diy instance, one user account per client.
   - The webhook receiver fans out BOOKING_* events to InkBox SMS + Twenty CRM.
 
@@ -19,10 +18,8 @@ Config resolution order (per value):
      UPLOADS_DIR/booking-config.json read when neither exists) — set via the
      setup wizard, survives container restarts (bind-mounted volume).
   2. Environment variable (CAL_API_KEY / CAL_API_URL / CAL_USERNAME).
-  3. Hard default (CAL_API_URL only → https://cal.jam-bot.com).
 
-The Cal.diy service is NOT deployed yet. Every endpoint degrades gracefully:
-when no API key is configured, status reports configured=false and the proxy
+When the API URL or key is missing, status reports configured=false and the proxy
 endpoints return a clear 503 "not configured" instead of crashing.
 
 Endpoints registered:
@@ -65,8 +62,7 @@ booking_bp = Blueprint("booking", __name__)
 # time so the setup wizard can change things without a container restart)
 # ---------------------------------------------------------------------------
 
-# Public default so the plugin is usable the moment Cal.diy is deployed.
-CAL_API_URL_DEFAULT = os.environ.get("CAL_API_URL", "https://cal.jam-bot.com").rstrip("/")
+CAL_API_URL_DEFAULT = os.environ.get("CAL_API_URL", "").strip().rstrip("/")
 CAL_API_KEY_ENV = os.environ.get("CAL_API_KEY", "")
 CAL_USERNAME_ENV = os.environ.get("CAL_USERNAME", "")
 # Webhook signing secret. Shared per-tenant secret registered with Cal.diy when
@@ -93,12 +89,7 @@ CAL_API_VERSION = os.environ.get("CAL_API_VERSION", "2024-08-13")
 CONFIG_PATH = UPLOADS_DIR / ".booking-config.json"
 LEGACY_CONFIG_PATH = UPLOADS_DIR / "booking-config.json"
 WEBHOOK_LOG_PATH = UPLOADS_DIR / ".booking-events.jsonl"
-# Outbound notify requests are dropped here for a host-side cron to drain and
-# send via InkBox — OVU containers do NOT have <mesh-root> mounted (only
-# openclaw does), so the usual broker-queue-under-agent-mesh pattern doesn't
-# reach from here. UPLOADS_DIR is bind-mounted and host-globbable instead:
-# scripts/booking-sms-notify-drain.sh globs
-# <clients-root>/*/openvoiceui/uploads/.booking-notify-queue/*.json fleet-wide.
+# Optional host workers can drain notification requests from this private directory.
 NOTIFY_QUEUE_DIR = UPLOADS_DIR / ".booking-notify-queue"
 # The webhook signing secret lives in its OWN dotfile, never in booking-config.json:
 # routes/static_files.py serve_upload refuses every dotfile in every UPLOADS_AUTH_MODE,
@@ -311,7 +302,7 @@ def _save_webhook_secret(value: str) -> None:
 
 def _api_url() -> str:
     cfg = _load_config()
-    return (cfg.get("api_url") or CAL_API_URL_DEFAULT).rstrip("/")
+    return (cfg.get("api_url") or CAL_API_URL_DEFAULT).strip().rstrip("/")
 
 
 def _api_key() -> str:
@@ -360,12 +351,12 @@ def _cal_headers(json_body: bool = False) -> dict:
 
 
 def _not_configured():
-    """Standard 503 payload when no API key is set yet."""
+    """Standard 503 payload when the URL or key is missing."""
     return jsonify({
         "ok": False,
         "configured": False,
         "error": "Booking is not configured. Open Booking Setup and enter your "
-                 "Cal.diy API key and username.",
+                 "Cal.diy server URL, API key and username.",
     }), 503
 
 
@@ -375,7 +366,7 @@ def _proxy(method: str, path: str, *, params=None, json_body=None):
     Returns a (flask_response, status_code) tuple. Degrades to a clear error
     when unconfigured or when Cal.diy is unreachable (service not deployed).
     """
-    if not _api_key():
+    if not _api_url() or not _api_key():
         return _not_configured()
 
     url = f"{_api_url()}{path}"
@@ -417,7 +408,7 @@ def _proxy(method: str, path: str, *, params=None, json_body=None):
 def status():
     """Report whether booking is configured and whether Cal.diy is reachable."""
     key = _api_key()
-    configured = bool(key)
+    configured = bool(_api_url() and key)
     out = {
         "configured": configured,
         "api_url": _api_url(),
@@ -426,7 +417,7 @@ def status():
     }
     if not configured:
         out["reachable"] = False
-        out["note"] = "No Cal.diy API key set. Configure it in Booking Setup."
+        out["note"] = "Enter your Cal.diy server URL and API key in Booking Setup."
         return jsonify(out)
 
     # Light reachability probe — list one booking. Any HTTP answer (even 401)
@@ -653,8 +644,7 @@ def crm_record(event_type: str, payload: dict) -> None:
 
     TODO(Twenty): create/update a Person from the attendee, then log an Activity
     on BOOKING_CREATED (and a note on CANCELLED/RESCHEDULED). Use TWENTY_CRM_API_KEY
-    against https://crm.jam-bot.com/rest (see agent/skills/crm/SKILL.md). One-way only:
-    we write into OUR shadow CRM, never the client's own system.
+    against the configured Twenty CRM server.
     """
     logger.info("booking: crm_record stub — %s (TODO: wire Twenty CRM)", event_type)
 
@@ -764,7 +754,7 @@ def get_config():
     """Return the saved config with the API key + webhook secret masked."""
     cfg = _load_config()
     return jsonify({
-        "configured": bool(_api_key()),
+        "configured": bool(_api_url() and _api_key()),
         "api_url": _api_url(),
         "username": _username(),
         "api_key_masked": _mask(_api_key()),
@@ -818,7 +808,7 @@ def save_config():
         logger.error("booking: cannot save config: %s", e)
         return jsonify({"ok": False, "error": str(e)}), 500
 
-    return jsonify({"ok": True, "configured": bool(_api_key())})
+    return jsonify({"ok": True, "configured": bool(_api_url() and _api_key())})
 
 
 # ---------------------------------------------------------------------------
@@ -836,7 +826,7 @@ def manage_info():
     cfg = _load_config()
     base = _api_url().rstrip("/")
     user = _username()
-    provisioned = bool(user)
+    provisioned = bool(base and user)
     return jsonify({
         "provisioned": provisioned,
         "username": user,
@@ -844,7 +834,7 @@ def manage_info():
         "booking_url": f"{base}/{user}" if provisioned else "",
         "event_url": f"{base}/{user}/30min" if provisioned else "",
         "embed_base": base,
-        "login_url": f"{base}/auth/login",
+        "login_url": f"{base}/auth/login" if base else "",
         "cal_login_email": cfg.get("cal_login_email", ""),
         "cal_login_password": cfg.get("cal_login_password", ""),
         "provisioned_at": cfg.get("provisioned_at", ""),

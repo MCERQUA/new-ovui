@@ -7,8 +7,7 @@ agent's own identity — so the Mac knows the client/brand. The Mac generates vi
 status marker the page polls here.
 
 This route only OWNS the order record + status read-back. It deliberately does NOT touch the
-mesh queue (OVU has no mesh mount) — the voice agent is the bridge, per the confirmed contract
-in docs/jambot/grid-creator-spec.md.
+mesh queue (OVU has no mesh mount) — the voice agent is the bridge.
 
 Order/status files live UNDER the uploads/ dir — the one runtime subdir that is bind-mounted
 to the host (`<clients-root>/<t>/openvoiceui/uploads/`) AND is world-writable (drwxrwxrwx), so

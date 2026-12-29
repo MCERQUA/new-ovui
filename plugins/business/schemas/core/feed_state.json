@@ -65,5 +65,5 @@
   },
   "system": true,
   "staff_only": true,
-  "description": "What the owner did to a feed card (favorite, folders, read, done, approve). The cards themselves are a projection of other records and are never stored; only this state is. A person's session writes it, never an agent key (staff_only). One row per acted-on card; history is the activity log. Feed app phase 2 (docs/jambot/feed-app-system-overview.md section 8)."
+  "description": "What the owner did to a feed card (favorite, folders, read, done, approve). The cards themselves are a projection of other records and are never stored; only this state is. A person's session writes it, never an agent key (staff_only). One row per acted-on card; history is the activity log. Feed app phase 2."
 }

@@ -2,7 +2,6 @@
 # Voice Agent Tool Catalog — THE single source of truth for the tool surface
 # ═══════════════════════════════════════════════════════════════════════════
 #
-# Spec: docs/jambot/voice-agent-tool-bus.md
 # Framework: future-dev-plans/17-MULTI-AGENT-FRAMEWORK.md
 #
 # Three projections are GENERATED from this file by app/connect/tool_catalog.py:
@@ -273,7 +272,7 @@ tools:
   # ═════════════════════════════════════════════════════════════════════════
   # THE reason this bus exists. The voice agent does no coding itself; it hands
   # a brief to a CLI agent on the server and reports the conclusion when it
-  # lands. See docs/jambot/voice-agent-tool-bus.md §3 and §4.
+  # lands.
 
   - name: code_task
     description: >-

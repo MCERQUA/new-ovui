@@ -38,7 +38,7 @@ and `map(Path.unlink, ps)`; `io.FileIO`; `getattr(<path>, 'write_text')(x)`; `a.
 `a.rel` of an Anchored; a `dir_fd=` call is exempt only when dir_fd is not None and the
 path is a bare name, `<x>.name` or a '/'-free constant; only a MODULE-level def/assignment
 named `open` shadows the builtin. Still open (follow-ups, probes in
-tests/test_zz_review4_guard_blindspots.py fail on them): taint through class/instance
+tests/test_agent_io_scan_indirect_paths.py fail on them): taint through class/instance
 attributes and function-level `global` assignments, `%`/`.format` path strings,
 `tempfile.*(dir=...)`, and `exec`/`eval` as spawns.
 

@@ -322,7 +322,7 @@ def _writable_path(rel: str):
         return None
     # Voice-clone seam state (policy now; codes/consent/audit later) lives in
     # VOICE_CLONES_DIR/_seam and is admin-written, never edited through the
-    # workspace file API (docs/jambot/ovu-voice-clone-seam-spec.md).
+    # workspace file API.
     if prefix == 'Voice-Clones' and inner.parts:
         from app.files.paths import VOICE_CLONE_SEAM_DIR
         if inner.parts[0] == VOICE_CLONE_SEAM_DIR.name:
@@ -600,8 +600,7 @@ def raw_file():
         return jsonify({'error': f'File too large ({size // (1024*1024)} MB). Max is 20 MB.'}), 413
 
     try:
-        # NO-CACHE: workspace files are agent-edited continuously. See
-        # docs/jambot/no-cache-policy.md.
+        # NO-CACHE: workspace files are agent-edited continuously.
         resp = _ws(rel).send(conditional=True)   # one no-follow open
         if resp is None:
             return jsonify({'error': 'File not found'}), 404

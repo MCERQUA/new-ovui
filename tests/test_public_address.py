@@ -44,7 +44,7 @@ def test_the_agent_inside_gets_the_address_of_the_settings(monkeypatch, inside):
 
 def test_the_order_of_the_settings(monkeypatch):
     monkeypatch.setenv('JAMBOT_TENANT', 'tenant-a')
-    assert asked_on(INSIDE) == 'https://tenant-a.jam-bot.com'
+    assert asked_on(INSIDE) == INSIDE
     monkeypatch.setenv('DOMAIN', 'https://Shop.example.com/')
     assert asked_on(INSIDE) == 'https://shop.example.com'
     monkeypatch.setenv('OVU_PUBLIC_BASE_URL', 'https://fixed.example.com/')
@@ -56,7 +56,7 @@ def test_the_order_of_the_settings(monkeypatch):
 def test_a_domain_that_is_no_address_is_left_out(monkeypatch, useless):
     monkeypatch.setenv('DOMAIN', useless)
     monkeypatch.setenv('JAMBOT_TENANT', 'tenant-a')
-    assert asked_on(INSIDE) == 'https://tenant-a.jam-bot.com'
+    assert asked_on(INSIDE) == INSIDE
 
 
 @pytest.mark.parametrize('local', ['http://localhost:5001', 'http://192.168.1.10:5001', 'http://[::1]:5001'])
@@ -95,3 +95,13 @@ def test_no_route_puts_an_address_together_by_itself():
     found = [f'{p.relative_to(ROOT)}:{n}' for d in ('routes', 'services', 'plugins') for p in sorted((ROOT / d).rglob('*.py'))
              if p.name != 'public_address.py' for n, line in enumerate(p.read_text().splitlines(), 1) if own.search(line)]
     assert found == []
+
+
+def test_admin_status_uses_the_vault_identity_even_with_an_unrelated_host(monkeypatch):
+    from app.admin.services import _current_username
+    monkeypatch.setenv('JAMBOT_TENANT', 'shop')
+    monkeypatch.setenv('VAULT_USERNAME', 'fallback')
+    monkeypatch.setenv('DOMAIN', 'portal.example.org')
+    for host in ('portal.example.org', 'another.example.org', 'portal.example.org.evil.example'):
+        with Flask(__name__).test_request_context('/', base_url='https://' + host):
+            assert _current_username() == 'shop'

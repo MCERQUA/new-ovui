@@ -1,7 +1,7 @@
 """Read-only per-business spam-reduction checklist slice reader (host 444).
 
 Reads ONLY this container's own Anchored ``db/feed-inbound/spam-checklist.json``
-slice (written host-side from ``docs/jambot/client-spam-reduction-checklist.md``
+slice (written host-side from ``the spam reduction checklist``
 plus this tenant's own measured ``spam-audit-*.json``).
 
 Fail-closed invariants:
@@ -88,7 +88,7 @@ def read_spam_checklist(store) -> tuple[str, dict[str, Any] | None, str | None]:
     payload: dict[str, Any] = {
         'schema': SLICE_SCHEMA,
         'tenant': store.tenant,
-        'source': str(raw.get('source') or 'docs/jambot/client-spam-reduction-checklist.md'),
+        'source': str(raw.get('source') or 'the spam reduction checklist'),
         'as_of': str(raw.get('as_of') or ''),
         'audit_date': raw.get('audit_date'),
         'measured': bool(raw.get('measured', False)),
