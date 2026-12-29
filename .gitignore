@@ -32,9 +32,6 @@ server.log
 *.log
 
 # Databases
-runtime/usage.db
-runtime/usage.db-shm
-runtime/usage.db-wal
 *.db-shm
 *.db-wal
 
@@ -42,11 +39,6 @@ runtime/usage.db-wal
 .device-identity.json
 
 # Sensitive / private
-runtime/known_faces/*
-!runtime/known_faces/.gitkeep
-runtime/faces/*.html
-runtime/faces/*.bak
-runtime/face-manifest.json
 agent_config_backup.json
 docs/agent-snapshot-*.json
 TOOLS.md
@@ -70,28 +62,11 @@ job_runner.log
 *.pkl
 refactor-state/
 
-# Runtime / private
-runtime/.active-profile
-runtime/.voice-session-counter
+# Everything the app writes while it runs: keys, voices, faces, uploads, talks, databases. Never commit it.
+# The ten starter files in runtime/workspace are tracked already; a new one needs `git add -f`.
+/runtime/
 face_owners.json
 agent_config_backup.json
-runtime/generated_music/*
-runtime/music/*.mp3
-runtime/canvas-pages/*.html
-runtime/canvas-pages/*.bak
-runtime/uploads/*
-runtime/transcripts/*
-!runtime/uploads/.gitkeep
-!runtime/transcripts/.gitkeep
-!runtime/generated_music/.gitkeep
-!runtime/canvas-pages/.gitkeep
-!runtime/music/.gitkeep
-runtime/canvas-manifest.json
-runtime/canvas-manifest.bak
-# server-private state (upload-grant signing key, event logs) and voice-tool timing logs:
-# written at runtime, never source. A bare `python3 server.py` or a test run creates them.
-runtime/.server-private/
-runtime/voice-tool/
 
 # Plugins — catalog stubs (plugin.json + README.md) are tracked so they
 # show up in the repo and admin panel.  Installed code is NOT tracked —
