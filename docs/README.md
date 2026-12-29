@@ -11,7 +11,7 @@
 **How it works:** [structure](how-it-works/structure.md) · [core and plugins](how-it-works/core-and-plugins.md) · [the agent in tmux](how-it-works/agent-in-tmux.md) ·
 [storage](how-it-works/storage.md) · [workspace](how-it-works/workspace.md) · [architecture in detail](how-it-works/architecture.md) · [vision](how-it-works/vision.md)
 
-**Extend:** [plugins](extending/plugin-system.md) · [pages](extending/building-canvas-pages.md) ·
+**Extend:** [plugins](extending/plugin-system.md) · [pages](extending/building-canvas-pages.md) · [which page belongs where](extending/pages-and-plugins.md) ·
 [faces](extending/building-face-plugins.md) · [helpers for the board](../plugins/jamflow/MAKE-A-HELPER.md)
 
 **Look up:** [API](reference/api.md) · [what the agent can do on the screen](reference/agent-tags.md) · [skills](reference/skills.md)
