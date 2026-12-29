@@ -15,7 +15,7 @@ import logging
 import os
 import signal
 import threading
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, has_app_context, jsonify, request
 
 from app.plugins.plugins import (
     get_installed_plugins,
@@ -35,8 +35,11 @@ plugins_bp = Blueprint("plugins", __name__)
 
 @plugins_bp.route("/api/plugins", methods=["GET"])
 def list_installed():
-    """Return all installed plugins with status."""
+    """Return all installed plugins with status and hook bind errors."""
     plugins = get_installed_plugins()
+    hook_failures = (
+        current_app.extensions.get("plugin_hook_failures", {}) if has_app_context() else {}
+    )
     return jsonify({
         "plugins": [
             {
@@ -53,6 +56,7 @@ def list_installed():
                 "has_container": bool(
                     p.get("lifecycle", {}).get("post_install", {}).get("requires_container")
                 ),
+                "hook_errors": list(hook_failures.get(p.get("id"), [])),
             }
             for p in plugins
         ]

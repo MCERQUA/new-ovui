@@ -75,16 +75,6 @@ def create_app(config_override: dict = None):
     # same Sock instance through app.extensions instead of a server.py import.
     app.extensions['ovu_sock'] = sock
 
-    # Configure CORS — allow your production domain and any localhost port for dev
-    # Anchored regex prevents partial matches like http://localhostX.evil.com
-    # Add extra origins via CORS_ORIGINS env var (comma-separated, e.g. https://yourdomain.com)
-    _extra_origins = [o.strip() for o in os.getenv('CORS_ORIGINS', '').split(',') if o.strip()]
-    CORS(app, origins=[
-        r'^http://localhost:\d+$',
-        r'^chrome-extension://',   # Browser Companion extension
-        *_extra_origins,
-    ], supports_credentials=True)
-
     # ── Rate limiting ─────────────────────────────────────────────────────────
     # Per-IP limits protect expensive endpoints from abuse.
     # Override default via RATELIMIT_DEFAULT env var (e.g. "100 per minute").
@@ -115,7 +105,27 @@ def create_app(config_override: dict = None):
     # Core asks the plugin loader rather than importing optional plugins directly.
     from urllib.parse import urlparse as _urlparse
     from app.plugins.plugins import get_hook as _get_plugin_hook, load_app_hooks as _load_app_hooks
+    from app.plugins.hooks import (
+        bind_page_routes as _bind_page_routes,
+        page_route_cors_origins as _page_route_cors_origins,
+        page_route_rule_checks_ws_origin as _page_route_rule_checks_ws_origin,
+        page_route_rule_opens_public as _page_route_rule_opens_public,
+    )
     _load_app_hooks(app)
+    _bind_page_routes(app)
+    _hook_cors_origins = _page_route_cors_origins(app)
+
+    # Configure CORS — allow your production domain and any localhost port for dev
+    # Anchored regex prevents partial matches like http://localhostX.evil.com
+    # Add extra origins via CORS_ORIGINS env var (comma-separated, e.g. https://yourdomain.com)
+    # Plugin page_routes origins are exact https origins, checked when they bind.
+    _extra_origins = [o.strip() for o in os.getenv('CORS_ORIGINS', '').split(',') if o.strip()]
+    CORS(app, origins=[
+        r'^http://localhost:\d+$',
+        r'^chrome-extension://',   # Browser Companion extension
+        *_extra_origins,
+        *_hook_cors_origins,
+    ], supports_credentials=True)
 
     # The exact /openclaw-ui address is the add-on's WebSocket socket. Without
     # the add-on it must say so plainly instead of redirecting (308) to the
@@ -198,7 +208,8 @@ def create_app(config_override: dict = None):
 
     @app.before_request
     def ws_origin_guard():
-        if request.path not in _WS_ORIGIN_CHECKED_PATHS:
+        if (request.path not in _WS_ORIGIN_CHECKED_PATHS
+                and not _page_route_rule_checks_ws_origin(app, request.url_rule)):
             return
         from app.people.auth import websocket_origin_allowed
         origin = request.headers.get('Origin')
@@ -276,12 +287,16 @@ def create_app(config_override: dict = None):
                 '/favicon.ico', '/sw.js', '/manifest.json', '/shared/jamdash.css',
                 '/api/config', '/api/version', '/api/auth/check',
             }
-            _UNCONF_PUBLIC_PREFIXES = ('/web/', '/web/static/', '/images/', '/plugins/')
+            _UNCONF_PUBLIC_PREFIXES = (
+                '/web/', '/web/static/', '/images/', '/plugins/',
+            )
 
             @app.before_request
             def fail_closed_unconfigured():
                 path = request.path
                 if path in _UNCONF_PUBLIC_EXACT:
+                    return
+                if _page_route_rule_opens_public(app, request.url_rule):
                     return
                 # /src/admin.html is the admin shell — never public even here
                 if path != '/web/admin/index.html' and any(path.startswith(p) for p in _UNCONF_PUBLIC_PREFIXES):
@@ -496,6 +511,9 @@ def create_app(config_override: dict = None):
 
             # Always allow health probes and static assets
             if path in _PUBLIC_EXACT:
+                return
+            # Plugin page_routes opening counts only for the exact matched Rule a provider added.
+            if _page_route_rule_opens_public(app, request.url_rule):
                 return
             if any(request.method == _m and _rx.match(path) for _m, _rx in _PUBLIC_WRITE_PATTERNS):
                 return

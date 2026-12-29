@@ -1557,13 +1557,14 @@ def _gateway_in_charge(data):
 
 
 def gateway_reports_tools(gateway_id) -> bool:
-    """True only for the OpenClaw gateway, the one gateway that reports tool_count.
-    A plugin gateway (comms-brain, hermes, ...) always reports 0 tools, so the
-    uncommitted-promise detector would fire on every "I'll ..." reply it gives and
-    send a bracket-only [SYSTEM: ...] steer it was never built to answer. Measured on
-    test-dev 2026-10-20 01:14-01:21Z: comms-brain answered each steer with its own
-    "Sorry, I didn't catch that." 4 times in 7 minutes, spoken after real replies."""
-    return gateway_id == 'openclaw'
+    """True when the gateway says it reports tool events (agent_capabilities hook).
+
+    OpenClaw declares "tool-events" in its gateway capabilities; program names
+    are never asked here. A gateway without the capability reports 0 tools, so
+    the uncommitted-promise detector stays quiet instead of sending a steer it
+    cannot answer."""
+    from app.plugins.hooks import agent_has_capability
+    return agent_has_capability(gateway_id, "tool-events")
 
 
 def is_degenerate_reply(text):
