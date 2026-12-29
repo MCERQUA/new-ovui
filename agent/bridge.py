@@ -80,6 +80,7 @@ class TmuxDriver:
         self.cli_name = str(cli_cfg.get("name") or "custom")
         self.submit_key = str(cli_cfg.get("submit") or "Enter")
         self.interrupt_key = str(cli_cfg.get("interrupt") or "")
+        self.composer_re = re.compile(cli_cfg["composer"]) if cli_cfg.get("composer") else None
         self.ready_re = _compile(cli_cfg.get("ready"))
         self.busy_re = _compile(cli_cfg.get("busy"))
         self.login_re = _compile(cli_cfg.get("needs_login"))
@@ -141,7 +142,16 @@ class TmuxDriver:
         if not non_empty:
             return False
         tail = "\n".join(non_empty[-6:])
-        return False if any(rx.search(tail) for rx in self.busy_re) else (marker in tail)
+        if any(rx.search(tail) for rx in self.busy_re):
+            return False
+        # A short completed turn can still be echoed above the empty composer.
+        if self.composer_re:
+            for i in range(len(non_empty) - 1, -1, -1):
+                if self.composer_re.match(non_empty[i]):
+                    return marker in "\n".join(non_empty[i:])
+            return False
+        # Legacy custom terminals may not describe a composer.
+        return marker in "\n".join(non_empty[-4:])
 
 
 class AgentBridge:

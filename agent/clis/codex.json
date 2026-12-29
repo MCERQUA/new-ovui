@@ -3,6 +3,7 @@
   "install": "npm install -g @openai/codex@0.179.0",
   "launch": ["codex", "--no-daemon", "--no-alt-screen"],
   "model_flag": "--model",
+  "composer": "^ *›(?: |$)",
   "ready": [
     "(?m)^ *› Ask Codex to do anything *\\n─{3,}"
   ],

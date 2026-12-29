@@ -1,0 +1,34 @@
+{
+  "working": [
+    "❯ TURN t-1 FILE /var/lib/agent-bridge/turns/t-1.txt",
+    "✽ Embellishing… (3s · ↓ 98 tokens)",
+    "──────────────────────────────",
+    "❯ ",
+    "──────────────────────────────",
+    "  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt"
+  ],
+  "idle": [
+    "❯ TURN t-1 FILE /var/lib/agent-bridge/turns/t-1.txt",
+    "✻ Brewed for 39s · done 5:29 PM",
+    "──────────────────────────────",
+    "❯ ",
+    "──────────────────────────────",
+    "  ⏵⏵ bypass permissions on (shift+tab to cycle)"
+  ],
+  "narrow": [
+    "❯ TURN t-1 FILE /var/lib/agent-bridge/turns/t-1.txt",
+    "✽ Embellishing… (3s · ↓ 98 tokens)",
+    "──────────────────────────────",
+    "❯ ",
+    "──────────────────────────────",
+    "  ⏵⏵ bypass permissions on (shift+tab to cycle) · 1 shell · esc to inter…"
+  ],
+  "quoted": [
+    "❯ TURN t-1 FILE /var/lib/agent-bridge/turns/t-1.txt",
+    "⏺ The footer says esc to interrupt while a task is running.",
+    "──────────────────────────────",
+    "❯ ",
+    "──────────────────────────────",
+    "  ⏵⏵ bypass permissions on (shift+tab to cycle)"
+  ]
+}

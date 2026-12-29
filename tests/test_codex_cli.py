@@ -119,3 +119,21 @@ def test_admin_route_reports_unknown_without_terminal_text(monkeypatch):
         assert response.json["connected"] is False
         assert response.json["message"] == "this program's screen is not known"
         assert "private input" not in response.get_data(as_text=True)
+
+
+# Claude Code 2.1.358 recordings, plus a narrowed replay and a quoted-answer control.
+CLAUDE_SCREENS = json.loads((ROOT / "tests/fakes/claude_screens.json").read_text())
+
+
+@pytest.mark.parametrize("frame,expected", [
+    ("working", "busy"), ("idle", "ready"), ("narrow", "busy"), ("quoted", "ready"),
+])
+def test_claude_transcript_is_not_pending_input(frame, expected):
+    screen = "\n".join(CLAUDE_SCREENS[frame])
+    marker = "TURN t-1 FILE"
+    for name, state in (("claude", expected), ("codex", UNKNOWN)):
+        terminal = driver(name, screen)
+        assert (terminal.state(), terminal.line_still_in_box(marker)) == (state, False)
+    for name, prompt in (("claude", "❯"), ("codex", "›")):
+        composer = driver(name, f"{prompt} {marker} /tmp/input\n────────────")
+        assert composer.line_still_in_box(marker)
