@@ -45,6 +45,12 @@
     "DISABLE_AUTOUPDATER": "1",
     "API_TIMEOUT_MS": "3000000"
   },
+  "usage": {
+    "format": "claude-jsonl",
+    "root_env": "CLAUDE_CONFIG_DIR",
+    "root_default": "~/.claude",
+    "sessions_subdir": "projects"
+  },
   "seed_json": {
     "${HOME}/.claude.json": {
       "hasCompletedOnboarding": true,

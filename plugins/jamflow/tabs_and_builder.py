@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from app import token_history
+
 _BE_SPEC = importlib.util.spec_from_file_location(
     "plugin_jamflow_builder_engine",
     str(Path(__file__).resolve().parent / "builder_engine.py"),
@@ -185,6 +187,44 @@ def collect_machine_snapshot(runtime_dir: Path, started_at: float) -> dict[str, 
 
 # ── Tab API builders ─────────────────────────────────────────────────────────
 
+def _merge_bridge_totals(row: dict[str, Any], bridge_totals: dict[str, Any]) -> None:
+    """Add the bridge's own day totals to the core agent row, never turning unknown into zero."""
+    fields = token_history.FIELDS
+    history = row.get("history")
+    if not isinstance(history, list):
+        return
+    for entry in history:
+        if not isinstance(entry, dict):
+            continue
+        b = bridge_totals.get(entry.get("day"))
+        if not isinstance(b, dict):
+            continue
+        added: list[int] = []
+        for f in fields:
+            v = b.get(f)
+            if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                added = []
+                break
+            added.append(v)
+        if not added or sum(added) <= 0:
+            continue
+        local_measured = isinstance(entry.get("total"), int) and not isinstance(entry.get("total"), bool)
+        merged: dict[str, int] = {}
+        for f, v in zip(fields, added):
+            lv = entry.get(f) if local_measured else 0
+            if isinstance(lv, bool) or not isinstance(lv, int) or lv < 0:
+                lv = 0
+            merged[f] = lv + v
+        entry.update(merged)
+        entry["total"] = sum(merged.values())
+    measured = [e for e in history if isinstance(e, dict) and isinstance(e.get("total"), int)
+                and not isinstance(e.get("total"), bool)]
+    row["measured"] = bool(measured)
+    last = history[-1] if history else None
+    row["today"] = dict(last) if (isinstance(last, dict) and isinstance(last.get("total"), int)
+                                  and not isinstance(last.get("total"), bool)) else None
+
+
 def build_agents_view(board: Any, probe_http: Any) -> dict[str, Any]:
     items: list[dict[str, Any]] = []
     b_url = board._bridge_url()
@@ -236,12 +276,40 @@ def build_agents_view(board: Any, probe_http: Any) -> dict[str, Any]:
         "warn": sum(1 for x in items if x["state"] == "warn"),
         "bad": sum(1 for x in items if x["state"] == "bad"),
     }
+    names = {it["id"]: it["name"] for it in items}
+    bridge_totals: dict[str, Any] = {}
+    if b_url:
+        try:
+            uok, _ucode, udata = probe_http(
+                b_url, f"/usage?days={token_history.DEFAULT_DAYS}",
+                token=board._bridge_token(), timeout=1.5,
+            )
+        except Exception:
+            uok, udata = False, {}
+        if uok and isinstance(udata, dict) and isinstance(udata.get("totals"), dict):
+            bridge_totals = udata["totals"]
+    agents_tokens: list[dict[str, Any]] = []
+    try:
+        for row in token_history.agents_summary(
+            [it["id"] for it in items], days=token_history.DEFAULT_DAYS, runtime_dir=board.runtime_dir
+        ):
+            row["name"] = names.get(row["agent"], row["agent"])
+            if row["agent"] == token_history.CORE_AGENT_ID and bridge_totals:
+                _merge_bridge_totals(row, bridge_totals)
+            agents_tokens.append(row)
+    except OSError:
+        agents_tokens = []
     return {
         "generated_at": _utc_now(),
         "configured": bool(items),
         "counts": counts,
         "items": items,
         "empty_note": "" if items else "Connect an agent gateway in Settings to see live agents on this install.",
+        "token_history": {
+            "days": token_history.DEFAULT_DAYS,
+            "generated_at": _utc_now(),
+            "agents": agents_tokens,
+        },
     }
 
 

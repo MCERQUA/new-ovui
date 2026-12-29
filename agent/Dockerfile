@@ -38,6 +38,8 @@ RUN if ! getent group "$AGENT_GID" >/dev/null 2>&1; then \
     fi
 
 COPY bridge.py /usr/local/bin/agent-bridge.py
+COPY bridge_http.py /usr/local/bin/bridge_http.py
+COPY token_usage.py /usr/local/bin/token_usage.py
 COPY say /usr/local/bin/say
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY AGENT.md /usr/local/share/agent/AGENT.md

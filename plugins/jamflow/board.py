@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 from urllib.parse import quote, unquote, urlparse
 
+from app import token_history
 from app.files.paths import WORKSPACE_STARTUP_BUDGET
 from app.files.safe_open import (
     UnsafePath,
@@ -652,6 +653,7 @@ class JamFlowBoard:
             said: list[str] = []
             event = ""
             saw_done = False
+            turn_id: Optional[str] = None
             while True:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
@@ -676,6 +678,22 @@ class JamFlowBoard:
                 if not line.startswith("data:"):
                     continue
                 data_raw = line.split(":", 1)[1].strip()
+                if event == "accepted":
+                    try:
+                        payload = json.loads(data_raw)
+                    except ValueError:
+                        payload = {}
+                    if isinstance(payload, dict) and isinstance(payload.get("turn"), str):
+                        turn_id = payload["turn"]
+                    continue
+                if event in ("done", "interrupted"):
+                    try:
+                        payload = json.loads(data_raw)
+                    except ValueError:
+                        payload = {}
+                    if isinstance(payload, dict) and isinstance(payload.get("usage"), dict):
+                        token_history.record_bridge_turn(payload["usage"], turn_id=turn_id,
+                                                         runtime_dir=self.runtime_dir)
                 if event == "say":
                     try:
                         payload = json.loads(data_raw)

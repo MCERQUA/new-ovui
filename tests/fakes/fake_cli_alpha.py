@@ -25,6 +25,39 @@ def _on_sigint(_sig, _frame):
     _ABORT.set()
 
 
+def _record_usage(fixture_path, tid):
+    """Append a recorded sample session file to the fake CLI's session folder.
+
+    The sample files hold only made-up text. Each written line gets the current
+    UTC time when the fixture gives none, as a real CLI session record does.
+    """
+    import json
+    from datetime import datetime, timezone
+
+    home = os.environ.get("FAKE_CLAUDE_HOME", "")
+    if not home:
+        _trace(f"no-usage-home:{tid}")
+        return
+    dest = Path(home) / "projects" / "demo" / "session-demo.jsonl"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    out = []
+    for raw in Path(fixture_path).read_text(encoding="utf-8").splitlines():
+        if not raw.strip():
+            continue
+        try:
+            obj = json.loads(raw)
+        except ValueError:
+            out.append(raw)
+            continue
+        if isinstance(obj, dict) and not obj.get("timestamp"):
+            obj["timestamp"] = stamp
+        out.append(json.dumps(obj))
+    with open(dest, "a", encoding="utf-8") as fh:
+        fh.write("\n".join(out) + "\n")
+    _trace(f"recorded:{tid}")
+
+
 signal.signal(signal.SIGINT, _on_sigint)
 
 if os.environ.get("FAKE_CLI_NEEDS_LOGIN") == "1":
@@ -60,6 +93,10 @@ while True:
     print("WORKING...", flush=True)
     _trace(f"start:{tid}")
     body = Path(fpath).read_text(encoding="utf-8")
+    if body.startswith("RECORD:"):
+        _, fixture, rest = body.split(":", 2)
+        _record_usage(fixture, tid)
+        body = rest
     if body.startswith("WRITES_IT_DOWN:"):
         print(f'say {tid} --done "{body[len("WRITES_IT_DOWN:"):].strip()}"', flush=True)
         print("alpha> ", end="", flush=True)

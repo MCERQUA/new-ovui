@@ -20,5 +20,11 @@
   "interrupt": "Escape",
   "instructions_file": "AGENTS.md",
   "skills_dir": "${HOME}/.agents/skills",
-  "env": {}
+  "env": {},
+  "usage": {
+    "format": "codex-jsonl",
+    "root_env": "CODEX_HOME",
+    "root_default": "~/.codex",
+    "sessions_subdir": "sessions"
+  }
 }

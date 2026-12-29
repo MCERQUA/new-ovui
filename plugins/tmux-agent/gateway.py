@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 from urllib.parse import urlparse
 
+from app import token_history
 from app.talk.gateways.base import GatewayBase, get_turn_speaker
 from app.talk.proactive_push import (
     browser_connect_seq,
@@ -416,6 +417,8 @@ class TmuxAgentGateway(GatewayBase):
                         last_word_at = time.monotonic()
                         event_queue.put({"type": "delta", "text": prefix_sp + txt})
                 elif cur_ev == "done":
+                    if isinstance(data.get("usage"), dict):
+                        token_history.record_bridge_turn(data["usage"], turn_id=accepted_turn)
                     event_queue.put({
                         "type": "text_done",
                         "response": " ".join(chunks),
@@ -423,6 +426,8 @@ class TmuxAgentGateway(GatewayBase):
                     })
                     return
                 elif cur_ev == "interrupted":
+                    if isinstance(data.get("usage"), dict):
+                        token_history.record_bridge_turn(data["usage"], turn_id=accepted_turn)
                     event_queue.put({
                         "type": "text_done",
                         "response": " ".join(chunks),

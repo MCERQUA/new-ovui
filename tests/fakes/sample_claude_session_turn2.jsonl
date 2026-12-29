@@ -1,0 +1,2 @@
+{"type":"user","sessionId":"sample-session-0001","message":{"role":"user","content":"now make up one line about a tin cup"}}
+{"type":"assistant","sessionId":"sample-session-0001","message":{"id":"msg_sample_turn_0002","role":"assistant","model":"made-up-model","content":[{"type":"text","text":"made-up line: a tin cup rings a small honest note."}],"usage":{"input_tokens":7,"output_tokens":9,"cache_read_input_tokens":100,"cache_creation_input_tokens":20}}}
