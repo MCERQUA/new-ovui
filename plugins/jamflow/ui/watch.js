@@ -421,6 +421,7 @@
       W.cursors = r.onboard_cursors || {};
       W.proof = r.proof || {};                    // M3: refresh proof on every 30s poll
       W.proofCounts = r.proof_counts || null;     // M3: null = absent (field not yet live)
+      applyStatusEvent(r);
       applyStatus();
       applyStanding();
       applyProof();                               // M3: re-badge after refresh
@@ -2217,6 +2218,19 @@
     }, W.reconnectDelay);
   }
 
+  // The named status event carries the measured LIVE and DOWN totals; a field that was not
+  // measured is absent, so its dash stays.
+  function applyStatusEvent(data) {
+    let ev = data;
+    if (typeof data === "string") {
+      try { ev = JSON.parse(data); } catch (e) { return; }
+    }
+    if (!ev || typeof ev !== "object") return;
+    const live = $("#wc-live"), down = $("#wc-down");
+    if (live && ev.live !== undefined && ev.live !== null) live.textContent = String(ev.live);
+    if (down && ev.down !== undefined && ev.down !== null) down.textContent = String(ev.down);
+  }
+
   function connectSSE() {
     if (W.es) return;
     W.es = new EventSource(`${WATCH_API}/events?backlog=` + (W.cameFor ? 300 : 80));
@@ -2243,6 +2257,10 @@
       W.lastSseAt = Date.now();                  // M2: timestamp every received event
       onEvent(ev);
     };
+    W.es.addEventListener("status", (m) => {
+      W.lastSseAt = Date.now();
+      applyStatusEvent(m.data);
+    });
   }
 
   // Events are QUEUED here and rendered once per animation frame (boardFrame).
@@ -2412,10 +2430,7 @@
     }
     $("#wc-last").textContent = hhmm(q[q.length - 1].ts);
     for (const ev of q) {
-      if (ev.kind === "status" && ev.detail) {
-        $("#wc-live").textContent = ev.detail.live ?? "–";
-        $("#wc-down").textContent = ev.detail.down ?? "–";
-      }
+      if (ev.kind === "status" && ev.detail) applyStatusEvent(ev.detail);
     }
     // drawer panes: skip ALL their layout work while collapsed — rebuilt on reopen
     if ($("#drawer").classList.contains("collapsed")) W.needsRebuild = true;
