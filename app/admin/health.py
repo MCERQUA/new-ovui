@@ -43,10 +43,10 @@ class HealthChecker:
         Core (non-gateway) checks (TTS) are hard readiness requirements: a
         failure returns healthy=False, degraded=False (HTTP 503).
 
-        The OpenClaw gateway is a soft dependency: when core checks pass but
-        the gateway is unreachable/asleep/down (including when OPENCLAW_GATEWAY
-        is unset), readiness returns healthy=False, degraded=True so
-        /health/ready serves HTTP 200 with a degraded status.
+        The gateway is a soft dependency: when core checks pass but the
+        gateway is unreachable/asleep/down (including when it is not set up),
+        readiness returns healthy=False, degraded=True so /health/ready serves
+        HTTP 200 with a degraded status.
         """
         checks: Dict[str, Dict] = {}
         gateway_healthy = True
@@ -160,16 +160,30 @@ def _active_gateway_id() -> str:
     return DEFAULT_GATEWAY_ID
 
 
+def _default_gateway_host() -> str:
+    """A host name a registered health provider gives as its default, else the local host."""
+    try:
+        from app.plugins.hooks import get_health_checks
+        for provider in get_health_checks():
+            host = provider.get("default_host")
+            if isinstance(host, str) and host.strip():
+                return host.strip()
+    except Exception:
+        pass
+    return "127.0.0.1"
+
+
 def _comms_brain_target() -> Tuple[str, int]:
-    """Resolve host:port for the comms-brain voice-bridge (default openclaw:18797)."""
+    """Resolve host:port for the comms-brain voice-bridge (default :18797)."""
+    fallback_host = _default_gateway_host()
     raw = os.getenv("COMMS_BRAIN_URL") or os.getenv("VOICE_BRIDGE_URL") or ""
     if raw:
         parsed = urlparse(raw)
-        host = parsed.hostname or "openclaw"
+        host = parsed.hostname or fallback_host
         port = parsed.port or (443 if parsed.scheme == "https" else 18797)
         return host, port
     gw_url = os.getenv("CLAWDBOT_GATEWAY_URL", "")
-    host = (urlparse(gw_url).hostname if gw_url else None) or "openclaw"
+    host = (urlparse(gw_url).hostname if gw_url else None) or fallback_host
     return host, int(os.getenv("VOICE_BRIDGE_PORT", "18797"))
 
 
@@ -226,57 +240,54 @@ def _check_comms_brain() -> CheckResult:
         )
 
 
+def _check_hook_health(gateway_id: str):
+    """Ask the add-on that owns this gateway for its own health check, or None."""
+    try:
+        from app.plugins.hooks import get_health_checks
+        providers = get_health_checks(gateway_id)
+    except Exception:
+        return None
+    for provider in providers:
+        check = provider.get("check")
+        if not callable(check):
+            continue
+        try:
+            result = check()
+        except Exception:
+            return CheckResult(healthy=False, message=f"{gateway_id} could not be checked")
+        if isinstance(result, CheckResult):
+            return result
+        if isinstance(result, dict):
+            return CheckResult(
+                healthy=bool(result.get("healthy")),
+                message=str(result.get("message", "")),
+                details=result.get("details"),
+                degraded=bool(result.get("degraded", False)),
+            )
+        if isinstance(result, tuple) and len(result) >= 2:
+            return CheckResult(healthy=bool(result[0]), message=str(result[1]))
+        return CheckResult(healthy=bool(result), message=f"{gateway_id} checked")
+    return None
+
+
 def _check_gateway() -> CheckResult:
     """Check gateway REACHABILITY without making a third-party HTTP call.
 
     Readiness must be cheap: no WebSocket handshake, no vendor API. When the
     active profile routes through `comms-brain`, probe the local voice-bridge
-    (:18797 /health) instead of the legacy OpenClaw gateway (:18789) so putting
-    the OpenClaw daemon to sleep does not fail readiness with HTTP 503.
-    Otherwise, (1) confirm OpenClaw gateway env vars are set, (2) prefer the
-    persistent GatewayConnection's live `_connected` flag, else fall back to a
-    cheap local TCP connect to the OpenClaw gateway host:port.
+    (:18797 /health). Otherwise ask the gateway add-on's registered health
+    check, if any; then fall back to the registered gateway's own probe.
     """
     active = _active_gateway_id()
     if active == "comms-brain":
         return _check_comms_brain()
-    if active != "openclaw":
-        registered = _check_registered(active)
-        if registered is not None:
-            return registered
-        return CheckResult(healthy=False, message=f"{active} is not installed")
-
-    token = os.getenv("CLAWDBOT_AUTH_TOKEN")
-    if not token:
-        return CheckResult(healthy=False, message="CLAWDBOT_AUTH_TOKEN not set")
-    gateway_url = os.getenv("CLAWDBOT_GATEWAY_URL", "")
-    if not gateway_url:
-        return CheckResult(healthy=False, message="CLAWDBOT_GATEWAY_URL not set")
-
-    # (1) Prefer a registered gateway's live connection flag if a persistent
-    # gateway (e.g. the OpenClaw plugin) is already connected (no handshake, no I/O).
-    try:
-        from app.talk.gateway_manager import gateway_manager as _gm
-        _gw = _gm.get(active)
-        router = getattr(_gw, "_router", None)
-        conns = getattr(router, "_connections", None) if router is not None else None
-        if isinstance(conns, dict) and conns:
-            if any(getattr(c, "_connected", False) for c in conns.values()):
-                return CheckResult(healthy=True, message="Gateway connected (live)")
-        # No live connection object → fall through to a cheap socket probe rather
-        # than trusting env-var presence alone.
-    except Exception:
-        pass
-
-    # (2) Cheap local TCP reachability probe (no handshake, no vendor call).
-    try:
-        parsed = urlparse(gateway_url)
-        host = parsed.hostname or "127.0.0.1"
-        port = parsed.port or (443 if parsed.scheme in ("wss", "https") else 18789)
-        with socket.create_connection((host, port), timeout=1.5):
-            return CheckResult(healthy=True, message=f"Gateway reachable ({host}:{port})")
-    except Exception as exc:
-        return CheckResult(healthy=False, message=f"Gateway unreachable: {exc}")
+    hook_result = _check_hook_health(active)
+    if hook_result is not None:
+        return hook_result
+    registered = _check_registered(active)
+    if registered is not None:
+        return registered
+    return CheckResult(healthy=False, message=f"{active} is not installed")
 
 
 # Cached TTS provider-id list (module-level, TTL). Readiness must not

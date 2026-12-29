@@ -29,6 +29,9 @@ logger = logging.getLogger(__name__)
 # Match static_files.py and nginx (100 MB) — bulk uploads need full limit
 _MAX_UPLOAD_BYTES = 100 * 1024 * 1024  # 100 MB
 
+# Existing installs and the add-on's proxy use this exact socket address.
+_ADDON_SOCKET_PATH = '/openclaw-ui'
+
 
 def create_app(config_override: dict = None):
     """
@@ -71,8 +74,8 @@ def create_app(config_override: dict = None):
 
     # Initialize Flask-Sock for WebSocket support
     sock = Sock(app)
-    # Plugins that own WebSocket routes (e.g. the OpenClaw add-on) reach the
-    # same Sock instance through app.extensions instead of an app/main.py import.
+    # Plugins that own WebSocket routes reach the same Sock instance through
+    # app.extensions instead of an app/main.py import.
     app.extensions['ovu_sock'] = sock
 
     # ── Rate limiting ─────────────────────────────────────────────────────────
@@ -127,12 +130,12 @@ def create_app(config_override: dict = None):
         *_hook_cors_origins,
     ], supports_credentials=True)
 
-    # The exact /openclaw-ui address is the add-on's WebSocket socket. Without
+    # The exact add-on socket address is the add-on's WebSocket socket. Without
     # the add-on it must say so plainly instead of redirecting (308) to the
-    # /openclaw-ui/ HTTP proxy that belongs to the same add-on.
+    # matching HTTP proxy prefix that belongs to the same add-on.
     if _get_plugin_hook('admin_gateway_rpc') is None:
-        @app.route('/openclaw-ui')
-        def _openclaw_ui_socket_not_installed():
+        @app.route(_ADDON_SOCKET_PATH)
+        def _addon_socket_not_installed():
             return 'this add-on is not installed', 404
 
     # Fail closed for protected separate origins (BIZ_STAFF_ORIGIN, OWNER_KEY_ORIGIN):
@@ -201,8 +204,8 @@ def create_app(config_override: dict = None):
         '/ws/terminal',
         # Operator-scope gateway RPC (admin-only) and the co-browsing screencast:
         # both self-authenticate from the same cookie; their only clients are the
-        # Control UI SPA and default-pages/browse-viewer.html on this same host.
-        '/openclaw-ui',
+        # add-on SPA and default-pages/browse-viewer.html on this same host.
+        _ADDON_SOCKET_PATH,
         '/ws/browse-stream',
     })
 
@@ -244,8 +247,8 @@ def create_app(config_override: dict = None):
 
     # Privileged surfaces — require an admin user (app/people/auth.py, ADMIN_USER_IDS),
     # not just any allowlisted tenant user. ALLOWED_USER_IDS gates the voice app;
-    # these endpoints can rewrite vault credentials, openclaw.json (incl. provider
-    # baseUrl/apiKey), agent workspace files, and inject into the live agent session.
+    # these endpoints can rewrite vault credentials, the active agent framework's
+    # config, agent workspace files, and inject into the live agent session.
     _ADMIN_ONLY_PREFIXES = (
         '/api/admin/',
         '/api/vault/',      # oauth callback is exempted via _PUBLIC_PREFIXES below
@@ -335,10 +338,10 @@ def create_app(config_override: dict = None):
             '/plugins/',      # Plugin static assets — face scripts, CSS, previews
             '/faces/custom/', # custom face HTML — loaded in iframe by face-box
             '/registry/',     # Pinokio registry check-in — accessed by Pinokio, not logged-in user
-            # '/checkpoints/' and '/openclaw-ui/' are not public prefixes: both need a Clerk session (or
-            # the agent key). The /registry/checkin page's fetch and the Control UI SPA are same-origin,
-            # so a signed-in browser sends __session. The /openclaw-ui WebSocket (exact path) is in
-            # _PUBLIC_EXACT because it authenticates itself as an ADMIN (app/main.py openclaw_ui_websocket).
+            # '/checkpoints/' and the add-on's HTTP proxy prefix are not public prefixes: both need a
+            # Clerk session (or the agent key). The /registry/checkin page's fetch and the add-on SPA
+            # are same-origin, so a signed-in browser sends __session. The add-on WebSocket (exact
+            # path) is in _PUBLIC_EXACT because it authenticates itself as an ADMIN.
             '/share/capture/', # Camera Capture share portal — token-gated public access for clients
             '/jb/',        # business page SDK (/jb/v1/jb.js): a fixed JS asset served from
                            # the image (plugins/business/biz_routes.py). The data behind it (/api/biz/) is NOT public.
@@ -353,7 +356,7 @@ def create_app(config_override: dict = None):
         # benign read previously exposed every write sibling under it
         # (SEC-1/2/3/6/9). Write methods fall through to the normal auth path:
         # the internal agent key already carves out its allowed non-admin paths
-        # (canvas/tts/suno/music writes the openclaw agent depends on), and
+        # (canvas/tts/suno/music writes the agent depends on), and
         # everything else requires a Clerk session.
         _PUBLIC_READ_PREFIXES = (
             '/api/canvas/',   # GET: writes gated (SEC-2/3/8). Stays a prefix because public pages and the
@@ -449,7 +452,7 @@ def create_app(config_override: dict = None):
                                 # handler secures itself via CLAWDBOT_AUTH_TOKEN to the gateway
             '/ws/terminal',     # Terminal PTY WebSocket — handler self-authenticates via
                                 # the __session cookie or X-Agent-Key before spawning a shell
-            '/openclaw-ui',     # WebSocket upgrade for OpenClaw Control UI proxy (no trailing slash)
+            _ADDON_SOCKET_PATH, # WebSocket upgrade for the add-on Control UI proxy (no trailing slash)
             '/ws/browse-stream', # WebSocket — co-browsing screencast (#154); handler self-auths
                                  # via Clerk token + injects the service key server-side
             # Per-post visitor review links (plugins/social/review_links.py, #769). The TOKEN in the X-Review-Token
@@ -478,7 +481,7 @@ def create_app(config_override: dict = None):
         # Auth is opt-in: when no key is set, all routes are accessible (README § Authentication).
         _clerk_key = (os.getenv('CLERK_PUBLISHABLE_KEY') or os.getenv('VITE_CLERK_PUBLISHABLE_KEY', '')).strip()
 
-        # Internal agent API key — allows openclaw agents to call Flask APIs
+        # Internal agent API key — allows agent containers to call Flask APIs
         # without a Clerk JWT. Set AGENT_API_KEY in the container .env.
         _agent_api_key = os.getenv('AGENT_API_KEY', '').strip()
 
@@ -577,7 +580,7 @@ def create_app(config_override: dict = None):
             # The agent key authorizes Docker-network service calls (canvas,
             # conversation, /api/session/reset, song-tagger, etc.), but a
             # prompt-injected agent must NOT be able to rewrite vault creds /
-            # openclaw.json provider baseUrl / workspace files, or inject into the
+            # the active framework's config / workspace files, or inject into the
             # live session via the admin RPC proxy. Without this carve-out the
             # agent-key `return` short-circuited BEFORE the admin gate below,
             # defeating the a957449 admin-authz lockdown. Same admin test as the
@@ -588,7 +591,7 @@ def create_app(config_override: dict = None):
                 or any(path.startswith(p) for p in _ADMIN_ONLY_PREFIXES)
             )
 
-            # Internal agent API key — openclaw agents calling NON-admin Flask APIs
+            # Internal agent API key — agent containers calling NON-admin Flask APIs
             # from inside the Docker network.
             if not _is_admin_path and _agent_api_key and request.headers.get('X-Agent-Key') == _agent_api_key:
                 return

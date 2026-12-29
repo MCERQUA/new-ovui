@@ -3657,9 +3657,9 @@ const Connections={
     try{
       // WO-0.1: write through the hardened gateway config.patch path
       // (PUT /api/admin/ai-config), NOT /api/vault/credentials/_model_selection.
-      // The old vault path did a direct openclaw.json write that silently
+      // The old vault path did a direct agent config write that silently
       // returned success on a PermissionError (ADMIN-BUG-1) — "saved" but no
-      // change. This path is schema-validated and hot-applied by openclaw.
+      // change. This path is schema-validated and hot-applied by the active gateway.
       const r=await fetch('/api/admin/ai-config',{
         method:'PUT',headers:{'Content-Type':'application/json'},
         body:JSON.stringify(change)

@@ -555,6 +555,32 @@ def _copy_into(src: Path, root, dst) -> None:
     Anchored(root, dst).write_bytes(Path(src).read_bytes(), create_dirs=True)
 
 
+def _writable_lore_workspace() -> Optional[Path]:
+    """First folder an installed add-on owns that is present and writable (no-follow probe)."""
+    try:
+        from app.plugins.hooks import get_workspace_folders
+        candidates = get_workspace_folders()
+    except Exception:
+        candidates = []
+    for candidate in candidates:
+        try:
+            if not candidate.is_dir():
+                continue
+            # no-follow probe: the workspace is agent-writable, a planted
+            # `.plugin-write-test` symlink must not be touched through
+            from app.files.safe_open import Anchored as _Anch
+            test_file = _Anch(candidate, ".plugin-write-test")
+            try:
+                test_file.write_bytes(b"")
+                test_file.unlink()
+            except (OSError, PermissionError):
+                continue
+            return candidate
+        except (OSError, PermissionError):
+            continue
+    return None
+
+
 def _plugin_path(base: Path, plugin_id: str) -> Optional[Path]:
     """`base/plugin_id` only if plugin_id is a plain name that stays inside base.
 
@@ -628,8 +654,8 @@ def install_plugin(plugin_id: str, config: dict = None) -> Optional[dict]:
     # Deploy lore/knowledge files at install time (same logic as load_plugins)
     lore = manifest.get("lore", {})
     if lore:
-        workspace_dir = Path("/app/runtime/workspace/Agent")
-        if workspace_dir.is_dir():
+        workspace_dir = _writable_lore_workspace()
+        if workspace_dir is not None:
             lore_dest = workspace_dir / plugin_id
             lore_count = 0
             for section_key in ("transcripts", "characters", "memories", "files"):
@@ -1057,39 +1083,20 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
                         shutil.copy2(str(src), str(dst))
                         logger.info(f"[Plugin:{plugin_id}] Copied profile: {Path(profile_rel).name}")
 
-            # ── Deploy lore/knowledge files to openclaw workspace ──
+            # ── Deploy lore/knowledge files to an add-on workspace ──
             # Plugins can ship agent knowledge (transcripts, character profiles,
-            # memories, world-building) that gets copied into the openclaw workspace
-            # so agents can read them. Deployed to workspace/<plugin_id>/ to avoid
-            # collisions between plugins. Uses cp -n semantics (no overwrite).
+            # memories, world-building) that gets copied into a workspace an
+            # installed add-on owns so agents can read them. Deployed to
+            # workspace/<plugin_id>/ to avoid collisions between plugins. Uses
+            # cp -n semantics (no overwrite).
             #
             # The workspace mount may be read-only from OVU's perspective, so we
-            # try multiple paths: writable runtime dir first, then read-only mount.
-            # On hosted systems: /app/runtime/workspace/Agent is :ro but the plugin dir
-            # itself at /app/plugins/<id>/lore/ is always readable by the agent
-            # via the shared skills mount or direct workspace symlink.
+            # try the folders installed add-ons own in their preference order.
+            # The plugin dir itself at /app/plugins/<id>/lore/ is always readable
+            # by the agent via the shared skills mount or direct workspace symlink.
             lore = manifest.get("lore", {})
             if lore:
-                # Try writable workspace paths in order of preference
-                workspace_candidates = [
-                    Path("/app/runtime/workspace/Agent"),  # Direct workspace mount
-                    Path("/app/runtime/openclaw-workspace"),  # Alt writable mount
-                ]
-                workspace_dir = None
-                for candidate in workspace_candidates:
-                    if candidate.is_dir():
-                        # Test if writable
-                        # no-follow probe: the workspace is agent-writable, a planted
-                        # `.plugin-write-test` symlink must not be touched through
-                        from app.files.safe_open import Anchored as _Anch
-                        test_file = _Anch(candidate, ".plugin-write-test")
-                        try:
-                            test_file.write_bytes(b"")
-                            test_file.unlink()
-                            workspace_dir = candidate
-                            break
-                        except (OSError, PermissionError):
-                            continue
+                workspace_dir = _writable_lore_workspace()
 
                 if workspace_dir:
                     lore_dest = workspace_dir / plugin_id

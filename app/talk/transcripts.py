@@ -26,7 +26,7 @@ from app.files.paths import TRANSCRIPTS_DIR as _TRANSCRIPTS_DIR_PATH, RUNTIME_DI
 
 TRANSCRIPTS_DIR = str(_TRANSCRIPTS_DIR_PATH)
 
-# SMS ledger lives in the openclaw agent workspace, mounted read-only into the
+# SMS ledger lives in the agent workspace, mounted read-only into the
 # OVU container at /app/runtime/workspace/Agent. Each message is one markdown
 # file under ledger/sms/<YYYY-MM-DD>/<HH-MM-SS>-<in|out>-<sid>.md.
 SMS_LEDGER_DIR = str(_RUNTIME_DIR / 'workspace' / 'Agent' / 'ledger' / 'sms')
@@ -245,7 +245,7 @@ def _parse_sms_file(text: str) -> dict:
 def sms_history():
     """Return this client's SMS messages (to and from the agent).
 
-    Reads the openclaw agent's SMS ledger. Each returned message carries its
+    Reads the agent's SMS ledger. Each returned message carries its
     direction ('in' = from the user's phone, 'out' = from the agent), the phone
     numbers, body, and timestamp — shaped to merge into the conversation view.
 

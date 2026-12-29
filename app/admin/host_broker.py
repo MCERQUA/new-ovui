@@ -4,9 +4,9 @@ host_broker.py — client for the host provisioning broker, SEC-059.
 In hosted deployments each tenant's OpenVoiceUI runs in a container. Two things it used to do by
 holding the host's docker.sock (root-equivalent on the host):
 
-  1. recreate its own openclaw-<t> / openvoiceui-<t> after a credential save so the new
+  1. recreate its own add-on-<t> / openvoiceui-<t> containers after a credential save so the new
      env_file values load (app/keys/vault.py);
-  2. exec into openclaw-<t> to queue an uploaded image to the vision lane
+  2. exec into the agent container to queue an uploaded image to the vision lane
      (app/talk/conversation.py).
 
 Both are now requests to the host broker, which binds the CALLER to the tenant two ways
@@ -125,7 +125,7 @@ _RUNTIME_VAULT_DIR = Path(os.getenv("SEC059_RUNTIME_VAULT_DIR", "/app/runtime/va
 def tenant_token_path(tenant: str) -> Path:
     """The tenant's broker token lives in its VAULT dir (host <clients root>/<t>/vault, mounted
     at /app/runtime/vault in the tenant's own OVU container). Measured 2026-10-14: the vault
-    mount is present in 23/24 OVU containers and in 0/25 openclaw containers, so the tenant's
+    mount is present in 23/24 OVU containers and in 0/25 agent containers, so the tenant's
     agent cannot read it; the compose dir (the first design) was visible to only 12 OVUs."""
     override = os.getenv("SEC059_TOKEN_FILE", "").strip()
     if override:
@@ -184,13 +184,29 @@ def _post(tenant: str, path: str, body: dict, timeout: float) -> dict:
     return data
 
 
+def _restart_services() -> tuple:
+    """Container service names the broker may recreate: the app and each registered key destination."""
+    allowed = ["openvoiceui"]
+    try:
+        from app.plugins.hooks import get_key_destinations
+        for destination in get_key_destinations():
+            for field in ("service", "container_name", "id"):
+                name = destination.get(field)
+                if isinstance(name, str) and name.strip() and name.strip() not in allowed:
+                    allowed.append(name.strip())
+    except Exception:
+        pass
+    return tuple(allowed)
+
+
 def restart_container(service: str, tenant: str, dry_run: bool = False) -> dict:
     """POST /restart/<service>/<tenant>. Returns the broker's JSON on success; raises
     BrokerError otherwise. NOTE: recreating openvoiceui-<t> is recreating the process
     making this call — the response may never arrive; the caller treats a dropped
     connection on that service as 'unknown', not as success."""
-    if service not in ("openclaw", "openvoiceui"):
-        raise BrokerError(f"service must be openclaw|openvoiceui, got {service!r}", status=400)
+    allowed = _restart_services()
+    if service not in allowed:
+        raise BrokerError(f"service must be one of {', '.join(allowed)}, got {service!r}", status=400)
     # 240 s > the broker's own compose timeout (180 s), so a slow-but-successful recreate
     # answers before we give up (review D1).
     return _post(tenant, f"/restart/{service}/{tenant}", {"dry_run": bool(dry_run)}, timeout=240)

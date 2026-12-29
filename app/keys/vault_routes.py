@@ -122,12 +122,12 @@ def list_credentials():
     choice = _model_choice()
 
     from app.admin.services import app_key_pending
-    framework_here = _openclaw_set_up()
+    destinations = {d['id']: d for d in _key_destinations()}
+    installed = _installed_plugin_ids()
     for c in creds:
         if not c.get('not_active') and (pending := app_key_pending(c)):
             c['not_active'] = pending       # the same words Health and the voice screens use
-        if not framework_here:              # a program that is not set up here uses nothing
-            c['consumers'] = [n for n in c.get('consumers', []) if n != 'openclaw']
+        c['consumers'] = [n for n in c.get('consumers', []) if _consumer_is_here(n, destinations, installed)]
 
     # Group credentials
     groups = {}
@@ -153,21 +153,94 @@ def list_credentials():
     })
 
 
-def _openclaw_set_up() -> bool:
+def _key_destinations() -> list:
+    """Key destinations brought by installed add-ons."""
+    try:
+        from app.plugins.hooks import get_key_destinations
+        return [d for d in get_key_destinations() if isinstance(d, dict) and d.get('id')]
+    except Exception:
+        return []
+
+
+def _destination_set_up(destination: dict) -> bool:
+    """True when the program this destination writes for is installed and configured."""
     from app.talk.gateway_manager import gateway_manager
-    gw = gateway_manager.get('openclaw')
-    return bool(gw and gw.is_configured())
+    for key in ('service', 'container_name', 'id'):
+        gid = destination.get(key)
+        if not gid:
+            continue
+        try:
+            gw = gateway_manager.get(gid)
+        except Exception:
+            gw = None
+        if gw is not None:
+            try:
+                return bool(gw.is_configured())
+            except Exception:
+                return False
+    return False
+
+
+def _core_consumers() -> set:
+    try:
+        from app.keys.vault import _CORE_ENV_FILES
+        return set(_CORE_ENV_FILES)
+    except Exception:
+        return {'openvoiceui'}
+
+
+def _installed_plugin_ids() -> set:
+    """Ids of plugins present in the runtime plugin folder, as the key page sees them."""
+    try:
+        import app.keys.vault as vault
+        root = getattr(vault, '_PLUGINS_DIR', None)
+        if root is None:
+            return set()
+        ids = set()
+        for plugin_dir in root.iterdir():
+            if not plugin_dir.is_dir():
+                continue
+            manifest_path = plugin_dir / 'plugin.json'
+            if not manifest_path.is_file():
+                continue
+            try:
+                manifest = json.loads(manifest_path.read_text())
+            except Exception:
+                continue
+            pid = manifest.get('id') or plugin_dir.name
+            if isinstance(pid, str) and pid:
+                ids.add(pid.replace('-', '_'))
+        return ids
+    except Exception:
+        return set()
+
+
+def _consumer_is_here(name: str, destinations: dict, installed: set) -> bool:
+    """A program that is not here (or not set up here) uses nothing."""
+    if name in destinations:
+        return _destination_set_up(destinations[name])
+    return name in _core_consumers() or str(name).replace('-', '_') in installed
 
 
 def _model_choice() -> dict:
     """Whether the main/fallback model on Connections is this account's to choose here. These two boxes read and
-    write openclaw's config, so with another framework active (or none set up) they say nothing true."""
+    write the active framework's config, so with a framework that has no such destination (or none set up) they
+    say nothing true."""
     from app.admin.admin import _active_gateway_id
     from app.admin.services import _GATEWAY_NAMES
     from app.talk.gateway_manager import DEFAULT_GATEWAY_ID
     active = _active_gateway_id() or DEFAULT_GATEWAY_ID
-    return {'framework': active, 'name': _GATEWAY_NAMES.get(active, active),
-            'supported': active == 'openclaw' and _openclaw_set_up()}
+    destination = next((d for d in _key_destinations()
+                        if active in {d.get('id'), d.get('service'), d.get('container_name')}), None)
+    name = _GATEWAY_NAMES.get(active)
+    if not name:
+        try:
+            from app.talk.gateway_manager import gateway_manager
+            name = (getattr(gateway_manager, '_info', {}) or {}).get(active, {}).get('name')
+        except Exception:
+            name = None
+    return {'framework': active, 'name': name or active,
+            'supported': bool(destination and _destination_set_up(destination))}
 
 
 @vault_bp.route('/api/vault/credentials/<cred_id>', methods=['PUT'])

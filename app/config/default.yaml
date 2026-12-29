@@ -10,7 +10,7 @@ server:
   debug: false
   threaded: true
 
-# ── Gateway (OpenClaw) ────────────────────────────────────────────────────────
+# ── Gateway ────────────────────────────────────────────────────────
 gateway:
   url: "ws://127.0.0.1:18791"         # env: CLAWDBOT_GATEWAY_URL
   auth_token: ""                       # env: CLAWDBOT_AUTH_TOKEN (required)

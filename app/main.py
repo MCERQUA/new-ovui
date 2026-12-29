@@ -2227,7 +2227,7 @@ def _write_push_receipt(text, session_key, delivered, clients, run_id=None, visi
 
 
 # Register on the gateway-agnostic proactive push bus so plugins (e.g. tmux-agent)
-# deliver detached / late answers to connected browsers without touching OpenClaw.
+# deliver detached / late answers to connected browsers without gateway-specific code.
 try:
     from app.talk.proactive_push import register_proactive_sink
     register_proactive_sink(push_proactive_message)

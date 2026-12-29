@@ -10,7 +10,7 @@ is unaffected, and the saved-designs manifest (`/api/image-gen/saved`) is never 
 HOW AN AGENT IS TOLD FROM A PERSON
 The app's login gate (`app.require_auth`) accepts exactly two kinds of caller on these paths:
   * a person: a Clerk session (Bearer JWT or `__session` cookie) -> `g.clerk_user_id` is set
-  * the tenant agent: the internal `X-Agent-Key` header (openclaw calls over the Docker network)
+  * the tenant agent: the internal `X-Agent-Key` header (agent containers call over the Docker network)
 A browser never sends `X-Agent-Key`, so its PRESENCE is the agent signal. Presence, not a
 matching value: a wrong key is still an agent asking, and must not be read as "not an agent".
 With Clerk ON, an agent that drops the header gets the gate's own 401, so it cannot slip past

@@ -43,14 +43,13 @@ services_bp = Blueprint('services', __name__)
 # Source + credential mapping helpers
 # ---------------------------------------------------------------------------
 
-_BUILTIN_GATEWAYS = {'openclaw'}
+_BUILTIN_GATEWAYS = set()
 # gateway_id -> plugin id (for the "source" field)
 _GATEWAY_PLUGIN = {
     'hermes': 'hermes-agent',
     'hermes-bridge': 'hermes-agent',
 }
 _GATEWAY_NAMES = {
-    'openclaw': 'OpenClaw',
     'hermes': 'Hermes Agent',
     'hermes-bridge': 'Hermes Bridge (delegation)',
 }

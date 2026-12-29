@@ -161,7 +161,7 @@ user has added.
 - [ ] **Volume mount compatibility** — New code expects dirs that aren't mounted.
 - [ ] **Container UID/GID** — Permission changes break bind-mounted files.
 - [ ] **Inter-container communication** — WebSocket URLs, port changes.
-- [ ] **OpenClaw config template** — openclaw.json field changes.
+- [ ] **Agent framework config template** — config file field changes.
 - [ ] **Environment variables** — New required vars that aren't in .env.
 - [ ] **Health check changes** — Could break monitoring/orchestration.
 - [ ] **Nginx proxy patterns** — Header changes, new routes to proxy.
@@ -300,7 +300,7 @@ class UpdateManager:
         # Check additional PATH locations (Docker containers may prepend)
         extra_paths = os.environ.get("OPENVOICEUI_CLI_PATH", "").split(":")
         extra_paths += [
-            "/home/node/.local/bin",  # openclaw container
+            "/home/node/.local/bin",  # agent container
             "/usr/local/bin",
             str(Path.home() / ".local" / "bin"),
         ]

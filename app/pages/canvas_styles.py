@@ -9,7 +9,7 @@ Canvas Styles picker page; activation renders:
   canvas-pages/canvas-styles/active.json          <- {style_id, activated_at}
 
 Everything lives under CANVAS_PAGES_DIR/canvas-styles/ because that dir is
-bind-mounted into BOTH the openvoiceui and openclaw containers at
+bind-mounted into BOTH the openvoiceui and agent containers at
 /app/runtime/canvas-pages — the agent sees activation instantly with no
 compose or image change.
 

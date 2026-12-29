@@ -26,7 +26,7 @@ REGISTRY_PATH = os.getenv('IDENTITY_REGISTRY_PATH', '/app/data/identity-registry
 
 # The Office filing cabinet (built by host cron from transcripts + ledger + anomalies).
 # Per-tenant path: <OFFICE_ROOT>/people/<slug>.md
-# OPENCLAW workspace is mounted into openvoiceui at /app/runtime/workspace/Agent (RO)
+# The agent workspace is mounted into openvoiceui at /app/runtime/workspace/Agent (RO)
 # so the openvoiceui container can read these files at request time.
 OFFICE_PEOPLE_DIR = os.getenv(
     'OFFICE_PEOPLE_DIR',

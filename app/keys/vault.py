@@ -8,7 +8,7 @@ Architecture:
   - Platform catalog (platform-credentials.json) defines known credential types
   - Installed plugins add credentials via plugin.json "credentials" array
   - Per-client vault (vault/credentials.json) stores actual values
-  - Sync engine pushes credentials to consumers (openclaw.json, plugin .env files, etc.)
+  - Sync engine pushes credentials to consumers (add-on config files, plugin .env files, etc.)
 """
 import fcntl
 import hashlib
@@ -84,7 +84,6 @@ _PLATFORM_OAUTH_PATH = _PLATFORM_CONFIG_DIR / 'platform-oauth.json'  # legacy
 _PLATFORM_OAUTH_ENV = _PLATFORM_CONFIG_DIR / '.platform-oauth.env'   # Phase 1.5
 from app.files.paths import clients_root as _clients_root, PLUGIN_DIR as _PLUGINS_DIR
 _CLIENTS_DIR = _clients_root() or Path('/nonexistent-ovu-clients-root')
-_OPENCLAW_CONFIG_PATH = Path('/app/runtime/openclaw.json')
 
 # Inside container, vault is mounted at /app/runtime/vault
 # which maps to <OVU_CLIENTS_ROOT>/<user>/vault on the host
@@ -245,7 +244,7 @@ def _safe_exists(path: Path) -> bool:
     """Path.exists() that returns False on PermissionError instead of raising.
     Needed because stat() requires directory search permission on every
     ancestor, which fails when openvoiceui container tries to stat paths
-    under <clients-root>/<user>/openclaw/ (chmod 700 mike:mike).
+    under <clients-root>/<user>/<add-on>/ (chmod 700 mike:mike).
     """
     try:
         return path.is_file()
@@ -255,7 +254,7 @@ def _safe_exists(path: Path) -> bool:
 
 def _read_json(path: Path) -> dict:
     """Read a JSON or JSONC file. Tries plain JSON first for speed/safety,
-    falls back to JSONC only if plain JSON fails (e.g., openclaw.json with
+    falls back to JSONC only if plain JSON fails (e.g., an add-on config with
     comments). Vault credential files are pure JSON so they take the fast path.
     Returns {} on any error (missing file, permission denied, parse error).
     """
@@ -287,9 +286,9 @@ def _write_json(path: Path, data: dict):
 def _write_json_inplace(path: Path, data: dict):
     """Write JSON in place (same inode) — required for single-file bind mounts.
 
-    openclaw.json reaches this container as a single-file docker bind; a
+    An add-on config may reach this container as a single-file docker bind; a
     tmp+rename there fails with EBUSY, and even where it succeeds it swaps the
-    inode so the change never reaches the host file the openclaw container
+    inode so the change never reaches the host file the add-on container
     watches. One serialized write + fsync keeps the mount intact.
     """
     serialized = json.dumps(data, indent=2)
@@ -533,10 +532,21 @@ def _restart_via_docker_subprocess(service: str, username: str, container_name: 
     return False
 
 
+def _restart_services_longest() -> tuple:
+    """Service prefixes this module may recreate, longest first."""
+    names = ['openvoiceui']
+    for destination in _key_destinations():
+        for field in ('container_name', 'service', 'id'):
+            value = destination.get(field)
+            if isinstance(value, str) and value.strip() and value.strip() not in names:
+                names.append(value.strip())
+    return tuple(sorted(names, key=len, reverse=True))
+
+
 def _do_restart_container(container_name: str) -> bool:
-    """Recreate a compose-managed container (openclaw / openvoiceui) to pick
-    up new env_file values. Must be a RECREATE, not a plain restart — Docker
-    only loads env_file: values at container creation time.
+    """Recreate a compose-managed container (the app or a registered key
+    destination) to pick up new env_file values. Must be a RECREATE, not a
+    plain restart — Docker only loads env_file: values at container creation time.
 
     SEC-059: with RESTART_VIA_BROKER=1 this is a request to the host broker,
     which binds the caller to its own tenant and runs the same compose command on
@@ -550,17 +560,18 @@ def _do_restart_container(container_name: str) -> bool:
     Called by the debounce timer; do not call directly. Returns True only when
     the recreate is known to have happened.
     """
-    if '-' not in container_name:
-        logger.error(f"[vault] Unexpected container name format: {container_name}")
-        return False
-    service, username = container_name.split('-', 1)
-    if service not in ('openclaw', 'openvoiceui'):
+    matched = next(
+        (name for name in _restart_services_longest()
+         if container_name.startswith(name + '-') and len(container_name) > len(name) + 1),
+        None,
+    )
+    if matched is None:
         logger.error(
-            f"[vault] _do_restart_container only handles openclaw/openvoiceui, "
-            f"got {container_name}"
+            f"[vault] _do_restart_container does not handle this container name: "
+            f"{container_name}"
         )
         return False
-
+    service, username = matched, container_name[len(matched) + 1:]
     try:
         mode = host_broker.restart_mode()
         if mode == 'broker':
@@ -895,8 +906,65 @@ def _unquoted(raw: str) -> str:
     return text[1:-1] if len(text) > 1 and text[0] == text[-1] and text[0] in '"\'' else text
 
 
+_CORE_ENV_FILES = {'openvoiceui': '.env'}
+_CORE_PLACES = {'openvoiceui': 'the app'}
+
+
+def _key_destinations() -> list:
+    """Key destination providers registered by installed add-ons."""
+    try:
+        from app.plugins.hooks import get_key_destinations
+        return list(get_key_destinations())
+    except Exception:
+        return []
+
+
+def _env_file_map() -> dict:
+    """Consumer id -> env file name, from core plus registered key destinations."""
+    files = dict(_CORE_ENV_FILES)
+    for destination in _key_destinations():
+        dest_id, env_file = destination.get('id'), destination.get('env_file')
+        if isinstance(dest_id, str) and dest_id and isinstance(env_file, str) and env_file:
+            files.setdefault(dest_id, env_file)
+    return files
+
+
+def _places_map() -> dict:
+    """Consumer id -> the name people see, from core plus registered key destinations."""
+    places = dict(_CORE_PLACES)
+    for destination in _key_destinations():
+        dest_id = destination.get('id')
+        if isinstance(dest_id, str) and dest_id:
+            label = destination.get('label')
+            places.setdefault(dest_id, label if isinstance(label, str) and label.strip() else dest_id)
+    return places
+
+
+def _container_consumer_map() -> dict:
+    """Container service prefix -> consumer id, from core plus registered key destinations."""
+    names = {'openvoiceui': 'openvoiceui'}
+    for destination in _key_destinations():
+        dest_id = destination.get('id')
+        if not isinstance(dest_id, str) or not dest_id:
+            continue
+        for field in ('id', 'container_name', 'service'):
+            value = destination.get(field)
+            if isinstance(value, str) and value.strip():
+                names.setdefault(value.strip(), dest_id)
+    return names
+
+
+def _consumer_of_container(container_name: str) -> str:
+    """Which consumer id a container name belongs to."""
+    names = _container_consumer_map()
+    for prefix in sorted(names, key=len, reverse=True):
+        if container_name == prefix or container_name.startswith(prefix + '-'):
+            return names[prefix]
+    return container_name.split('-', 1)[0]
+
+
 def _env_path(username: str, consumer: str) -> Path:
-    return _CLIENTS_DIR / username / 'compose' / _ENV_FILES[consumer]
+    return _CLIENTS_DIR / username / 'compose' / _env_file_map()[consumer]
 
 
 def _safe_is_dir(path: Path) -> bool:
@@ -938,7 +1006,8 @@ def _note_before(username: str, cat: dict, entry: dict, new_vars: dict):
         entry.setdefault('platform_saved', {k: entry[k] for k in ('value', 'fields') if k in entry})
     if not _has_saved(entry):
         entry.setdefault('sent_to', [])
-    for consumer in (c for c in cat.get('consumers', {}) if c in _ENV_FILES):
+    env_files = _env_file_map()
+    for consumer in (c for c in cat.get('consumers', {}) if c in env_files):
         records = entry.setdefault('env_undo', {}).setdefault(consumer, {})
         lines = _env_lines(_env_path(username, consumer))
         for name, new in new_vars.items():
@@ -975,7 +1044,8 @@ def _leaving_note(marks: dict) -> str:
     """What the owner reads while a removed value may still be in use. '' when there is no mark."""
     if not marks:
         return ''
-    who = sorted({_PLACES[c] for c in marks if c in _PLACES})
+    places = _places_map()
+    who = sorted({places[c] for c in marks if c in places})
     text = ' and '.join(who)
     note = (f'Removed from your saved logins. {text[0].upper()}{text[1:]} {"stops" if len(who) == 1 else "stop"} having '
             'it once the server has taken it out')
@@ -1056,12 +1126,14 @@ class NotRemovable(ValueError):
 
 
 def _places(consumers) -> str:
-    return ' and '.join(sorted({_PLACES.get(c, 'one of your add-ons') for c in consumers}))
+    places = _places_map()
+    return ' and '.join(sorted({places.get(c, 'one of your add-ons') for c in consumers}))
 
 
 def _still_running_with_it(changed) -> str:
     """A file is read when a program starts: until the restart the running one has the old value."""
-    who = sorted({_PLACES[c.split('-', 1)[0]] for c in changed})
+    places = _places_map()
+    who = sorted({places.get(_consumer_of_container(c), _consumer_of_container(c)) for c in changed})
     if not who:
         return ''
     one = len(who) == 1
@@ -1120,7 +1192,8 @@ def remove_credential(username: str, cred_id: str) -> dict:
             cat or {}, (entry.get('platform_saved') or {}).get('value', ''),
             (entry.get('platform_saved') or {}).get('fields') or {})
         consumers = (cat or {}).get('consumers', {})
-        for consumer in sorted((set(consumers) | set(undo)) & set(_ENV_FILES)):
+        env_files = _env_file_map()
+        for consumer in sorted((set(consumers) | set(undo)) & set(env_files)):
             records = undo.get(consumer, {})
             path = _env_path(username, consumer)
             lines = _env_lines(path)
@@ -1160,7 +1233,7 @@ def remove_credential(username: str, cred_id: str) -> dict:
 
         sent = entry.get('sent_to')
         for consumer, cfg in consumers.items():
-            if consumer not in _ENV_FILES and cfg.get('type') == 'env_file' and (
+            if consumer not in env_files and cfg.get('type') == 'env_file' and (
                     consumer in sent if sent is not None else _named_by_installed_plugin(consumer)):
                 unreachable.append(consumer)
         if not cat and not entry.get('custom') and not undo:
@@ -1537,17 +1610,15 @@ def owner_logins(username: str, status: Optional[list] = None) -> list[dict]:
 #   - Credentials are stored in <clients-root>/<user>/vault/credentials.json
 #   - Sync writes the corresponding env vars to the per-client env files
 #     that Docker loads at container startup:
-#       openclaw consumers   → <clients-root>/<user>/compose/.openclaw.env
-#       openvoiceui consumers → <clients-root>/<user>/compose/.env
-#   - openclaw.json uses ${MINIMAX_API_KEY} substitution, so setting the
-#     env var is sufficient — we NEVER write into openclaw.json directly
+#       each registered key destination → <clients-root>/<user>/compose/<env_file>
+#       openvoiceui consumers           → <clients-root>/<user>/compose/.env
+#   - Add-on config files use ${ENV_VAR} substitution, so setting the env
+#     var is sufficient — we NEVER write into their config directly
 #   - After writes, the affected container(s) are restarted via docker socket
 #     so the new env values take effect
 #
 # Returns the set of container names that should be restarted.
 # ---------------------------------------------------------------------------
-# The consumers that load a saved value from an env file.
-_ENV_FILES = {'openclaw': '.openclaw.env', 'openvoiceui': '.env'}
 
 
 def sync_credential(username: str, cred_id: str) -> set[str]:
@@ -1565,7 +1636,7 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
         return set()
 
     # Connectors PR 2 zero-trust boundary: OAuth2 tokens NEVER sync into
-    # .openclaw.env or any agent env file (served strictly via the loopback MCP proxy).
+    # an agent env file (served strictly via the loopback MCP proxy).
     if cat_entry.get('type') == 'oauth2':
         logger.debug(f"Skipping env sync for OAuth2 connector {cred_id} (zero-trust MCP proxy custody)")
         return set()
@@ -1587,11 +1658,12 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
     wrote: dict = {}            # env file consumer -> names it now says as saved
     sent: list = []             # add-ons that took it
     names = _env_names(cat_entry, env_vars)
+    env_files = _env_file_map()
     for consumer_name, consumer_cfg in cat_entry.get('consumers', {}).items():
         try:
-            if consumer_name in _ENV_FILES:
-                # whatever the consumer_type: these two load the value from their env file
-                env_path = _CLIENTS_DIR / username / 'compose' / _ENV_FILES[consumer_name]
+            if consumer_name in env_files:
+                # whatever the consumer_type: these load the value from their env file
+                env_path = _CLIENTS_DIR / username / 'compose' / env_files[consumer_name]
                 refused = [k for k, val in env_vars.items() if not one_setting(val)]
                 if refused:      # nothing of it: the other half of a pair alone would not match what is there
                     logger.error('Nothing of %s written to %s, not one setting: %s', cred_id, env_path.name,
@@ -1640,7 +1712,7 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
                     logger.debug(f"Unhandled consumer {consumer_name} (type={consumer_type}) for {cred_id}")
         except Exception as exc:
             logger.error(f"Sync {cred_id} → {consumer_name} failed: {exc}")
-            if consumer_name in _ENV_FILES or consumer_cfg.get('type') == 'env_file':
+            if consumer_name in env_files or consumer_cfg.get('type') == 'env_file':
                 missed[consumer_name] = names
 
     _note_delivery(username, cred_id, saved, missed, wrote, sent)
@@ -1650,7 +1722,6 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
 STORED_ONLY = 'Saved. It is stored, but nothing uses it yet.'
 NOT_ACTIVE_TOLD = 'Saved. It is not active yet; we have been told and will switch it on.'
 NOT_ACTIVE = 'Saved. It is not active yet. Please ask whoever looks after your account to switch it on.'
-_PLACES = {'openclaw': 'your agent', 'openvoiceui': 'the app'}
 
 
 def _named_by_installed_plugin(consumer: str) -> bool:
@@ -1735,10 +1806,11 @@ def not_active(entry: dict, restarting=()) -> Optional[dict]:
         return None
     told = bool(entry.get('host_told'))
     message = NOT_ACTIVE_TOLD if told else NOT_ACTIVE
-    came = sorted({name.split('-', 1)[0] for name in restarting} - set(missed))
+    places = _places_map()
+    came = sorted({_consumer_of_container(name) for name in restarting} - set(missed))
     if came:
-        first = ' and '.join(_PLACES[c] for c in came)
-        rest = ' and '.join(sorted(_PLACES.get(c, 'one of your add-ons') for c in missed))
+        first = ' and '.join(places.get(c, c) for c in came)
+        rest = ' and '.join(sorted(places.get(c, 'one of your add-ons') for c in missed))
         message = (f'Saved. {first[0].upper()}{first[1:]} {"restarts" if len(came) == 1 else "restart"} in about 15 '
                    f'seconds; it is not active yet for {rest}'
                    + (', and we have been told and will switch it on.' if told
@@ -2067,12 +2139,12 @@ def sync_all(username: str):
         sync_credential(username, cred_id)
 
 
-# NOTE (Phase 1.5): _sync_to_openclaw and _sync_to_env_var are no longer
-# called by sync_credential — they used to write into openclaw.json and a
-# locally-scoped .openclaw.env respectively. That path had two fundamental
-# problems: (1) openclaw.json uses ${MINIMAX_API_KEY} style substitution so
-# overwriting apiKey with a raw value broke the template, and (2) cross-
-# container writes failed on permissions. Both are gone.
+# NOTE (Phase 1.5): _sync_to_destination and _sync_to_env_var are no longer
+# called by sync_credential — they used to write directly into an add-on's
+# config file and a locally-scoped env file respectively. That path had two
+# fundamental problems: (1) the config uses ${ENV_VAR} style substitution so
+# overwriting a raw value broke the template, and (2) cross-container writes
+# failed on permissions. Both are gone.
 #
 # Sync now goes through _update_env_file() dispatched per consumer name in
 # the new sync_credential() above, and the container is restarted via the
@@ -2081,9 +2153,9 @@ def sync_all(username: str):
 # The old functions are kept as no-ops below to preserve any external imports.
 
 
-def _sync_to_openclaw(username: str, cred_id: str, key_value: str, consumer_cfg: dict):
+def _sync_to_destination(username: str, cred_id: str, key_value: str, consumer_cfg: dict):
     """DEPRECATED in Phase 1.5. No-op — sync now happens via _update_env_file()."""
-    logger.debug(f"_sync_to_openclaw called for {cred_id} — no-op in Phase 1.5")
+    logger.debug(f"_sync_to_destination called for {cred_id} — no-op in Phase 1.5")
 
 
 def _sync_to_env_file(username: str, cred_id: str, key_value: str,
@@ -2975,6 +3047,12 @@ def set_connector_enabled(username: str, cred_id: str, enabled: bool) -> dict:
 # ---------------------------------------------------------------------------
 # Model selection helpers — for the model dropdown in connections UI
 # ---------------------------------------------------------------------------
+def _model_destinations() -> list:
+    """Registered key destinations that own model selection, default first."""
+    destinations = [d for d in _key_destinations() if isinstance(d.get('model_config'), dict)]
+    return sorted(destinations, key=lambda d: not bool(d['model_config'].get('default')))
+
+
 def get_available_models(username: str) -> list[dict]:
     """
     Get all models available to a client based on their connected LLM providers.
@@ -2983,8 +3061,10 @@ def get_available_models(username: str) -> list[dict]:
     catalog = get_merged_catalog()
     vault = read_vault(username)
     vault_creds = vault.get('credentials', {})
+    destinations = _model_destinations()
 
     models = []
+    seen = set()
     for entry in catalog:
         cred_id = entry['id']
         if entry.get('group') != 'LLM Providers':
@@ -2999,119 +3079,70 @@ def get_available_models(username: str) -> list[dict]:
         if not has_key:
             continue
 
-        # Get models from openclaw consumer config
-        oc_cfg = entry.get('consumers', {}).get('openclaw', {})
-        if oc_cfg.get('type') != 'openclaw_provider':
-            continue
+        for destination in destinations:
+            dest_id = destination.get('id')
+            model_config = destination.get('model_config') or {}
+            dest_cfg = entry.get('consumers', {}).get(dest_id, {})
+            if not isinstance(dest_cfg, dict):
+                continue
+            if dest_cfg.get('type') != model_config.get('provider_type'):
+                continue
 
-        provider_id = oc_cfg['provider_id']
-        for model in oc_cfg.get('models', []):
-            models.append({
-                'id': f"{provider_id}/{model['id']}",
-                'name': model.get('name', model['id']),
-                'provider': entry['name'],
-                'provider_id': provider_id,
-                'contextWindow': model.get('contextWindow', 0),
-            })
+            provider_id = dest_cfg.get('provider_id')
+            if not provider_id:
+                continue
+            for model in dest_cfg.get('models', []):
+                model_id = f"{provider_id}/{model['id']}"
+                if model_id in seen:
+                    continue
+                seen.add(model_id)
+                models.append({
+                    'id': model_id,
+                    'name': model.get('name', model['id']),
+                    'provider': entry['name'],
+                    'provider_id': provider_id,
+                    'contextWindow': model.get('contextWindow', 0),
+                })
 
     return models
 
 
 def get_current_model_selection(username: str) -> dict:
-    """Get current primary/fallback model selection from openclaw.json.
-
-    Resolution order:
-      1. /app/runtime/openclaw-client.json — Phase 1.5 single-file bind mount
-         (bypasses 700-perm parent dir; read-only)
-      2. <clients-root>/<user>/openclaw/openclaw.json — direct host path
-         (usually fails PermissionError from the openvoiceui container)
-      3. /app/runtime/openclaw.json — fallback runtime path
-
-    The read is guarded against PermissionError so the Connections page
-    still loads gracefully if none of the paths work.
-    """
-    _phase15_path = Path('/app/runtime/openclaw-client.json')
-    if _safe_exists(_phase15_path):
-        config_path = _phase15_path
-    else:
-        config_path = _CLIENTS_DIR / username / 'openclaw' / 'openclaw.json'
-        if not _safe_exists(config_path):
-            config_path = _OPENCLAW_CONFIG_PATH
-    if not _safe_exists(config_path):
+    """Get current primary/fallback model selection from the default model destination."""
+    destinations = _model_destinations()
+    if not destinations:
         return {'primary': '', 'fallback': '', 'unreadable': True}
-
+    model_config = destinations[0].get('model_config') or {}
+    read = model_config.get('read')
+    if not callable(read):
+        return {'primary': '', 'fallback': '', 'unreadable': True}
     try:
-        config = _parse_jsonc(config_path.read_text())
-    except (PermissionError, OSError) as exc:
-        logger.warning(
-            f"Cannot read {config_path} for model selection ({exc}); "
-            f"returning empty defaults. This is expected when openvoiceui "
-            f"and openclaw containers run as different UIDs."
-        )
-        return {'primary': '', 'fallback': '', 'unreadable': True}
+        result = read(username)
     except Exception as exc:
-        logger.error(f"Failed to parse {config_path}: {exc}")
+        logger.warning(f"Cannot read model selection: {exc}")
         return {'primary': '', 'fallback': '', 'unreadable': True}
-
-    defaults = config.get('agents', {}).get('defaults', {})
-    model_cfg = defaults.get('model', {})
-    fallbacks = model_cfg.get('fallbacks', [])
-
+    if not isinstance(result, dict):
+        return {'primary': '', 'fallback': '', 'unreadable': True}
+    if result.get('unreadable'):
+        return {'primary': result.get('primary', '') or '',
+                'fallback': result.get('fallback', '') or '', 'unreadable': True}
     return {
-        'primary': model_cfg.get('primary', ''),
-        'fallback': fallbacks[0] if fallbacks else '',
+        'primary': result.get('primary', '') or '',
+        'fallback': result.get('fallback', '') or '',
     }
 
 
 def set_model_selection(username: str, primary: str = None, fallback: str = None):
-    """Update primary/fallback model selection in openclaw.json.
-
-    Guarded the same way as get_current_model_selection — Phase 1 avoids
-    crashing when the openvoiceui container can't write openclaw.json.
-    Phase 2 (Vault v2) moves this into the vault itself.
-    """
-    config_path = _CLIENTS_DIR / username / 'openclaw' / 'openclaw.json'
-    if not _safe_exists(config_path):
-        config_path = _OPENCLAW_CONFIG_PATH
-    if not _safe_exists(config_path):
-        return {'ok': False, 'error': 'openclaw.json not found — cannot set model selection'}
-
+    """Update primary/fallback model selection on the default model destination."""
+    destinations = _model_destinations()
+    write = (destinations[0].get('model_config') or {}).get('write') if destinations else None
+    if not callable(write):
+        return {'ok': False, 'error': 'Model selection is not available.'}
     try:
-        config = _parse_jsonc(config_path.read_text())
-    except (PermissionError, OSError) as exc:
-        logger.warning(
-            f"Cannot read {config_path} to set model selection ({exc}); "
-            f"skipping. Phase 2 will store model selection in the vault."
-        )
-        return {'ok': False, 'error': f'Cannot read openclaw.json ({exc})'}
+        result = write(username, primary=primary, fallback=fallback)
     except Exception as exc:
-        logger.error(f"Failed to parse {config_path}: {exc}")
-        return {'ok': False, 'error': f'Failed to parse openclaw.json ({exc})'}
-
-    defaults = config.setdefault('agents', {}).setdefault('defaults', {})
-    model_cfg = defaults.setdefault('model', {})
-
-    if primary:
-        model_cfg['primary'] = primary
-        defaults.setdefault('models', {})[primary] = {}
-        defaults.setdefault('subagents', {})['model'] = primary
-
-    if fallback is not None:
-        model_cfg['fallbacks'] = [fallback] if fallback else []
-        if fallback:
-            defaults.setdefault('models', {})[fallback] = {}
-
-    try:
-        # In-place, NOT _write_json: openclaw.json is a single-file bind mount
-        # on template-shaped tenants — tmp+rename breaks the mount.
-        _write_json_inplace(config_path, config)
-    except (PermissionError, OSError) as exc:
-        # Report the failure honestly instead of returning success — a silent
-        # no-op here is exactly the "model saved but nothing changed" bug
-        # (ADMIN-BUG-1). Callers surface this to the admin.
-        logger.warning(
-            f"Cannot write {config_path} ({exc}); model selection update "
-            f"failed. Use PUT /api/admin/ai-config (gateway config.patch) instead."
-        )
-        return {'ok': False, 'error': f'Cannot write openclaw.json ({exc})'}
-    return {'ok': True}
+        logger.warning(f"Cannot write model selection: {exc}")
+        return {'ok': False, 'error': 'Model selection is not available.'}
+    if not isinstance(result, dict):
+        return {'ok': False, 'error': 'Model selection is not available.'}
+    return result

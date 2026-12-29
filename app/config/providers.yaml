@@ -8,7 +8,7 @@
 # ids from the same registry that /api/stt/* uses.
 #
 # The `llm:` section is DEPRECATED — see app/talk/providers/llm/DEPRECATED.md. LLM
-# routing belongs to the gateway/framework layer (openclaw.json model config via
+# routing belongs to the gateway/framework layer (the active framework's model config via
 # the config.patch RPC / GatewayBase.configure()). The llm modules here have
 # zero production call sites; autodiscover only registers the classes. The
 # provider CATALOG the admin panel renders is app/config/ai-providers.json, not this

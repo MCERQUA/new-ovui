@@ -8,10 +8,10 @@ never delete). Do **not** build new features on this package.
 LLM routing in OpenVoiceUI belongs to the **gateway / framework layer**, not to
 an OVU-side LLM provider registry:
 
-- The real LLM choice lives in `openclaw.json` (`agents.defaults.model.primary /
+- The real LLM choice lives in the active gateway's config (`agents.defaults.model.primary /
   fallbacks`), managed by the gateway `config.patch` RPC
   (`app/admin/admin.py` → `PUT /api/admin/ai-config`, and now
-  `OpenClawGateway.configure()`).
+  `GatewayBase.configure()`).
 - Alternate frameworks (Hermes, future gateways) each own their own model
   selection through `GatewayBase.get_config_schema()` / `configure()`.
 - The provider **catalog** (what the admin panel renders) is

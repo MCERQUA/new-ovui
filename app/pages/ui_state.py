@@ -11,14 +11,14 @@ Per-turn context prefixes accumulate in the gateway session history and waste
 tokens through compaction (issue #94; PR #297 made it worse by adding
 CURRENT_USER + OFFICE_BRIEFING prefixes). The context-bloat guard in
 app/talk/conversation.py already dedupes the static block within a session, but
-it still had to periodically RESEND the full ~17KB block so openclaw
+it still had to periodically RESEND the full ~17KB block so the gateway
 auto-compaction could never silently strip the voice action-tag instructions
 from history. This file is the durable copy that makes aggressive dedup safe:
 the per-turn pointer names this file, so an agent that lost the instructions
 to compaction can always recover them with one read.
 
-Injection reality check (verified 2026-07-19 against openclaw docs):
-openclaw injects bootstrap files (AGENTS.md, SOUL.md, TOOLS.md, ...) into the
+Injection reality check (verified 2026-07-19 against the agent gateway):
+the gateway injects bootstrap files (AGENTS.md, SOUL.md, TOOLS.md, ...) into the
 system prompt on the FIRST turn of a session only, from a fixed file list.
 An arbitrary workspace file is NOT auto-injected and NOT re-read per turn.
 So this file is a read-on-demand recovery source + always-fresh reference,
@@ -30,7 +30,7 @@ Where the agent sees it
 Flask writes ``UPLOADS_DIR / 'UI_STATE.md'`` (= /app/runtime/uploads/ in the
 openvoiceui container). The tenant compose mounts that same host dir into the
 agent container:
-  - OpenClaw: /home/node/.openclaw/workspace/uploads/UI_STATE.md
+  - Agent gateway: <agent workspace>/uploads/UI_STATE.md
   - Hermes:   /workspace/uploads/UI_STATE.md
 Both resolve as ``uploads/UI_STATE.md`` relative to the agent workspace.
 

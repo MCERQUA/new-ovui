@@ -40,7 +40,7 @@ def _keep_unknown(typed: dict, stored: dict, schema: dict) -> dict:
 
 @dataclass
 class LLMQueueConfig:
-    """OpenClaw Gateway queue + streaming behaviour. null = use gateway default."""
+    """Agent gateway queue + streaming behaviour. null = use gateway default."""
     mode: Optional[str] = None                   # collect | steer | steer-backlog | None
     block_streaming_chunk: Optional[int] = None  # min chars before TTS sentence fires
     block_streaming_coalesce: Optional[bool] = None
