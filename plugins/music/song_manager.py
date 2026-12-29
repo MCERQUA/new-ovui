@@ -14,7 +14,6 @@ no-follow (services/safe_open) and what is read back from the state file is chec
 """
 import contextlib
 import copy
-import ctypes
 import datetime
 import errno
 import fcntl
@@ -26,10 +25,20 @@ import re
 import shutil
 import stat
 import threading
+import ctypes  # kept for callers/tests that patch song_manager.ctypes.CDLL; the rename code lives in app.files.audio_files
 import time
 import uuid
 from urllib.parse import quote
 
+from app.files.audio_files import (
+    AUDIO_EXTENSIONS,
+    NO_SAFE_RENAME,
+    NoSafeRename,
+    OldNameLeft,
+    _rename_noreplace_syscall,
+    deleted_name,
+    rename_no_replace,
+)
 from app.files.safe_open import Anchored, open_beneath, open_dir_beneath
 
 logger = logging.getLogger(__name__)
@@ -38,7 +47,6 @@ STATE_FILE = 'song_manager.json'
 BACKUP_FILE = 'song_manager.bak.json'  # the last good copy
 HASH_FILE = 'song_manager_hashes.json'
 SOURCES = ('library', 'generated')
-AUDIO_EXTENSIONS = ('.mp3', '.wav', '.ogg', '.m4a', '.webm')
 _DELETED_RE = re.compile(r'^(.+\.(?:mp3|wav|ogg|m4a|webm))(?:\.[0-9][0-9\-]*)?\.deleted$', re.I | re.S)
 _META_FILES = {'library': 'music_metadata.json', 'generated': 'generated_metadata.json'}
 _URL = {'library': '/music/', 'generated': '/generated_music/'}
@@ -57,58 +65,6 @@ _DAMAGED = 'The song lists could not be read, so nothing was changed.'
 
 GONE = 'That song is not here any more.'
 IS_DELETED = 'That song is deleted. Restore it first.'
-
-
-NO_SAFE_RENAME = ('This storage cannot rename a file without risking another one, '
-                  'so nothing was changed.')
-
-
-class NoSafeRename(OSError):
-    """Neither a hard link nor a no-replace rename works here."""
-
-    def __init__(self):
-        super().__init__(errno.EOPNOTSUPP, NO_SAFE_RENAME)
-
-
-class OldNameLeft(OSError):
-    """The new name is made; the old one could not be removed."""
-
-
-def rename_no_replace(dir_fd, old, new):
-    """Rename inside one folder; FileExistsError instead of ever replacing anything."""
-    try:
-        # link + unlink of the old name is a rename that cannot clobber
-        os.link(old, new, src_dir_fd=dir_fd, dst_dir_fd=dir_fd, follow_symlinks=False)
-    except FileExistsError:
-        raise
-    except OSError:
-        # no hard links (the volume, or another user's file): ask the kernel not to replace
-        _rename_noreplace_syscall(dir_fd, old, new)
-        return
-    try:
-        os.unlink(old, dir_fd=dir_fd)  # the file itself stays, under its new name
-    except OSError as e:
-        raise OldNameLeft(e.errno, e.strerror, old) from e
-
-
-def _rename_noreplace_syscall(dir_fd, old, new):
-    renameat2 = getattr(ctypes.CDLL(None, use_errno=True), 'renameat2', None)
-    if renameat2 is not None:
-        if renameat2(dir_fd, os.fsencode(old), dir_fd, os.fsencode(new), 1) == 0:  # RENAME_NOREPLACE
-            return
-        code = ctypes.get_errno()
-        if code not in (errno.ENOSYS, errno.EINVAL, errno.EOPNOTSUPP):
-            raise OSError(code, os.strerror(code), new)
-    # never "look, then rename": another writer could take the name in between
-    raise NoSafeRename()
-
-
-def deleted_name(name, taken):
-    """A name of its own for a deleted file: name.<time>-<n>.deleted."""
-    stamp, number = int(time.time()), 1
-    while taken(f'{name}.{stamp}-{number}.deleted'):
-        number += 1
-    return f'{name}.{stamp}-{number}.deleted'
 
 
 def _copy_new(dir_fd, source, name):

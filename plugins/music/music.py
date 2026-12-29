@@ -40,6 +40,7 @@ from plugins.music import song_cues
 from plugins.music import quick_cues
 from app.files.paths import DB_PATH, MUSIC_DIR, GENERATED_MUSIC_DIR
 from app.files.safe_open import Anchored, UnsafePath  # no-follow I/O (agent-writable dirs)
+from app.plugins import services as _services
 from plugins.music.song_manager import ManagerError, SongManager
 
 logger = logging.getLogger(__name__)
@@ -1396,3 +1397,11 @@ def soundcloud_resolve():
         "embed_html": data.get("html"),
         "provider": "SoundCloud",
     })
+
+
+# Offered to core code through app/plugins/services.py; closures read the live
+# module globals at call time so tests and running state are seen as they are.
+_services.provide('music.current_state', lambda: current_music_state)
+_services.provide('music.tracks', lambda playlist='library': get_music_files(playlist))
+_services.provide('music.latest_generated', lambda: get_latest_generated_track())
+_services.provide('music.add_song', lambda root, rel, write: song_manager().add_file(root, rel, write))

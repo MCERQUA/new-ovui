@@ -47,6 +47,7 @@ from plugins.music.suno_prompt_sanitizer import sanitize_suno_inputs, sanitize_s
 from app.files.safe_open import Anchored, rel_under, rename_beneath  # no-follow I/O under agent-writable roots
 from app.files.paths import CANVAS_PAGES_DIR as _CANVAS_ROOT  # stems live in canvas-pages/_data
 from plugins.music import suno_guard, suno_limit
+from app.plugins import services as _services
 
 GENERATED_MUSIC_DIR.mkdir(parents=True, exist_ok=True)
 GENERATED_METADATA_FILE = GENERATED_MUSIC_DIR / 'generated_metadata.json'
@@ -5534,3 +5535,33 @@ def delete_song(filename):
     music.stop_deleted(gone)
     logger.info(f'[suno] Archived song: {filename} -> {archived}')
     return jsonify({'ok': True, 'archived': archived})
+
+
+# Offered to core code through app/plugins/services.py; closures read the live
+# module globals at call time so tests and running state are seen as they are.
+def _service_completed():
+    return completed_songs_queue
+
+
+def _service_take_completed():
+    with _suno_lock:
+        taken = list(completed_songs_queue)
+        completed_songs_queue.clear()
+        return taken
+
+
+def _service_take_failed():
+    with _suno_lock:
+        taken = list(failed_songs_queue)[-3:]
+        del failed_songs_queue[:]
+        return taken
+
+
+_services.provide('music.suno.set_job_listener', lambda listener: set_job_listener(listener))
+_services.provide('music.suno.start_collector', lambda: start_collector())
+_services.provide('music.suno.completed', _service_completed)
+_services.provide('music.suno.take_completed', _service_take_completed)
+_services.provide('music.suno.take_failed', _service_take_failed)
+_services.provide('music.suno.jobs', lambda: suno_jobs)
+_services.provide('music.suno.active_job_max_age', lambda: ACTIVE_JOB_MAX_AGE_S)
+_services.provide('music.suno.is_song_job', lambda job: _is_song_job(job))

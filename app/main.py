@@ -50,7 +50,13 @@ faulthandler.enable()  # print traceback on hard crashes (SIGSEGV etc.)
 
 # Gemini = vision/text only, never image generation (2026-11-22). Importing the guard
 # wraps requests.Session.send for the whole process; see services/gemini_guard.py.
-import plugins.images.gemini_guard as _ovui_services_gemini_guard  # noqa: F401,E402
+# Optional: when the images plugin is absent, core simply has no guard.
+try:
+    import plugins.images.gemini_guard as _ovui_services_gemini_guard  # noqa: F401,E402
+except ModuleNotFoundError as _e:
+    if not (_e.name or '').startswith('plugins.images'):
+        raise
+    _ovui_services_gemini_guard = None
 
 # Load environment variables before anything else
 env_path = Path(__file__).parent.parent / ".env"
@@ -112,8 +118,7 @@ def _parakeet_transcribe(audio_bytes, filename="audio.webm", timeout=180):
 from app.factory import create_app
 app, sock = create_app()
 
-from plugins.music.music import music_bp
-app.register_blueprint(music_bp)
+from app.plugins import services as _services
 
 from app.pages.canvas import (
     canvas_bp,
@@ -148,12 +153,6 @@ seed_canvas_shared(CANVAS_SHARED_DIR, CANVAS_PAGES_DIR)
 from app.files.static_files import static_files_bp, DJ_SOUNDS, SOUNDS_DIR
 app.register_blueprint(static_files_bp)
 
-from plugins.social.review_links import review_links_bp   # per-post visitor review links, token-gated (#769)
-app.register_blueprint(review_links_bp)
-
-from plugins.music.albums import albums_bp
-app.register_blueprint(albums_bp)
-
 from app.admin.admin import admin_bp
 app.register_blueprint(admin_bp)
 
@@ -169,25 +168,11 @@ app.register_blueprint(conversation_bp)
 from app.people.profiles_routes import profiles_bp
 app.register_blueprint(profiles_bp)
 
-import importlib as _ovui_hyph_importlib
-_ovui_hyph_mod = _ovui_hyph_importlib.import_module('plugins.voice-elevenlabs.elevenlabs_hybrid')
-elevenlabs_hybrid_bp = _ovui_hyph_mod.elevenlabs_hybrid_bp
-app.register_blueprint(elevenlabs_hybrid_bp)
-
 from app.talk.instructions import instructions_bp
 app.register_blueprint(instructions_bp)
 
 from app.talk.greetings import greetings_bp
 app.register_blueprint(greetings_bp)
-
-from plugins.music.suno import set_job_listener, start_collector, suno_bp
-app.register_blueprint(suno_bp)
-
-from plugins.images.fal import fal_bp
-app.register_blueprint(fal_bp)
-
-from plugins.music.airadio_bridge import airadio_bp
-app.register_blueprint(airadio_bp)
 
 # Voice Agent Tool Bus — /api/tools/* (catalog, invoke, jobs, SSE events).
 # Spec: docs/jambot/voice-agent-tool-bus.md
@@ -206,8 +191,6 @@ app.register_blueprint(vision_bp)
 from app.talk.transcripts import transcripts_bp
 app.register_blueprint(transcripts_bp)
 
-from plugins.music.audio_clips import audio_clips_bp
-app.register_blueprint(audio_clips_bp)
 from app.talk.voice_tool import voice_tool_bp  # voices as an agent tool (2026-12-08)
 app.register_blueprint(voice_tool_bp)
 
@@ -219,11 +202,6 @@ app.register_blueprint(pi_bp)
 
 from app.people.onboarding import onboarding_bp
 app.register_blueprint(onboarding_bp)
-
-from plugins.images.image_gen import image_gen_bp
-app.register_blueprint(image_gen_bp)
-from plugins.images.grid_gen import grid_gen_bp
-app.register_blueprint(grid_gen_bp)
 
 from app.talk.chat import chat_bp
 app.register_blueprint(chat_bp)
@@ -2505,8 +2483,13 @@ if __name__ == "__main__":
         logger.exception("Plugin startup hooks failed")
 
     # Only here, never at module level: importing this file (tools, tests) must not start it.
-    set_job_listener(push_song_job)
-    start_collector()   # fetches songs no page or webhook brought in
+    # Music/Suno is optional; these names resolve through app.plugins.services when it is loaded.
+    set_job_listener = _services.get('music.suno.set_job_listener')
+    start_collector = _services.get('music.suno.start_collector')
+    if set_job_listener:
+        set_job_listener(push_song_job)
+    if start_collector:
+        start_collector()   # fetches songs no page or webhook brought in
 
     host = os.getenv("HOST", "127.0.0.1")  # Docker sets HOST=0.0.0.0; VPS stays loopback
     app.run(host=host, port=port, debug=False, threaded=True)

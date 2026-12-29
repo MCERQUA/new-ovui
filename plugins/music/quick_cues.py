@@ -21,10 +21,11 @@ import uuid
 from pathlib import Path
 
 from plugins.music import song_cues, suno_lyrics
+from app.files.audio_files import AUDIO_EXTENSIONS
 from app.files.paths import APP_ROOT, CANVAS_PAGES_DIR, DB_PATH, GENERATED_MUSIC_DIR, MUSIC_DIR
 from app.files.safe_open import Anchored, open_dir_beneath
 from app.files.safe_proc import minimal_env
-from plugins.music.song_manager import AUDIO_EXTENSIONS, SongManager
+from plugins.music.song_manager import SongManager
 
 logger = logging.getLogger(__name__)
 

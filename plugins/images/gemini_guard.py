@@ -216,3 +216,7 @@ def transport_guard_installed() -> bool:
 
 
 install_transport_guard()
+
+from app.plugins import services as _services  # noqa: E402
+_services.provide('images.gemini_api_base', gemini_api_base)
+_services.provide('images.check_gemini_request', check_gemini_request)

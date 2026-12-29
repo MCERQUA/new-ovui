@@ -36,7 +36,11 @@ from flask import Blueprint, Response, current_app, g, has_app_context, has_requ
 from app.pages.canvas import canvas_context, update_canvas_context, CANVAS_PAGES_DIR
 from app.talk.transcripts import save_conversation_turn
 from app.talk.spoken_privacy import _LOGIN, mask_spoken, safe_turn
-from plugins.music.music import current_music_state as _music_state
+from app.plugins import services as _services
+from app.gemini_config import (
+    check_gemini_request as _check_gemini_request,
+    gemini_api_base as _gemini_api_base,
+)
 from app.talk.gateway_manager import DEFAULT_GATEWAY_ID, gateway_manager
 from app.talk.gateways.compat import is_system_response
 from app.talk.interim_status import DelegatedStatus
@@ -802,8 +806,8 @@ def _cached_music_names(playlist: str) -> list[str]:
         if ent and (now - ent['ts']) < _MUSIC_NAMES_TTL_SECONDS:
             return ent['names']
     try:
-        from plugins.music.music import get_music_files
-        tracks = get_music_files(playlist)
+        offered = _services.get('music.tracks')
+        tracks = offered(playlist) if offered is not None else []
         names = [n for n in (t.get('title') or t.get('name', '') for t in tracks) if n]
     except Exception:  # noqa: BLE001
         names = []
@@ -814,6 +818,17 @@ def _cached_music_names(playlist: str) -> list[str]:
 # ---------------------------------------------------------------------------
 # Conversation state (module-level singletons)
 # ---------------------------------------------------------------------------
+
+class _MusicStateView:
+    """Reads the live music state from the music plugin when it is installed."""
+
+    def get(self, key, default=None):
+        offered = _services.get('music.current_state')
+        state = offered() if offered is not None else None
+        return state.get(key, default) if isinstance(state, dict) else default
+
+
+_music_state = _MusicStateView()
 
 #: In-process conversation history keyed by session_id.
 #: Cleared on conversation reset; also restored from DB on first access.
@@ -2222,8 +2237,7 @@ def _conversation_inner():
                             }.get(_img_file.suffix.lower(), 'image/jpeg')
                             _img_bytes = _img_file.read_bytes(max_bytes=20_000_000)
                             _b64 = base64.b64encode(_img_bytes).decode()
-                            from plugins.images.gemini_guard import gemini_api_base as _gbase
-                            _gurl = (f'{_gbase()}/models/'
+                            _gurl = (f'{_gemini_api_base()}/models/'
                                      f'gemini-2.5-flash:generateContent?key={_gem_key}')
                             _gpayload = {'contents': [{'parts': [
                                 {'inline_data': {'mime_type': _mime, 'data': _b64}},
@@ -2231,9 +2245,8 @@ def _conversation_inner():
                                          'objects, layout, any visible text (transcribe it), and '
                                          'anything a user would likely ask about. Plain prose.'},
                             ]}]}
-                            # Vision only — never generation (services/gemini_guard.py).
-                            from plugins.images.gemini_guard import check_gemini_request as _gchk
-                            _gchk(_gurl, _gpayload)
+                            # Vision only — never generation (plugins/images/gemini_guard.py).
+                            _check_gemini_request(_gurl, _gpayload)
                             _gr = _rq.post(_gurl, json=_gpayload, timeout=20)
                             _gr.raise_for_status()
                             _gtxt = (_gr.json()['candidates'][0]['content']['parts'][0]['text'] or '').strip()
@@ -2530,8 +2543,8 @@ def _conversation_inner():
         # resend in the context-bloat guard delivers it then, instead of
         # repeating ~150 chars on every turn of the session.
         try:
-            from plugins.music.music import get_latest_generated_track
-            _latest = get_latest_generated_track()
+            _latest_fn = _services.get('music.latest_generated')
+            _latest = _latest_fn() if _latest_fn is not None else None
             if _latest:
                 static_parts.append(
                     f"[Latest generated song: {_tag_name(_latest['title'])!r} "
@@ -2580,9 +2593,10 @@ def _conversation_inner():
 
         # Recently completed Suno generations — agent gets notified on next turn
         try:
-            from plugins.music.suno import completed_songs_queue
-            if completed_songs_queue:
-                _pending = completed_songs_queue[-3:]
+            _completed_fn = _services.get('music.suno.completed')
+            _completed = _completed_fn() if _completed_fn is not None else None
+            if _completed:
+                _pending = _completed[-3:]
                 _titles = [_tag_name(s.get('title', 'Unknown Track')) for s in _pending]
                 context_parts.append(f'[Suno just finished: {", ".join(repr(t) for t in _titles)} — now ready in Generated playlist]')
         except Exception:
@@ -2964,7 +2978,8 @@ def _conversation_inner():
     _suno_prefix = ''
     if user_message not in ('__session_start__',):
         try:
-            from plugins.music.suno import completed_songs_queue as _suno_q
+            _take_completed = _services.get('music.suno.take_completed')
+            _suno_q = _take_completed() if _take_completed is not None else None
             if _suno_q:
                 _pending_titles = [_tag_name(s.get('title', 'Unknown Track')) for s in list(_suno_q)]
                 if _pending_titles:
@@ -2980,8 +2995,6 @@ def _conversation_inner():
                         f'[MUSIC_PLAY:{_play_tag}] in your response. Copy that tag as it is: it is the '
                         f'file of the newest one.]\n\n'
                     )
-                    # Pop so the note only fires on the turn immediately after completion.
-                    _suno_q.clear()
         except Exception as _e:
             logger.warning(f'Suno pending-note injection failed: {_e}')
 
@@ -2990,8 +3003,8 @@ def _conversation_inner():
         # Order: failure note, then a still-generating note, then the
         # just-finished note already in _suno_prefix.
         try:
-            from plugins.music import suno as _suno_pending_mod
-            _pending_jobs = _suno_pending_mod.suno_jobs
+            _jobs_fn = _services.get('music.suno.jobs')
+            _pending_jobs = _jobs_fn() if _jobs_fn is not None else {}
         except Exception as _e:
             logger.warning(f'Suno pending-note injection failed: {_e}')
             _pending_jobs = {}
@@ -6087,11 +6100,11 @@ def _suno_failure_prefix() -> str:
     already said. Consuming here (not re-reading every turn) is the point: the old
     context_parts block never cleared the queue.
     """
+    _take_failed = _services.get('music.suno.take_failed')
+    if _take_failed is None:
+        return ''
     try:
-        from plugins.music import suno as _suno_mod
-        with _suno_mod._suno_lock:
-            _taken = list(_suno_mod.failed_songs_queue)[-3:]
-            del _suno_mod.failed_songs_queue[:]   # consume once
+        _taken = _take_failed()   # consume once
     except Exception as _e:
         logger.warning(f'Suno failure-note injection failed: {_e}')
         return ''
@@ -6131,14 +6144,18 @@ def _suno_pending_prefix(jobs, now) -> str:
     so the note repeats while the job is generating. Only the newest qualifying
     job is named, using plugins.music.suno's own song-job test and age limit.
     """
+    _is_song_job = _services.get('music.suno.is_song_job')
+    _max_age_fn = _services.get('music.suno.active_job_max_age')
+    if _is_song_job is None or _max_age_fn is None:
+        return ''
     try:
-        from plugins.music.suno import ACTIVE_JOB_MAX_AGE_S, _is_song_job
+        _max_age = _max_age_fn()
         _newest, _newest_age = None, None
         for _job in list(jobs.values() if isinstance(jobs, dict) else jobs):
             if _job.get('status') != 'generating' or not _is_song_job(_job) or _job.get('quiet'):
                 continue
             _age = now - _job.get('created_at', 0)
-            if _age >= ACTIVE_JOB_MAX_AGE_S:
+            if _age >= _max_age:
                 continue
             if _newest is None or _job.get('created_at', 0) > _newest.get('created_at', 0):
                 _newest, _newest_age = _job, _age
