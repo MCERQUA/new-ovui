@@ -14,6 +14,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.append(str(ROOT))
@@ -262,3 +264,116 @@ def test_docs_document_the_reminder_file_and_helper_context():
     assert "ask(text, limit_seconds)" in make_doc
     assert "notify(text)" in make_doc
     assert "not connected" in make_doc
+
+
+# ── Host 2026-12-29-009 repairs ───────────────────────────────────────────────
+
+def test_reminders_helper_allows_fifty_notices_a_day_and_reports_held_back(tmp_path: Path):
+    bmod, board = _setup(tmp_path)
+    rem = _load_reminders_module()
+    helpers = {h["id"]: h for h in board._all_helpers()}
+    assert helpers["reminders"]["limits"].get("notices_per_day") == 50
+    assert bmod.NOTIFY_PER_DAY == 3
+
+    _write_reminders(board, [
+        _rem(f"r{i}", f"Thing {i}", "2026-12-30T09:00") for i in range(51)
+    ])
+    due = _utc_ts(2026, 12, 30, 9, 0)
+    ok, reason = rem.run(board._helper_context("reminders"), now=due)
+    assert len(board.recent_notices()) == 50
+    assert ok is False
+    assert "1 held back" in reason
+
+
+def test_reminder_moved_to_a_new_time_under_the_same_id_is_noticed_again_once(tmp_path: Path):
+    _, board = _setup(tmp_path)
+    rem = _load_reminders_module()
+    due1 = _utc_ts(2026, 12, 30, 9, 0)
+    due2 = _utc_ts(2026, 12, 30, 10, 0)
+    _write_reminders(board, [_rem("dentist", "Call the dentist", "2026-12-30T09:00")])
+    ctx = board._helper_context("reminders")
+
+    ok, _ = rem.run(ctx, now=due1)
+    assert ok is True
+    assert len(board.recent_notices()) == 1
+
+    _write_reminders(board, [_rem("dentist", "Call the dentist", "2026-12-30T10:00")])
+    ok, _ = rem.run(ctx, now=due1 + 30)
+    assert ok is True
+    assert len(board.recent_notices()) == 1  # new time is not due yet
+
+    ok, _ = rem.run(ctx, now=due2)
+    assert ok is True
+    notices = board.recent_notices()
+    assert len(notices) == 2
+    assert [n["text"] for n in notices] == ["Call the dentist", "Call the dentist"]
+    state = json.loads((board.state_dir / "reminders-state.json").read_text(encoding="utf-8"))
+    assert state["sent"]["dentist"]["due"] == due2
+
+    rem.run(ctx, now=due2 + 60)
+    assert len(board.recent_notices()) == 2
+
+
+def test_unreadable_state_file_sends_nothing_returns_false_and_names_the_file(tmp_path: Path):
+    _, board = _setup(tmp_path)
+    rem = _load_reminders_module()
+    due = _utc_ts(2026, 12, 30, 9, 0)
+    _write_reminders(board, [_rem("dentist", "Call the dentist", "2026-12-30T09:00")])
+    state_path = board.state_dir / "reminders-state.json"
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+
+    for bad in ("{not json", "[]", '{"sent": []}'):
+        state_path.write_text(bad, encoding="utf-8")
+        ok, reason = rem.run(board._helper_context("reminders"), now=due)
+        assert ok is False, bad
+        assert "reminders-state.json" in reason
+        assert board.recent_notices() == []
+        assert state_path.read_text(encoding="utf-8") == bad
+
+    out = board.run_helper("reminders")
+    assert out["ok"] is False
+    assert "reminders-state.json" in out["record"]["reason"]
+
+
+def test_state_is_saved_after_each_notice_not_only_at_the_end(tmp_path: Path):
+    bmod, board = _setup(tmp_path)
+    rem = _load_reminders_module()
+    due = _utc_ts(2026, 12, 30, 9, 0)
+    _write_reminders(board, [
+        _rem("a", "First thing", "2026-12-30T09:00"),
+        _rem("b", "Second thing", "2026-12-30T09:00"),
+    ])
+    ctx = board._helper_context("reminders")
+    real_notify = ctx["notify"]
+    calls: list[str] = []
+
+    def notify_then_stop(text: str) -> bool:
+        calls.append(text)
+        if len(calls) == 2:
+            raise RuntimeError("stopped in the middle")
+        return real_notify(text)
+
+    ctx["notify"] = notify_then_stop
+    with pytest.raises(RuntimeError, match="stopped in the middle"):
+        rem.run(ctx, now=due)
+
+    state = json.loads((board.state_dir / "reminders-state.json").read_text(encoding="utf-8"))
+    assert set(state["sent"]) == {"a"}
+    assert len(board.recent_notices()) == 1
+
+    restarted = bmod.JamFlowBoard(
+        runtime_dir=board.runtime_dir, plugins_dir=board.plugins_dir, canvas_dir=board.canvas_dir
+    )
+    ok, _ = rem.run(restarted._helper_context("reminders"), now=due + 1)
+    assert ok is True
+    texts = [n["text"] for n in restarted.recent_notices()]
+    assert texts == ["First thing", "Second thing"]
+
+
+def test_reminders_writes_text_names_only_files_it_writes(tmp_path: Path):
+    _, board = _setup(tmp_path)
+    helpers = {h["id"]: h for h in board._all_helpers()}
+    writes = helpers["reminders"]["writes"]
+    assert "runtime/jamflow/helper-runs.jsonl" in writes
+    assert "runtime/jamflow/reminders-state.json" in writes
+    assert "reminders.jsonl" not in writes

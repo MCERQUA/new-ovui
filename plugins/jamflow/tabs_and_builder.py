@@ -453,6 +453,7 @@ def build_overview_view(board: Any, probe_http: Any) -> dict[str, Any]:
         "transitions": numbers["transitions"],
         "workflows": numbers["workflows"],
         "nodes": node_rows,
+        "notices": snap.get("notices") or [],
     }
 
 

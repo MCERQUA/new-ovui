@@ -29,17 +29,35 @@ def _one_line(value: Any) -> str:
     return " ".join(str(value if value is not None else "").splitlines()).strip()
 
 
-def _load_state(path: Path) -> dict[str, Any]:
+def _load_state(path: Path) -> tuple[dict[str, Any], str]:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {"sent": {}}
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {"sent": {}}, ""
+    except OSError as exc:
+        return {"sent": {}}, f"{STATE_NAME} could not be read: {exc}"
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return {"sent": {}}, f"{STATE_NAME} could not be read: not JSON"
     if not isinstance(data, dict):
-        return {"sent": {}}
+        return {"sent": {}}, f"{STATE_NAME} could not be read: not a JSON object"
     sent = data.get("sent")
     if not isinstance(sent, dict):
-        sent = {}
-    return {"sent": sent}
+        return {"sent": {}}, f"{STATE_NAME} could not be read: sent is not an object"
+    for key, value in sent.items():
+        if not isinstance(key, str) or not isinstance(value, dict):
+            return {"sent": {}}, f"{STATE_NAME} could not be read: sent entry is not an object"
+    return {"sent": sent}, ""
+
+
+def _same_due(saved: Any, due_ts: float) -> bool:
+    if isinstance(saved, bool) or not isinstance(saved, (int, float)):
+        return False
+    try:
+        return abs(float(saved) - float(due_ts)) < 1e-6
+    except (TypeError, ValueError):
+        return False
 
 
 def _save_state(path: Path, state: dict[str, Any]) -> None:
@@ -123,19 +141,25 @@ def run(ctx: Any, now: float | None = None) -> tuple[bool, str]:
     runtime_dir = Path(ctx["runtime_dir"])
     reminders_path = workspace_dir / REMINDERS_NAME
     state_path = runtime_dir / "jamflow" / STATE_NAME
+    log = ctx.get("log")
 
     rows, unreadable = _read_reminders(reminders_path)
-    state = _load_state(state_path)
+    state, state_error = _load_state(state_path)
+    if state_error:
+        if callable(log):
+            log(f"unreadable state: {state_error}")
+        return False, state_error
     sent: dict[str, Any] = state["sent"]
 
     noticed = 0
     late_count = 0
-    changed = False
+    held_back = 0
     for row in rows:
         rid = row["id"]
         if row["status"] in _SKIP_STATUSES:
             continue
-        if rid in sent:
+        previous = sent.get(rid)
+        if isinstance(previous, dict) and _same_due(previous.get("due"), row["due_ts"]):
             continue
         if now_ts < row["due_ts"]:
             continue
@@ -143,32 +167,33 @@ def run(ctx: Any, now: float | None = None) -> tuple[bool, str]:
         line = f"Late reminder: {row['text']}" if late else row["text"]
         ok = ctx["notify"](line)
         if not ok:
+            held_back += 1
             continue
         sent[rid] = {
             "sent_at": datetime.fromtimestamp(now_ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "due": row["due_ts"],
             "late": bool(late),
         }
+        _save_state(state_path, state)
         noticed += 1
         if late:
             late_count += 1
-        changed = True
 
-    if changed:
-        _save_state(state_path, state)
-
-    log = ctx.get("log")
     if callable(log):
         for item in unreadable:
             log(f"unreadable reminder {item}")
         if noticed:
             log(f"noticed {noticed} reminder(s)")
+        if held_back:
+            log(f"{held_back} reminder notice(s) held back by the daily limit")
 
     parts: list[str] = []
     if noticed:
         parts.append(f"noticed {noticed}" + (f" ({late_count} late)" if late_count else ""))
+    if held_back:
+        parts.append(f"{held_back} held back (daily notice limit)")
     if unreadable:
         parts.append(f"{len(unreadable)} unreadable line(s): " + "; ".join(unreadable))
     if not parts:
         return True, "nothing due"
-    return True, "; ".join(parts)
+    return held_back == 0, "; ".join(parts)

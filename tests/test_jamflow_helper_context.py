@@ -95,12 +95,23 @@ class _BridgeServer:
                     except OSError:
                         pass
                     return
-                body = (
-                    b'event: accepted\ndata: {"turn": 7}\n\n'
-                    b'event: say\ndata: {"turn": 7, "text": "Nothing is due."}\n\n'
-                    b": keepalive\n\n"
-                    b'event: done\ndata: {"turn": 7}\n\n'
-                )
+                if outer.mode == "no_done":
+                    body = (
+                        b'event: accepted\ndata: {"turn": 7}\n\n'
+                        b'event: say\ndata: {"turn": 7, "text": "Half an answer."}\n\n'
+                    )
+                elif outer.mode == "empty":
+                    body = (
+                        b'event: accepted\ndata: {"turn": 7}\n\n'
+                        b'event: done\ndata: {"turn": 7}\n\n'
+                    )
+                else:
+                    body = (
+                        b'event: accepted\ndata: {"turn": 7}\n\n'
+                        b'event: say\ndata: {"turn": 7, "text": "Nothing is due."}\n\n'
+                        b": keepalive\n\n"
+                        b'event: done\ndata: {"turn": 7}\n\n'
+                    )
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
@@ -219,14 +230,15 @@ def test_notify_puts_one_line_in_the_notice_list_and_is_capped_per_helper_per_da
 ):
     mod, board = _board(tmp_path)
     cap = mod.NOTIFY_PER_DAY
-    assert 1 <= cap <= 5
-    ctx = board._helper_context("reminders")
+    assert cap == 3
+    ctx = board._helper_context("notices-test")
     assert ctx.notify("first\nsecond") is True
     with pytest.raises(ValueError):
         ctx.notify("   \n ")
     notices = board.snapshot()["notices"]
     assert len(notices) == 1
-    assert notices[0]["helper"] == "reminders"
+    assert notices[0]["helper"] == "notices-test"
+    assert notices[0]["helper_name"] == "notices-test"
     assert notices[0]["text"] == "first second"
     assert str(notices[0]["ts"]).endswith("Z")
 
@@ -242,3 +254,55 @@ def test_notify_puts_one_line_in_the_notice_list_and_is_capped_per_helper_per_da
 
     monkeypatch.setattr(mod, "_utc_now", lambda: "2099-01-02T00:00:00Z")
     assert ctx.notify("next day") is True
+
+
+def test_notify_limit_comes_from_helper_limits_notices_per_day(tmp_path: Path):
+    mod, board = _board(tmp_path)
+    helpers = {h["id"]: h for h in board._all_helpers()}
+    assert helpers["reminders"]["limits"].get("notices_per_day") == 50
+    assert helpers["check-mail"]["limits"].get("notices_per_day") is None
+
+    pdir = board.plugins_dir
+    plug = pdir / "limited"
+    plug.mkdir(parents=True, exist_ok=True)
+    (plug / "plugin.json").write_text(json.dumps({
+        "id": "limited",
+        "helpers": [{
+            "id": "limited-helper",
+            "name": "Limited Helper",
+            "limits": {"notices_per_day": 2},
+        }],
+    }), encoding="utf-8")
+    ctx = board._helper_context("limited-helper")
+    assert ctx.notify("one") is True
+    assert ctx.notify("two") is True
+    assert ctx.notify("three") is False
+    notices = board.recent_notices()
+    assert [n["text"] for n in notices] == ["one", "two"]
+    assert notices[0]["helper_name"] == "Limited Helper"
+
+
+def test_ask_raises_when_the_stream_ends_without_done(tmp_path: Path):
+    bridge = _BridgeServer("no_done")
+    try:
+        _, board = _board(tmp_path, bridge_url=bridge.url, bridge_token=PW_OK)
+        ctx = board._helper_context("reminders")
+        with pytest.raises(RuntimeError) as ei:
+            ctx.ask("hello", 2)
+    finally:
+        bridge.close()
+    assert str(ei.value) == "not connected: the answer broke off"
+
+
+def test_ask_raises_on_an_empty_answer_after_done(tmp_path: Path):
+    bridge = _BridgeServer("empty")
+    try:
+        _, board = _board(tmp_path, bridge_url=bridge.url, bridge_token=PW_OK)
+        ctx = board._helper_context("reminders")
+        with pytest.raises(RuntimeError) as ei:
+            ctx.ask("hello", 2)
+    finally:
+        bridge.close()
+    message = str(ei.value)
+    assert "not connected" in message
+    assert "empty" in message

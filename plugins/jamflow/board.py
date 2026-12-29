@@ -237,8 +237,8 @@ BUILTIN_HELPERS: list[dict[str, Any]] = [
         "when": "every 15 min or by hand",
         "every_s": 900,
         "model": "none",
-        "limits": {"runs_per_day": 96, "max_s": 30},
-        "writes": "runtime/jamflow/helper-runs.jsonl, runtime/jamflow/reminders-state.json, workspace/reminders.jsonl",
+        "limits": {"runs_per_day": 96, "max_s": 30, "notices_per_day": 50},
+        "writes": "runtime/jamflow/helper-runs.jsonl, runtime/jamflow/reminders-state.json",
         "default_awake": False,
     },
     {
@@ -651,6 +651,7 @@ class JamFlowBoard:
                 raise RuntimeError("not connected: the agent bridge did not accept the question")
             said: list[str] = []
             event = ""
+            saw_done = False
             while True:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
@@ -683,10 +684,16 @@ class JamFlowBoard:
                     if isinstance(payload, dict) and isinstance(payload.get("text"), str):
                         said.append(payload["text"])
                 elif event == "done":
+                    saw_done = True
                     break
                 elif event == "error":
                     raise RuntimeError("not connected: the agent bridge reported an error")
-            return " ".join(part for part in said if part).strip()
+            if not saw_done:
+                raise RuntimeError("not connected: the answer broke off")
+            answer = " ".join(part for part in said if part).strip()
+            if not answer:
+                raise RuntimeError("not connected: the answer was empty")
+            return answer
         except RuntimeError:
             raise
         except (OSError, http.client.HTTPException, ValueError):
@@ -716,16 +723,46 @@ class JamFlowBoard:
         return notices
 
     def recent_notices(self, n: int = 100) -> list[dict[str, Any]]:
-        """The owner's notice list: one line per helper notice, newest last."""
+        """The owner's notice list: one line per helper notice, newest last, with the helper's name."""
+        names = {
+            str(h.get("id")): str(h.get("name") or h.get("id"))
+            for h in self._all_helpers()
+        }
         with self._lock:
             rows = self._read_notices()
-        return rows[-n:] if n > 0 else []
+        selected = rows[-n:] if n > 0 else []
+        out: list[dict[str, Any]] = []
+        for row in selected:
+            item = dict(row)
+            helper_id = str(item.get("helper") or "")
+            item["helper_name"] = names.get(helper_id, helper_id)
+            out.append(item)
+        return out
+
+    @staticmethod
+    def _notices_per_day_limit(h: dict[str, Any]) -> int:
+        limits = h.get("limits")
+        raw = limits.get("notices_per_day") if isinstance(limits, dict) else None
+        if raw is None or isinstance(raw, bool):
+            return NOTIFY_PER_DAY
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            return NOTIFY_PER_DAY
+        return value if value >= 0 else NOTIFY_PER_DAY
+
+    def _helper_notice_limit(self, helper_id: str) -> int:
+        for h in self._all_helpers():
+            if str(h.get("id")) == helper_id:
+                return self._notices_per_day_limit(h)
+        return NOTIFY_PER_DAY
 
     def _helper_notify(self, helper_id: str, text: str) -> bool:
-        """Add one line to the owner's notice list. At most NOTIFY_PER_DAY per helper per UTC day."""
+        """Add one line to the owner's notice list. At most limits.notices_per_day per helper per UTC day."""
         line = _one_line(text)
         if not line:
             raise ValueError("notice text is empty")
+        limit = self._helper_notice_limit(helper_id)
         with self._lock:
             now = _utc_now()
             today = now[:10]
@@ -734,7 +771,7 @@ class JamFlowBoard:
                 1 for row in rows
                 if row.get("helper") == helper_id and str(row.get("ts") or "")[:10] == today
             )
-            if used >= NOTIFY_PER_DAY:
+            if used >= limit:
                 return False
             self._append_jsonl(self.notices_log, {"ts": now, "helper": helper_id, "text": line})
             return True

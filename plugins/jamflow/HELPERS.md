@@ -45,7 +45,7 @@ line, each a JSON object:
 
     {"id": "dentist", "text": "Call the dentist", "due": "2026-12-30T09:00", "tz": "Europe/Amsterdam", "status": "open"}
 
-- `"id"`: unique name of the reminder; used to remember that it was noticed.
+- `"id"`: unique name of the reminder; used together with `"due"` to remember that it was noticed, so a reminder moved to a new time is noticed again once.
 - `"text"`: what to show the owner.
 - `"due"`: local date and time, without an offset.
 - `"tz"`: time zone name (IANA, for example `Europe/Amsterdam`); summer and winter clock changes are followed.
@@ -53,10 +53,13 @@ line, each a JSON object:
 
 When the time is due, an open reminder is put in front of the owner exactly once through the notice list, also
 across a restart and after the app was off for a night; in the latter case it is noticed once and marked late
-(`Late reminder: ...`). What was sent is kept in `runtime/jamflow/reminders-state.json`.
-A line that cannot be read (not JSON, or missing `"id"`, `"text"`, `"due"` or `"tz"`, or an unknown time zone)
-is reported as **unreadable** with its line number on the helper's node, never dropped silently; the other
-lines still work.
+(`Late reminder: ...`). What was sent is kept in `runtime/jamflow/reminders-state.json`, saved after each
+notice. A line that cannot be read (not JSON, or missing `"id"`, `"text"`, `"due"` or `"tz"`, or an unknown
+time zone) is reported as **unreadable** with its line number on the helper's node, never dropped silently;
+the other lines still work. If `reminders-state.json` exists but cannot be read, nothing is sent and the run
+is not ok, naming the file. Reminders may show up to 50 notices a day; any held back by the notice limit are
+counted in the run line and the run is not ok. The owner sees the notice list on the Overview page, newest
+first, with the time in their own time zone.
 
 ## Learning that is allowed to stay
 
