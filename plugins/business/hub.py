@@ -1,4 +1,4 @@
-"""plugins/business/hub.py — the JamBot Hub (JamDash) served on the business's own hostname at /hub/.
+"""plugins/business/hub.py — the Business Hub (JamDash) served on the business's own hostname at /hub/.
 
 The Hub is a static app (MCERQUA/jamdash) that reads business data only
 through the common backend (/api/biz/v1, plugins/business/biz_routes.py) and the existing per-tenant read-throughs.

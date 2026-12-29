@@ -46,10 +46,7 @@ _JWKS_CACHE_TTL = 3600  # refresh keys every 60 minutes
 # Set ALLOWED_USER_IDS=user_abc123,user_xyz789 in .env
 # FAIL-CLOSED (SEC-11): when Clerk auth is configured but this allowlist is
 # empty, NO users are permitted (previously it failed OPEN — any Clerk account
-# on the instance was allowed). The fleet .env template always populates
-# ALLOWED_USER_IDS (jambot-create-user.sh sets it to the client + admin, or
-# admin-only), so fail-closed is safe here; a tenant with an empty value is
-# misconfigured and must be locked, not opened.
+# on the instance was allowed).
 _raw_allowed = os.getenv('ALLOWED_USER_IDS', '')
 _ALLOWED_USER_IDS: set[str] = {uid.strip() for uid in _raw_allowed.split(',') if uid.strip()}
 _CLERK_CONFIGURED = bool(_raw_clerk_key)
@@ -109,7 +106,7 @@ def websocket_origin_allowed(origin: Optional[str], host: Optional[str]) -> bool
     """May a WebSocket upgrade carrying this Origin header reach this Host?
 
     A browser WebSocket sends the __session cookie, and the cookie is
-    SameSite=Lax with every *.jam-bot.com tenant counting as the same SITE, so
+    SameSite=Lax with sibling subdomains counting as the same site, so
     a page on another tenant (or any page that can reach the host) could open
     the socket as the signed-in user. require_auth's CSRF guard covers only
     POST/PUT/DELETE/PATCH; a WebSocket upgrade is a GET.

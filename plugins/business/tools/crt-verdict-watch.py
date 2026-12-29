@@ -121,7 +121,7 @@ review it cannot judge, or a STALE review. Output is a report on stdout (--json 
   plugins/business/tools/crt-verdict-watch.py --db-dir <clients-root>/<tenant>/openvoiceui/db
   plugins/business/tools/crt-verdict-watch.py --db-dir <db dir>/sandboxes/globex --json
   BIZ_WATCH_KEY=... plugins/business/tools/crt-verdict-watch.py --db-dir <db dir>/sandboxes/globex \\
-      --live-url https://test-dev.jam-bot.com --sandbox globex                       (also the live states)
+      --live-url https://test-dev.example.com --sandbox globex                       (also the live states)
 """
 from __future__ import annotations
 

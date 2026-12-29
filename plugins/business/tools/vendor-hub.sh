@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# vendor-hub.sh — copy the JamBot Hub (MCERQUA/jamdash public/) at ONE pinned commit into hub/ of this repo.
+# vendor-hub.sh — copy the Business Hub (MCERQUA/jamdash public/) at ONE pinned commit into hub/ of this repo.
 #
 #   tools/hub/vendor-hub.sh <jamdash-git-dir> <commit>
 #

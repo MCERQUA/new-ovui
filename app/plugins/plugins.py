@@ -990,7 +990,7 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
             #
             # The workspace mount may be read-only from OVU's perspective, so we
             # try multiple paths: writable runtime dir first, then read-only mount.
-            # For JamBot: /app/runtime/workspace/Agent is :ro but the plugin dir
+            # On hosted systems: /app/runtime/workspace/Agent is :ro but the plugin dir
             # itself at /app/plugins/<id>/lore/ is always readable by the agent
             # via the shared skills mount or direct workspace symlink.
             lore = manifest.get("lore", {})

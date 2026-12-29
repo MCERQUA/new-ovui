@@ -1,4 +1,4 @@
-"""Read-only JamBot internal brand/vision/journey slice reader (Step 1, host 494).
+"""Read-only internal brand/vision/journey slice reader (Step 1, host 494).
 
 Reads ONLY this container's own Anchored ``db/feed-inbound/brand-vision-internal.json``
 slice (written host-side by ``scripts/brand-vision-export.py`` exclusively for ``test-dev``).
@@ -34,7 +34,7 @@ def read_internal_brand_vision(store) -> tuple[str, dict[str, Any] | None, str |
     """Return ``(status, payload, error)`` where status is ``ok`` | ``missing`` | ``not_enabled`` | ``refused``."""
     tenant = getattr(store, 'tenant', None)
     if tenant != ALLOWED_TENANT:
-        return 'not_enabled', None, 'Internal JamBot brand vision is not enabled for this business'
+        return 'not_enabled', None, 'Internal brand vision is not enabled for this business'
 
     try:
         anc = Anchored(store.db_dir, SLICE_REL_PATH)

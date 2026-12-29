@@ -433,7 +433,7 @@ def search_icons():
 def serve_icon(name):
     """Serve a Lucide SVG icon by name.
 
-    NO-CACHE: see docs/jambot/no-cache-policy.md. Icons are user-visible
+    NO-CACHE: Icons are user-visible
     surfaces that agents may swap or redirect. No browser cache anywhere on
     icons in this system, even for the "static" Lucide set.
     """
@@ -733,7 +733,7 @@ def serve_generated(filename):
 
     Behind this tenant's own auth (not in _PUBLIC_READ_PREFIXES). Strictly confined
     to GENERATED_DIR via no-follow safe_open (refuses symlinks, '..' and non-regular
-    files). NO-CACHE stays (see docs/jambot/no-cache-policy.md). ?full=1 → original.
+    files). NO-CACHE stays. ?full=1 → original.
     """
     if (
         not filename

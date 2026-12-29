@@ -569,7 +569,7 @@ _RELAY_MAX_CLOCK_SKEW_SEC = 60
 
 
 def relay_base_url() -> str:
-    """OAUTH_RELAY_BASE_URL, e.g. https://connect.jam-bot.com. Empty = relay off."""
+    """OAUTH_RELAY_BASE_URL, e.g. https://connect.example.com. Empty = relay off."""
     v = os.environ.get('OAUTH_RELAY_BASE_URL', '').strip().rstrip('/')
     if v and not v.startswith('https://') and not v.startswith('http://localhost') \
             and not v.startswith('http://127.0.0.1'):
@@ -608,8 +608,8 @@ def load_relay_signing_key() -> Optional[bytes]:
 
 
 def _relay_allowed(domain: str) -> bool:
-    """OAUTH_RELAY_ALLOWED_DOMAINS: comma list. '.jam-bot.com' allows any
-    subdomain of jam-bot.com; 'foo.example.com' allows that exact host.
+    """OAUTH_RELAY_ALLOWED_DOMAINS: comma list. '.example.com' allows any
+    subdomain of example.com; 'foo.example.com' allows that exact host.
     Empty list = allow nothing (fail closed)."""
     raw = os.environ.get('OAUTH_RELAY_ALLOWED_DOMAINS', '')
     rules = [r.strip().lower() for r in raw.split(',') if r.strip()]

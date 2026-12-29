@@ -214,7 +214,7 @@ connectAiradio();
         // Rewrites external dev-domain URLs to same-domain /devsite-*/ proxies,
         // bypassing Cloudflare's cross-subdomain iframe blocking.
         // Map is injected by Flask from DEVSITE_MAP env var (set per user in compose/.env).
-        // Example: {"dev-tenant-l.jam-bot.com": "https://tenant-l.jam-bot.com/devsite-example-web-2/"}
+        // Example: {"dev-workspace.example.com": "https://workspace.example.com/devsite-example-web-2/"}
         function resolveCanvasUrl(url) {
             // Block private/internal IPs — browser can never reach Docker internals
             // Matches 10.x, 172.16-31.x, 192.168.x, localhost, 127.x

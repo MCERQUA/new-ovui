@@ -392,7 +392,9 @@ def test_image_requests_are_filed_and_reference_pictures_must_be_stored(world):
     assert r.status_code == 422 and r.get_json()['code'] == 'media_not_stored'
 
 
-def test_pictures_are_stored_files_or_this_sites_own_uploads(world):
+def test_pictures_are_stored_files_or_this_sites_own_uploads(world, monkeypatch):
+    monkeypatch.setenv("OVU_PUBLIC_BASE_URL", "https://media.example.org:8443/")
+    monkeypatch.setenv("DOMAIN", "another.example.org")
     a = world['a']
     p = _new(a)
     up = a.agent('POST', f'{B}/files', data={'file': (__import__('io').BytesIO(PNG), 'new.png'),
@@ -403,12 +405,18 @@ def test_pictures_are_stored_files_or_this_sites_own_uploads(world):
                                                              'replace_index': 0, 'made_how': 'regenerate',
                                                              'source': SRC})
     assert r.status_code == 200 and r.get_json()['content']['media'][0]['src'] == f'/api/biz/v1/files/{fid}'
-    for bad in ({'url': 'https://evil.example/x.png'}, {'url': 'https://tenant-b.jam-bot.com/uploads/x.png'},
+    for bad in ({'url': 'https://another.example.org/uploads/x.png'},
+                {'url': 'https://media.example.org.evil.example:8443/uploads/x.png'},
+                {'url': 'https://media.example.org:8444/uploads/x.png'},
+                {'url': 'https://user@media.example.org:8443/uploads/x.png'},
+                {'url': 'https://media.example.org:8443/uploads/x.png?bad'},
+                {'url': 'https://media.example.org:8443/uploads/x.png#bad'},
+                {'url': 'https://[bad/uploads/x.png'}, {'url': 'https://tenant-b.jam-bot.com/uploads/x.png'},
                 {'url': '/uploads/../db/business.db'}, {'file': 'biz-file:' + 'b' * 64}):
         r = a.agent('POST', f'{S}/posts/{p["id"]}/media', json={'version': 2, 'source': SRC, **bad})
         assert r.status_code == 422, (bad, r.get_json())
     r = a.agent('POST', f'{S}/posts/{p["id"]}/media', json={'version': 2, 'source': SRC,
-                                                             'url': 'https://tenant-a.jam-bot.com/uploads/ok.png'})
+                                                             'url': 'https://MEDIA.example.org:8443/uploads/ok.png'})
     assert r.status_code == 200 and r.get_json()['content']['media'][-1]['url'] == '/uploads/ok.png'
 
 

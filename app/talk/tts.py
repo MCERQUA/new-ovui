@@ -38,7 +38,7 @@ def get_groq_client():
             try:
                 from groq import Groq
                 _groq_client = Groq(api_key=api_key)
-                # JamBot Books: record Groq STT/TTS/vision calls (file-drop leg,
+                # Usage accounting: record Groq STT/TTS/vision calls (file-drop leg,
                 # tailed by the host scraper). Fully guarded — never breaks voice.
                 try:
                     from services.jambot_books_hook import attach_groq

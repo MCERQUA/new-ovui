@@ -1,7 +1,7 @@
 /* jamdash.css 0cbee19d83f4 2026-12-24 */
 /* ==========================================================================
    JamDash — SINGLE SOURCE OF TRUTH Design Tokens (Admin + Client Hub)
-   Shared by BOTH admin JamDash (jamdash.jam-bot.com) and client JamDash hub
+   Shared by BOTH admin JamDash and client JamDash hub
    (OpenVoiceUI /hub/, vendored from MCERQUA/jamdash/public via vendor-hub.sh).
 
    Edit tokens ONLY here; both admin and client hub update together.
@@ -9,8 +9,8 @@
      - MCERQUA/jamdash: scripts/test-shared-tokens.mjs
      - MCERQUA/OpenVoiceUI: tests/test_hub_shared_style.py
 
-   Brand tokens derived from live jam-bot.com main:
-   near-black ink #0a0a0c, JamBot blue #006fd6 / #0088ff / #0055aa / #00214a,
+   Shared color palette:
+   near-black ink #0a0a0c, accent blue #006fd6 / #0088ff / #0055aa / #00214a,
    CRT beige #e8dcc4 / #d9cbb0, warm bone #f6f1ea, go green #6fbf3a.
    Light default in :root; dark via [data-theme="dark"] and prefers-color-scheme.
    Neutral surfaces, one blue accent, zero purple (no hue 240-290).
@@ -25,7 +25,7 @@
   --sand-darker:#e8dcc4;                /* tier 3: recessed containers, table head/hover (L=83.9%) */
   --sand-dark:#dfd0b4;                  /* tier 4: menus, sidebar rail, topbar, tabbar (L=79.0%) */
 
-  /* brand & semantic tokens — light mode (4 sand tiers + charcoal ink + JamBot blue) */
+  /* brand & semantic tokens — light mode (4 sand tiers + charcoal ink + accent blue) */
   --ground:#f1ebe1;                     /* tier 2: light sand page ground */
   --surface:#f6f1ea;                    /* tier 1: very light sand — cards, inputs, modals */
   --surface-container-low:#f6f1ea;      /* tier 1: very light sand */
@@ -49,8 +49,8 @@
   --on-primary:#f6f1ea;                 /* bone on primary */
   --primary-hover:#332b1f;
 
-  --accent:#006fd6;                     /* JamBot blue — active accents, focus ring, single-series charts */
-  --accent-deep:#0055aa;                /* JamBot blue-deep — link text & hover on light */
+  --accent:#006fd6;                     /* accent blue — active accents, focus ring, single-series charts */
+  --accent-deep:#0055aa;                /* accent blue-deep — link text & hover on light */
   --accent-tint:#e3f0fd;                /* soft blue tint — selected row / chip bg */
   --on-accent:#ffffff;                  /* >= 4.95:1 on #006fd6 */
   --accent-ring:rgba(0,111,214,.28);
@@ -138,9 +138,9 @@
   --on-primary:#0a0a0c;                 /* ink on bone */
   --primary-hover:#e8dcc4;              /* beige */
 
-  --accent:#0088ff;                     /* JamBot blue-hot — >= 5.1:1 on panel */
-  --accent-deep:#006fd6;                /* JamBot blue — filled accent buttons/badges */
-  --accent-tint:#00214a;                /* JamBot blue-ink */
+  --accent:#0088ff;                     /* accent blue-hot — >= 5.1:1 on panel */
+  --accent-deep:#006fd6;                /* accent blue — filled accent buttons/badges */
+  --accent-tint:#00214a;                /* accent blue-ink */
   --on-accent:#ffffff;                  /* >= 4.95:1 on #006fd6 */
   --accent-ring:rgba(0,136,255,.40);
   --accent-hover-bg:rgba(0,136,255,.14);

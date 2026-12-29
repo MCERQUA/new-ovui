@@ -17,7 +17,6 @@ import { markNext, showMarked } from './mark.js';
 import { initTheme, syncControls } from './theme.js';
 import { VIEWS } from './views/index.js';
 import { renderToolDetailPanel } from './views/tools.js';
-import { isAdminHost, adminView, adminShell, loadAdminFeed } from './views/fleet.js';
 import { isBrandVisionEnabledResponse, shouldProbeBrandVision } from './views/brand-vision.js';
 import { buildSearchIndex, leadSearchNote, withLoadedLeads, filterSearchItems } from './search.js';
 import { applyEmbedMode, buildFullHubUrl } from './embed.js';
@@ -35,9 +34,6 @@ import { closePostPopup } from './post-popup.js';
 wireCreate();
 wireLightbox();
 wireRecordSheets();
-
-// jamdash.jam-bot.com shows the REAL client list (views/fleet.js); every other host is unchanged.
-const ADMIN = !api.isLive && isAdminHost();
 
 const $ = s => document.querySelector(s);
 const railNav = $('#railNav'), viewEl = $('#view'), tabbar = $('#tabbar');
@@ -256,7 +252,7 @@ async function route(opts = {}) {
   const again = Boolean(opts.quiet) && viewEl.dataset.ready === '1' && viewEl.dataset.route === r.path;
   hold(again);
   // Refresh the badges from this draw's company summary. A previous visit cannot set them.
-  if (!ADMIN && api.isLive && (firstDraw || r.path === 'home' || r.path === 'customers')) {
+  if (api.isLive && (firstDraw || r.path === 'home' || r.path === 'customers')) {
     badges = {};
     Promise.all([api.badges(), api.get('hub.summary')]).then(([b, hub]) => {   // one request, shared
       if (stale()) return;
@@ -274,7 +270,7 @@ async function route(opts = {}) {
   syncEmbedHeader(r);
   closeDrawer();
 
-  const render = ADMIN ? adminView : VIEWS[r.view];
+  const render = VIEWS[r.view];
   if (!render) {
     viewEl.innerHTML = `<div class="card"><div class="empty">
       ${icon('construction')}<div class="empty__title">This screen isn't drawn yet</div>
@@ -316,7 +312,7 @@ async function route(opts = {}) {
       if (stale()) return;
       bindToolIframeEvents(viewEl);
     }
-    // Shared JamBot components a view asked for (the post feed): same module as the business's own page.
+    // Shared components a view asked for (the post feed): same module as the business's own page.
     await hydrateJbMounts(viewEl, {
       onError: (name, err) => api.reportClientError?.({ key: `jb.mount.${name}`, kind: 'error', view: r.view, reason: String(err && err.message ? err.message : err) })
     });
@@ -405,7 +401,7 @@ document.addEventListener('click', async e => {
 
 /* an answered lead no longer waits: the menu's number is read again */
 document.addEventListener('jd:lead-outcome', () => {
-  if (!ADMIN) api.badges().then(b => { badges = b; redrawMenu(); }).catch(() => {});
+  api.badges().then(b => { badges = b; redrawMenu(); }).catch(() => {});
 });
 
 /* Spam folder "Not spam" (live only): the server moves a wrongly caught lead back to Leads; the row leaves the folder only after
@@ -1732,18 +1728,7 @@ function indexSearch() {
 async function hydrateCmdkData() {
   if (cmdkHydrated || cmdkHydrating) return cmdkHydrating;
   cmdkHydrating = (async () => {
-    if (cmdkStatus) cmdkStatus.textContent = ADMIN ? 'Getting the list of clients ready…' : 'Getting your pages ready…';
-    if (ADMIN) {
-      // Admin host (jamdash.jam-bot.com): NEVER fetch demo fixtures; index only real admin-data/clients.json + NAV.
-      const d = await loadAdminFeed().catch(() => null);
-      const data = d && Array.isArray(d.rows) ? { adminClients: d.rows } : {};
-      cmdkAllItems = buildSearchIndex({ nav: NAV, data });
-      cmdkHydrated = true;
-      cmdkHydrating = null;
-      if (cmdkStatus) cmdkStatus.textContent = `${cmdkAllItems.length} items ready`;
-      if (cmdkEl && !cmdkEl.hidden) renderCmdkResults();
-      return;
-    }
+    if (cmdkStatus) cmdkStatus.textContent = 'Getting your pages ready…';
     const data = {};
     const safeGet = async key => {
       try { const r = await api.get(key); return r.ok ? r.data : null; } catch (_) { return null; }
@@ -1908,14 +1893,6 @@ async function firstPage() {
 (async function boot() {
   initTheme();
   embedState = applyEmbedMode(document, window);
-  if (ADMIN) {
-    // real client list: no demo business, no demo badge counts (badges stays {})
-    document.documentElement.dataset.mode = 'admin';
-    await adminShell().catch(() => {});
-    if (!location.hash) location.hash = '#/home';
-    if (!navGuard.current() || viewEl.dataset.route !== resolve(location.hash).path) await route();
-    return;
-  }
   if (api.isLive) {
     document.documentElement.dataset.mode = 'live';
     const dot = document.querySelector('.iconbtn__dot'); if (dot) dot.remove();   // no unread feed behind it yet

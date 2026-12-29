@@ -1,7 +1,7 @@
 """
 jambot-browse — server-side co-browsing service (issue #154, Phase 1).
 
-A single shared headless-Chromium pool for the whole JamBot fleet. Each tenant
+A single shared headless-Chromium pool for multiple installations. Each tenant
 gets its own Playwright BrowserContext (cookie / storage isolation). The agent
 drives a page via an HTTP action API and "sees" it via screenshots + a
 simplified DOM extract; a CDP `Page.startScreencast` feed is relayed to any

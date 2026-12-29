@@ -1,8 +1,8 @@
-/* ===================================================================   JamDash — JamBot dashboard layout & components (Admin + Client Hub)
+/* ===================================================================   JamDash — business dashboard layout & components (Admin + Client Hub)
    Design tokens (colors, typography, radii, shadows, spacing) live ONLY in:
      public/assets/css/tokens.css   (loaded before app.css in index.html)
    Do NOT define :root / [data-theme="dark"] token blocks here; edit tokens.css
-   so admin JamDash (jamdash.jam-bot.com) and client OpenVoiceUI /hub/ stay in
+   so admin JamDash and client OpenVoiceUI /hub/ stay in
    lockstep. Guarded by scripts/test-shared-tokens.mjs.
    ========================================================================== */
 

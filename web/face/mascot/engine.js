@@ -5,7 +5,7 @@
  * Loaded ONLY when the face is selected (dynamic import from web/face/MascotFullFace.js), together with
  * three-lite.min.js (three@0.187.0, tree-shaken) and jambot-mascot.glb. Other faces pay nothing.
  *
- * Ported from the jam-bot.com companion (components/companion/rig.ts + behaviour.ts), minus everything about
+ * Ported from the original companion (components/companion/rig.ts + behaviour.ts), minus everything about
  * the web page (scroll sections, placement, walking, form physics, edge steps): here he stands in one place.
  * Kept from the site: the clip table and how each clip plays (CLIP_PLAY: loops, held poses, made-to-go-together
  * chains, per-clip fades, S-curve fades), the reaction scheduler (priority, cooldowns, chance, "noticing" delay,

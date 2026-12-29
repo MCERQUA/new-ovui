@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- openvoiceui-version: creator-2026.12.24c-small-repairs -->
+<!-- openvoiceui-version: creator-2026.12.29-preview-host -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -1053,22 +1053,12 @@ label,.char-count,.ctrl-row label,.color-pick label{font-size:.8rem}
 <script>
 const $=id=>document.getElementById(id);
 
-// Derive this tenant's dev URL from the canvas hostname.
-// e.g. tenant-r.jam-bot.com → https://dev-tenant-r.jam-bot.com
-//      test-dev.jam-bot.com → https://dev-test-dev.jam-bot.com
-//      <tenant>.jam-bot.com → https://dev-<tenant>.jam-bot.com
-// This replaces a previously-hardcoded "dev-test-dev" URL that bled across
-// all clients' "View Site" buttons, sending Mike to test-dev's site instead
-// of the client whose canvas he was on.
+// Subdomain installs can serve previews on a sibling host. Other installs
+// can supply the preview address in the completed build status.
 function getDevUrl(){
-  try{
-    const host = window.location.hostname; // e.g. "tenant-r.jam-bot.com"
-    const sub = host.split('.')[0];
-    if(!sub || sub === 'jam-bot' || sub === 'localhost') return '';
-    return 'https://dev-' + sub + '.jam-bot.com';
-  }catch(e){
-    return '';
-  }
+  const host = window.location.hostname;
+  if(!/^[a-z0-9-]{1,59}(?:\.[a-z0-9-]+)+\.[a-z]{2,}$/i.test(host)) return '';
+  return 'https://dev-' + host;
 }
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -1077,7 +1067,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 // [primary, secondary, accent, background]
 const THEMES = [
   {id:'stripe',name:'Stripe',sub:'SaaS, fintech, dev tools',colors:['#635BFF','#0A2540','#00D4AA','#F6F9FC']},
-  {id:'jambot-blue',name:'JamBot Blue',sub:'Dashboards, B2B apps',colors:['#0055aa','#0F172A','#F59E0B','#F8FAFC']},
+  {id:'jambot-blue',name:'Dashboard Blue',sub:'Dashboards, B2B apps',colors:['#0055aa','#0F172A','#F59E0B','#F8FAFC']},
   {id:'material-blue',name:'Material Blue',sub:'Enterprise, corporate',colors:['#1976D2','#424242','#FF9800','#FAFAFA']},
   {id:'airbnb',name:'Airbnb Coral',sub:'Marketplaces, lifestyle',colors:['#FF5A5F','#484848','#00A699','#FFFFFF']},
   {id:'shopify',name:'Shopify Green',sub:'E-commerce, retail',colors:['#95BF47','#5E8E3E','#F49342','#F4F6F8']},
@@ -3248,8 +3238,9 @@ function startBuildPolling(project){
       const btn=$('startResearchBtn');
       if(s.status==='complete'){
         badge.className='status-badge ready';badge.textContent='Complete';
-        btn.disabled=false;btn.textContent='View Site';
-        btn.onclick=()=>window.parent.postMessage({type:'canvas-action',action:'open-url',url:s.devUrl||getDevUrl()},location.origin);
+        const preview=s.devUrl||getDevUrl();
+        btn.disabled=!preview;btn.textContent=preview?'View Site':'No preview address';
+        btn.onclick=preview?()=>window.parent.postMessage({type:'canvas-action',action:'open-url',url:preview},location.origin):null;
         clearInterval(_pollInterval);_pollInterval=null;
         _setConsoleDotActive(false);
         // Final log poll to show last output

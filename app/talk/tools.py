@@ -1,7 +1,6 @@
 """
 Voice Agent Tool Bus — HTTP surface.
 
-Spec: docs/jambot/voice-agent-tool-bus.md
 
     GET  /api/tools/catalog          capability-filtered catalog for a profile
     POST /api/tools/invoke           run a server tool (sync result or job_id)

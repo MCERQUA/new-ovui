@@ -1,4 +1,4 @@
-"""Schema registry for the JamBot client backend.
+"""Schema registry for the business backend.
 
 Three layers, merged at read time (design section 6):
   core      plugins/business/schemas/core/<collection>.json   ships in the OVU image
@@ -464,7 +464,7 @@ class Registry:
                 if is_core and not CUSTOM_FIELD_RE.match(fname):
                     if fname in existing['fields']:
                         raise SchemaError(409, 'additive_violation',
-                                          'Core fields are changed only by a JamBot release', field=fname)
+                                          'Core fields are changed only by an OpenVoiceUI release', field=fname)
                     raise SchemaError(422, 'bad_field_name',
                                       'Custom fields on a core collection are named x_<name>', field=fname)
                 self._check_field_spec(fname, fspec)

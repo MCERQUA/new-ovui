@@ -1,9 +1,9 @@
-/* LIVE HOME — a real business on its own address (https://<tenant>.jam-bot.com/hub/).
+/* LIVE HOME — a real business on its own address (/hub/).
    First screen, in this order: what needs the owner, who wants work from them, who owes them money. Then what
    was really finished for them, then the rest of the business, then (closed) the plan and the calendar.
    Every number comes from GET /api/biz/v1/hub/home (server-side counts over this business's own records), the
    feed, or the business's own lead list. Unknown stays unknown: a part that cannot be read says so. The fixture
-   Home (home.js) is untouched and still drives jamdash.jam-bot.com. */
+   Home (home.js) drives the design sandbox. */
 
 import { clockTime } from '../clock.js';
 import { pageHead, block, rows, note,

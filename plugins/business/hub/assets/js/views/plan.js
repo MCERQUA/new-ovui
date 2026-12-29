@@ -413,8 +413,7 @@ export async function wins({ api }) {
   }), { what: 'your wins', icon: 'task_alt' })}`;
 }
 
-/* SPAM CHECKLIST — rendered from data/spam-checklist.json (generated from the one authoritative
-   docs/jambot/client-spam-reduction-checklist.md). Per section: to-do first, done last. */
+/* SPAM CHECKLIST — per section: to-do first, done last. */
 const SPAM_ICONS = [[/call/i, 'call'], [/text/i, 'sms'], [/domain/i, 'dns'], [/email/i, 'mail'], [/form/i, 'edit_note'],
   [/social|review|ads/i, 'forum'], [/listing/i, 'list_alt']];
 const spamIcon = s => (SPAM_ICONS.find(([re]) => re.test(s.title || '')) || [])[1] || (s.id === 'inbound' ? 'move_to_inbox' : 'outbox');

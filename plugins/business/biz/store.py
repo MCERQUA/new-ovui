@@ -96,7 +96,7 @@ def _read_through_refused(collection, what=None):
 def resolve_location(env=None, *, hosted: bool):
     """(tenant, db_dir) from the container env. Raises SchemaError(503) when unsafe.
 
-    hosted = Clerk auth is on or CANVAS_REQUIRE_AUTH=true (a JamBot tenant).
+    hosted = Clerk auth is on or CANVAS_REQUIRE_AUTH=true (a hosted tenant).
     """
     env = os.environ if env is None else env
     tenant = (env.get('JAMBOT_TENANT') or '').strip()

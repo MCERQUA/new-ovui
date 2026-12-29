@@ -19,7 +19,7 @@ const SEO = {
       var meta = document.querySelector('meta[name="seo-api-base"]');
       return meta ? meta.content : '/api/seo-platform';
     }
-    // Standalone / JamBot deployment
+    // Standalone / hosted deployment
     return '/social-api/api/seo';
   })(),
   TENANT: window.location.hostname.split('.')[0],

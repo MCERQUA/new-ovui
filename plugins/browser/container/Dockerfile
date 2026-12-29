@@ -1,6 +1,6 @@
 # jambot-browse — server-side co-browsing service (issue #154, Phase 1)
 #
-# One shared headless-Chromium pool for the whole JamBot fleet, isolated
+# One shared headless-Chromium pool for multiple installations, isolated
 # per-tenant by BrowserContext. Runs on the jambot-shared docker network,
 # same pattern as supertonic-tts — NOT baked into every OVU image (Chromium
 # is ~450MB; 26 copies would be wasteful).

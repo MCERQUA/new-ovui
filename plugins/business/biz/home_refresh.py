@@ -172,7 +172,7 @@ def done_by_us(status, body, tenant, item):
 
 
 def finished_work(status, body, tenant, ours):
-    """The work JamBot finished for this business, by name, newest first. The course's event log is not that: it holds
+    """The work completed for this business, by name, newest first. The course's event log is not that: it holds
     unlocks, waits and notes between machines, and its finished events have no names. Steps the owner does alone are
     left out, and so is anything whose name or day cannot be read, or that ``ours(item, at)`` cannot claim."""
     if status != 200 or not isinstance(body, dict):

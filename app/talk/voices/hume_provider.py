@@ -7,7 +7,7 @@ Hume's Octave model is a "voice actor" TTS: every utterance can carry a free-tex
 model PERFORMS the line rather than reading it. Voices are created by design
 (describe a voice → generate → save), not by audio cloning.
 
-Two ways to use it in the JamBot stack:
+Two ways to use it in this stack:
   1. Direct provider — synthesize with a saved Hume custom voice (or a stock
      Hume Voice Library voice) + optional per-utterance acting direction.
   2. Performance donor — render an acted take here, then speech-to-speech convert

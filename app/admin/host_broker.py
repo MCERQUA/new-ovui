@@ -1,7 +1,7 @@
 """
-host_broker.py — client for the JamBot host provisioning broker (:5200), SEC-059.
+host_broker.py — client for the host provisioning broker (:5200), SEC-059.
 
-On JamBot every tenant's OpenVoiceUI runs in a container. Two things it used to do by
+In hosted deployments each tenant's OpenVoiceUI runs in a container. Two things it used to do by
 holding the host's docker.sock (root-equivalent on the host):
 
   1. recreate its own openclaw-<t> / openvoiceui-<t> after a credential save so the new
@@ -18,11 +18,11 @@ docker capability at all.
 Flags (read per call, so a recreate with a new env_file flips them):
   RESTART_VIA_BROKER=1        use the broker for restarts + the vision queue
   VAULT_RESTART_VIA_DOCKER=1  keep the legacy in-container docker subprocess path
-                              (explicit opt-in for non-JamBot installs that mount a socket)
+                              (explicit opt-in for installations that mount a socket)
   neither                     legacy docker subprocess path, with a loud log line naming
                               both flags — today's behaviour, never a silent change at a
                               fleet roll. See restart_mode().
-  OVU_MESH_DOMAIN=<domain>    the agent-mesh address domain: lanes are <name>@<domain>.
+  OVU_MESH_DOMAIN=<domain>    the mesh address domain: lanes are <name>@<domain>.
                               Unset = no agent mesh; every mesh send refuses honestly.
 
 Nothing here fails silently: an unreachable broker, a 403, a 503 all log at ERROR and
@@ -52,7 +52,7 @@ _MESH_DOMAIN_RE = re.compile(r"[a-z0-9.-]+")
 
 
 def mesh_domain() -> str:
-    """The agent-mesh address domain (OVU_MESH_DOMAIN), '' when this install has no mesh.
+    """The mesh address domain (OVU_MESH_DOMAIN), '' when this install has no mesh.
 
     The value reaches a shell command string (queue_mesh_task_legacy), so anything outside
     [a-z0-9.-] is refused: it is treated as 'no mesh configured' and logged."""
@@ -262,43 +262,27 @@ def report_key_not_removed(tenant: str, cred_id: str, consumers: list) -> bool:
 
 
 def queue_mesh_task_legacy(tenant: str, to: str, subject: str, body: str) -> bool:
-    """Legacy (docker exec) twin of queue_mesh_task; same rules as queue_vision_task_legacy."""
+    """Delegate a task to the optional queue provider."""
     return queue_vision_task_legacy(tenant, subject, body, to=to)
 
 
 def queue_vision_task_legacy(tenant: str, subject: str, body: str, to: str | None = None) -> bool:
-    """Pre-SEC-059 path: exec into the sibling openclaw-<tenant> container (which has
-    mesh-send + the mesh mount) through a docker socket mounted into THIS container.
-    Used only when restart_mode() is not 'broker'. Lives here, not in
-    app/talk/conversation.py, so the route file carries no docker exec path at all
-    (the migration script's P2 gate greps for one).
+    """Non-broker installations may register queue_mesh_task to confirm delivery."""
+    from app.plugins.plugins import get_hook
 
-    CHECK THE RETURN CODE: a mesh-send that exited non-zero queued nothing, and the user
-    must not be told an analysis is coming."""
-    import subprocess
-    if to is None:  # default = the vision lane; an explicit empty/unsafe `to` is refused below
+    if to is None:
         to = lane_uri(VISION_LANE_NAME)
-    # the subject travels as a positional argument ("$1"), never spliced into the shell
-    # text; it is also pre-sanitised to [A-Za-z0-9._-] (safe_subject)
-    from_lane = lane_uri('openvoiceui')
-    if not from_lane:
-        logger.error("[host-broker] legacy vision queue refused: no valid OVU_MESH_DOMAIN")
+    sender = lane_uri("openvoiceui")
+    if (not sender or not is_lane_uri(to)
+            or not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", subject or "")
+            or not re.fullmatch(r"[a-z0-9-]{1,64}", tenant or "")):
         return False
-    cmd = (f"AGENT_URI={from_lane} /mnt/shared-skills/agent-mesh/bin/mesh-send "
-           f"--to {to} --kind task --subject \"$1\"")
-    if not is_lane_uri(to) or \
-            not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", subject or "") or not re.fullmatch(r"[a-z0-9-]{1,64}", tenant or ""):
-        logger.error("[host-broker] legacy vision queue refused: unsafe subject/tenant")
-        return False
-    from app.files.safe_proc import minimal_env
     try:
-        r = subprocess.run(["docker", "exec", "-i", f"openclaw-{tenant}", "bash", "-c", cmd, "_", subject],
-                           input=body.encode(), timeout=8, capture_output=True, env=minimal_env())
-    except Exception as exc:
-        logger.warning("[host-broker] legacy vision queue failed to run for %s: %s", tenant, exc)
+        queue = get_hook("queue_mesh_task")
+        if queue is None:
+            logger.warning("[host-broker] No queue_mesh_task provider configured")
+            return False
+        return queue(tenant=tenant, sender=sender, to=to, subject=subject, body=body) is True
+    except Exception:
+        logger.warning("[host-broker] Queue provider failed for %s", tenant)
         return False
-    if r.returncode != 0:
-        logger.error("[host-broker] legacy vision queue FAILED rc=%s tenant=%s stderr=%s",
-                     r.returncode, tenant, (r.stderr or b"").decode("utf-8", "replace")[:300])
-        return False
-    return True

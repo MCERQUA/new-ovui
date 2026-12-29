@@ -5,8 +5,8 @@ GET  /api/onboarding/state  → read onboarding state from runtime dir
 POST /api/onboarding/state  → write onboarding state to runtime dir
 
 State file lives at RUNTIME_DIR/onboarding-state.json (bind-mounted volume
-in JamBot — persists across containers and devices). Falls back to localStorage
-on the frontend when these endpoints return 404 or fail (safe for non-JamBot).
+on hosted systems — persists across containers and devices). Falls back to localStorage
+on the frontend when these endpoints return 404 or fail.
 """
 
 import json

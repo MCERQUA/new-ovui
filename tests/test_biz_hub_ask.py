@@ -78,20 +78,15 @@ def test_unknown_outcome_is_unknown(world, monkeypatch):
     assert r.status_code == 202 and r.get_json()['delivered'] is None
 
 
-def test_legacy_path_passes_the_lane_to_mesh_send(monkeypatch):
-    """queue_vision_task_legacy's new `to` arg: default unchanged, explicit lane used, unsafe lane refused."""
-    import subprocess
+def test_legacy_path_passes_the_lane_to_provider(monkeypatch):
+    from app.plugins import plugins
     seen = []
-
-    class R:
-        returncode = 0
-        stdout = stderr = b''
-
-    monkeypatch.setattr(subprocess, 'run', lambda cmd, *a, **k: seen.append(cmd) or R())
+    monkeypatch.setattr(plugins, 'get_hook', {'queue_mesh_task': lambda **kw: seen.append(kw) or True}.get)
     assert hb.queue_vision_task_legacy('tenant-a', 'subj', 'body') is True
-    assert f'--to {hb.lane_uri(hb.VISION_LANE_NAME)} ' in seen[0][6]
+    assert seen[0]['to'] == hb.lane_uri(hb.VISION_LANE_NAME)
     assert hb.queue_mesh_task_legacy('tenant-a', 'tenant-a-sms@lanes.test', 'subj', 'body') is True
-    assert '--to tenant-a-sms@lanes.test ' in seen[1][6] and seen[1][3] == 'openclaw-tenant-a'
+    assert seen[1] == dict(tenant='tenant-a', sender=hb.lane_uri('openvoiceui'),
+                           to='tenant-a-sms@lanes.test', subject='subj', body='body')
     n = len(seen)
     for bad in ('x;rm -rf /@lanes.test', 'a b@lanes.test', 'nolane', '@lanes.test', ''):
         assert hb.queue_mesh_task_legacy('tenant-a', bad, 'subj', 'body') is False

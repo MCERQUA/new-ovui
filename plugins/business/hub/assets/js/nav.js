@@ -453,7 +453,7 @@ export const NOT_YET = {
   'schedule/appointments': ['Online booking', 'Customers pick a time themselves.'],
   'ads/facebook': ['Facebook ads', 'Ads on Facebook.'],
   'ads/instagram': ['Instagram ads', 'Ads on Instagram.'],
-  'account/billing': ['Your JamBot bill', 'What you pay for JamBot.']
+  'account/billing': ['Your subscription bill', 'What you pay for your subscription.']
 };
 const pathOf = (s, p) => (p.id ? `${s.id}/${p.id}` : s.id);
 

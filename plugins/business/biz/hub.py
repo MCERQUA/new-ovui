@@ -1,4 +1,4 @@
-"""plugins/business/biz/hub.py — the JamBot Hub summary: GET /api/biz/v1/hub/summary.
+"""plugins/business/biz/hub.py — the Business Hub summary: GET /api/biz/v1/hub/summary.
 
 One call gives the Hub (JamDash) a tile per section of the business: counts, the last time
 anything happened there, and a verdict the tile can colour without doing arithmetic:

@@ -1,7 +1,6 @@
 """pack:risk-transfer — the certificate and endorsement tracker (CCA Risk Transfer Tracker).
 
-Plan: docs/jambot/risk-transfer-risk-transfer-app-plan.md (rev 2), section 4.4. The guide it
-follows is cited per value in plugins/business/schemas/packs/risk-transfer/templates.json.
+Each value cites its source in plugins/business/schemas/packs/risk-transfer/templates.json.
 
 The verdict reads ONLY confirmed inputs (rule 1, ruling b):
   - evidence fields (crt_policy, crt_endorsement, and the contract fields of crt_project) count

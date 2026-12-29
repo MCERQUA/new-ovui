@@ -16,7 +16,7 @@ nothing else:
      (POST /api/intake/mint — tenant-authenticated, gated by the app-wide
      require_auth() exactly like any other non-public API route: an
      X-Agent-Key or a Clerk session, never anonymous).
-  2. The client opens `https://<tenant>.jam-bot.com/u/<token>` — no login,
+  2. The client opens `https://<tenant>.example.com/u/<token>` — no login,
      because the token itself is the credential. That page can ONLY render
      an upload form or an "expired" message; it can never list, read or
      browse anything.
@@ -46,7 +46,7 @@ Security properties, and where each is enforced:
   - Size cap: checked server-side before save via stream.seek/tell (same
     technique app/files/static_files.py uses for /api/upload), independent of
     and tighter-or-equal to nginx's `client_max_body_size 100M` (see
-    docs/jambot/... nginx template, verified 2026-09-18). Anything over
+    reverse proxy configuration). Anything over
     100MB never reaches Flask at all — nginx returns its own 413 first.
   - Content-type allowlist: extension-based (same posture as the existing
     /api/upload blocklist) restricted to plan-ish formats.

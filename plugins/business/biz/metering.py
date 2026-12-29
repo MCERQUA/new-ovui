@@ -1,7 +1,7 @@
 """plugins/business/biz/metering.py — Generalised per-tenant API usage metering (.api-usage.jsonl).
 
 Appends one JSONL record per call to <uploads_dir>/.api-usage.jsonl (or an
-explicitly configured usage_log_path) matching docs/jambot/api-menu-catalog.md.
+explicitly configured usage_log_path) matching the configured service catalog.
 
 Security & safety guarantees:
   * Never raises — a broken or read-only log must never break an API request.

@@ -310,7 +310,7 @@ class TTSVoiceNotFoundError(TTSProviderError):
 
 
 # ===========================================================================
-# Voice-clone PROVIDER-SEAM (docs/jambot/ovu-voice-clone-seam-spec.md §2)
+# Voice-clone PROVIDER-SEAM
 # ===========================================================================
 # A provider that can create a voice clone implements CloneCapableTTSProvider.
 # POST /api/tts/clone selects providers through the registry (catalog feature

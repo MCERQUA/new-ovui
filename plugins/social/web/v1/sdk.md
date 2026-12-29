@@ -1,4 +1,4 @@
-# JamBot client backend — SDK v1 (for agents and page builders)
+# business backend — SDK v1 (for agents and page builders)
 
 Served at `/jb/v1/sdk.md` on every OpenVoiceUI that runs the business backend. Contract `v1`.
 
@@ -395,7 +395,7 @@ const blobUrl = await jb.files.open(jb.files.idOf(doc.data.file_url));  // a per
 ### Platform staff pages (engine 1.4, host rulings H4 + R1)
 
 A pack whose verdict trusts what a *person* wrote (risk-transfer) ships its staff pages in the image and serves
-them on the business's **own staff origin**, `BIZ_STAFF_ORIGIN` (e.g. `https://crt-staff-<tenant>.jam-bot.com`),
+them on the business's **own staff origin**, `BIZ_STAFF_ORIGIN` (e.g. `https://crt-staff-<tenant>.example.com`),
 at `GET /api/biz/v1/crt/staff/<page>` (sandbox: `?sandbox=<name>`). The tenant origin never serves them (a
 navigation there is redirected to the staff origin): it is where canvas pages, which the agent can write, run,
 and OVU hands those pages the staff member's Clerk JWT.

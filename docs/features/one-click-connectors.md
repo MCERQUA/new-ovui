@@ -54,7 +54,7 @@ Entries with `oauth.redirect: "relay"` therefore use ONE platform callback when 
 <OAUTH_RELAY_BASE_URL>/api/vault/oauth/relay/<provider>
 ```
 
-The relay is public, like the callback, and serves GET only. It reads the tenant domain `d` from `state`, checks it against `OAUTH_RELAY_ALLOWED_DOMAINS` (`.jam-bot.com` = any subdomain, and an empty list refuses everything), and sends a 302 to `https://<d>/api/vault/oauth/callback/<provider>` with `code` and `state` untouched. It reads no vault and exchanges nothing. The tenant callback still verifies its own single-use state nonce (F-6). The PKCE verifier never leaves the tenant, so a code delivered to the wrong place cannot be redeemed. The same `redirect_uri` is used at authorize and at exchange. When `OAUTH_RELAY_BASE_URL` is empty, the entry falls back to the per-tenant callback.
+The relay is public, like the callback, and serves GET only. It reads the tenant domain `d` from `state`, checks it against `OAUTH_RELAY_ALLOWED_DOMAINS` (`.example.com` = any subdomain, and an empty list refuses everything), and sends a 302 to `https://<d>/api/vault/oauth/callback/<provider>` with `code` and `state` untouched. It reads no vault and exchanges nothing. The tenant callback still verifies its own single-use state nonce (F-6). The PKCE verifier never leaves the tenant, so a code delivered to the wrong place cannot be redeemed. The same `redirect_uri` is used at authorize and at exchange. When `OAUTH_RELAY_BASE_URL` is empty, the entry falls back to the per-tenant callback.
 
 Both relay env vars must be identical on every instance, because they are read when the connect URL is built and again when the code is exchanged.
 

@@ -1,6 +1,5 @@
 """pack:social hooks + routes: ONE social post approval feed per business (2026-12-07, the platform host). NEWBORN [probation].
 
-Design: operator-repo docs/jambot/social-post-approval-system-overview.md (sections 3-5, 3a settings, 9 publisher).
 The first tenant pilot (custom collection c_post_review + post-approvals.html verdict()) is what this generalizes.
 
 Records (this business's own business.db; every soc_* collection is route_owned, so the generic record routes
@@ -60,8 +59,9 @@ import re
 from contextlib import nullcontext
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlsplit
 
+from app.safety.public_address import configured_base_url
 from plugins.business.biz.schema import SchemaError
 from app.files.paths import UPLOADS_DIR
 from plugins.social.postiz_proxy import (
@@ -366,8 +366,16 @@ def _check_media_item(store, m, *, conn=None):
     else:
         u = str(url)
         if u.startswith(('http://', 'https://')):
-            p = urlparse(u)
-            if (p.hostname or '').lower() != f'{store.tenant}.jam-bot.com' or p.query or p.fragment:
+            # Never trust the request Host to authorize another site's uploads.
+            # Without a configured address, only relative upload paths are safe.
+            try:
+                own = urlsplit(configured_base_url())
+                p = urlsplit(u)
+                allowed = (own.hostname and p.scheme == own.scheme and p.netloc.lower() == own.netloc.lower()
+                           and p.username is None and not p.query and not p.fragment)
+            except ValueError:
+                allowed = False
+            if not allowed:
                 raise _err(422, 'media_not_this_site', 'A picture link must be on this business\'s own site')
             u = p.path
         if not UPLOAD_PATH_RE.fullmatch(u) or '..' in u or '//' in u:

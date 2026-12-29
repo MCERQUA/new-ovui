@@ -1,7 +1,6 @@
 /**
  * tool-bridge.js — Voice Agent Tool Bus, client half.
  *
- * Spec: docs/jambot/voice-agent-tool-bus.md
  * Framework: future-dev-plans/17-MULTI-AGENT-FRAMEWORK.md
  *
  * Three jobs:

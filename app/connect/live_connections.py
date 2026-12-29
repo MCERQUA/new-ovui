@@ -189,7 +189,7 @@ def add_rows(rows: list, app, tenant) -> bool:
         known = _look(app, (tenant or '', cid), check)
         state = known['state']
         checking = checking or state == 'checking'
-        # Most accounts have no JamBot-run connection: such a row waits until there is something to show.
+        # Most accounts have no managed connection: such a row waits until there is something to show.
         if not state or (managed and not known['seen']):
             continue
         # The offer to sign in to the same service. Connectors the owner made are theirs and never touched.

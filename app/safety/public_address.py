@@ -2,7 +2,7 @@
 
 A person's browser comes in on that address, so it is taken from the request. The agent calls the app on an inside
 address (http://openvoiceui:5001, 127.0.0.1); a link with that name opens for nobody else, so the address comes from the
-settings then: OVU_PUBLIC_BASE_URL, else DOMAIN, else <JAMBOT_TENANT>.jam-bot.com.
+configured OVU_PUBLIC_BASE_URL or DOMAIN when available.
 """
 import ipaddress
 import os
@@ -28,15 +28,14 @@ def _outside(host: str) -> bool:
         return not _INSIDE.fullmatch(host)
 
 
-def _from_settings() -> str:
+def configured_base_url() -> str:
     fixed = os.getenv('OVU_PUBLIC_BASE_URL', '').strip().rstrip('/')
     if fixed:
         return fixed
     domain = re.sub(r'^https?://', '', os.getenv('DOMAIN', '').strip().lower()).rstrip('/')
     if domain != _PLACEHOLDER and _NAME.fullmatch(domain):
         return f'https://{domain}'
-    tenant = os.getenv('JAMBOT_TENANT', '').strip()
-    return f'https://{tenant}.jam-bot.com' if tenant else ''
+    return ''
 
 
 def public_base_url() -> str:
@@ -45,4 +44,4 @@ def public_base_url() -> str:
     name = request.host.rsplit(':', 1)[0] if not request.host.endswith(']') else request.host
     if _outside(name):
         return f'https://{request.host}'
-    return _from_settings() or request.host_url.rstrip('/')
+    return configured_base_url() or request.host_url.rstrip('/')

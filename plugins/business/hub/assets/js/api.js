@@ -7,8 +7,6 @@
    changes. Keys whose `live` is null are the ones with no backing system yet —
    they are honestly marked and will render as `unknown`, not as zero.
 
-   Backing-system status as measured 2026-08-25 — see
-   docs/jambot/client-dashboard-architecture.md for the evidence behind each.
    ========================================================================== */
 
 import { readCompleteList, verifyPipeline, requireOwnRows } from './complete-lists.js';
@@ -16,23 +14,13 @@ import { normalize, ADAPTERS, buildCatalogSummary, NEW_LEADS, leadsWaiting } fro
 import { setBusinessZone, zoneUnread, browserZone } from './dates.js';
 import { signInFirst } from './ui.js';
 
-/* MODE — 'fixture' | 'live', decided ONCE at load from where the app is served:
-     - live    on a tenant's own address under /hub/ (https://<tenant>.jam-bot.com/hub/), where the
-               OVU container serves the Hub and /api/biz/v1 is same-origin with the owner's Clerk session.
-     - fixture everywhere else: jamdash.jam-bot.com (the design sandbox), localhost, file previews.
-   globalThis.JAMDASH_MODE ('live'|'fixture') exists ONLY so tests/tools (node harness, Playwright
-   init script) can drive a mode explicitly; the browser itself never sets it. No URL parameter can
-   switch a real page into live mode or out of it. */
-const SANDBOX_HOSTS = new Set(['jamdash.jam-bot.com', 'www.jam-bot.com', 'jam-bot.com']);
-export function detectMode(loc = (typeof location !== 'undefined' ? location : null)) {
+/* The server injects the mode for authenticated Hub pages. Without an override,
+   only the current site's HTTP(S) Hub path uses the live same-origin APIs. */
+export function detectMode(loc = globalThis.location) {
   const forced = globalThis.JAMDASH_MODE;
   if (forced === 'live' || forced === 'fixture') return forced;
-  if (!loc) return 'fixture';
-  const host = String(loc.hostname || '').toLowerCase();
-  const path = String(loc.pathname || '');
-  const tenantHost = /^[a-z0-9-]{1,40}\.jam-bot\.com$/.test(host) && !SANDBOX_HOSTS.has(host);
-  const underHub = path === '/hub' || path.startsWith('/hub/');
-  return tenantHost && underHub ? 'live' : 'fixture';
+  if (!loc || !/^https?:$/.test(loc.protocol) || loc.origin !== globalThis.location?.origin) return 'fixture';
+  return loc.pathname === '/hub' || loc.pathname.startsWith('/hub/') ? 'live' : 'fixture';
 }
 export const MODE = detectMode();
 export const isLive = MODE === 'live';
@@ -77,7 +65,7 @@ export const SOURCES = {
                        note:'ACCOUNT-STATE.md is markdown; needs a JSON emitter (Phase 0)' },
   'course.state':    { live:`${BASE}/course/state`,       fixture:'course.json',        ready:'live' },
   // spam checklist: per-business tenant-scoped endpoint (GET /api/biz/v1/spam/checklist),
-  // fed from docs/jambot/client-spam-reduction-checklist.md + each tenant's own measured audit state.
+  // Based on the spam reduction checklist and each business’s own audit.
   // spam caught + Spam folder: the business's own leads whose status is "spam", read through the common backend
   // (GET /api/biz/v1/lead?where={"status":"spam"}, tenant bound server-side, paged to the end with all:true). Same list for the
   // Spam page counts and the folder, so "See all N" always matches what the folder shows.
@@ -148,7 +136,7 @@ export const SOURCES = {
   'brand.kit':       { live:`${BIZ_BASE}/brand-kit`,      fixture:'brand.json',         ready:'live',
                        note:'Per-tenant brand kit from server-side uploads/ (/api/biz/v1/brand-kit)' },
   'brand.vision':    { live:`${BIZ_BASE}/brand/vision`,   fixture:null,                 ready:'live',
-                       note:'JamBot internal brand/vision/journey view (Step 1, test-dev only, /api/biz/v1/brand/vision)' },
+                       note:'Internal brand/vision/journey view (restricted, /api/biz/v1/brand/vision)' },
   'content.articles':{ live:null,                         fixture:null,                 ready:'live',
                        note:'Tenant website articles via api.getWebsiteArticles(domainFolder)' },
   'content.qc':      { live:null,                         fixture:null,                 ready:'live',
@@ -165,7 +153,7 @@ export const SOURCES = {
   'ask.history':     { live:`${BIZ_BASE}/ask/history`,    fixture:null,                 ready:'live',
                        note:'redacted tenant-scoped conversation transcripts and hub asks from /api/biz/v1/ask/history' },
   'calendar.items':  { live:null,                         fixture:'calendar.json',      ready:'none',
-                       note:'NO calendar exists anywhere — zero future-dated items fleet-wide' },
+                       note:'Calendar integration unavailable' },
   'jobs.list':       { live:[[`${BIZ_BASE}/job`, { all: true, limit: 200, sort: '-updated_at', include: 'contact' }]],
                                                           fixture:'jobs.json',          ready:'live' },
   'estimates.list':  { live:[[`${BIZ_BASE}/estimate`, { all: true, limit: 200, sort: '-updated_at', include: 'contact' }],
@@ -213,7 +201,7 @@ export const SOURCES = {
                         fixture:null, ready:'live', note:'revenue, expenses, net and recent transactions computed from /api/biz/v1/payment, /cost_entry and /invoice' },
   'finance.pnl':      { live:[[`${BIZ_BASE}/payment`, { all: true, limit: 500, sort: '-paid_at' }], [`${BIZ_BASE}/cost_entry`, { all: true, limit: 500, sort: '-date' }]],
                         fixture:null, ready:'live', note:'month-by-month revenue, expenses and net computed from /api/biz/v1/payment + /cost_entry (accounting import remains separate)' },
-  'finance.invoices': { live:null, fixture:null, ready:'none', note:'no client-side invoicing system exists (distinct from Account > Billing, which is JamBot billing the client)' },
+  'finance.invoices': { live:null, fixture:null, ready:'none', note:'no client-side invoicing system exists (distinct from Account > Billing, which is subscription billing)' },
   'finance.expenses': { live:[[`${BIZ_BASE}/cost_entry`, { all: true, limit: 500, sort: '-date' }]],
                         fixture:null, ready:'live', note:'recorded business expenses from /api/biz/v1/cost_entry' },
   'finance.vendors':  { live:[[`${BIZ_BASE}/contact`, { all: true, limit: 200, sort: 'name' }]],

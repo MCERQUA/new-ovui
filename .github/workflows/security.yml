@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   # FAILS the run (not report-only): deployment-private material must never land in this public
-  # repo (host paths, private-network addresses, agent-mesh URIs, the names of businesses a
+  # repo (host paths, private-network addresses, mesh URIs, the names of businesses a
   # hosted deployment serves). Same check runs inside the required `test` job via
   # tests/test_public_hygiene.py, so it also gates merges.
   public-hygiene:

@@ -1,6 +1,6 @@
-"""JamBot client backend ("biz"): one engine, one SQLite file per tenant.
+"""business backend ("biz"): one engine, one SQLite file per tenant.
 
-Design: the JamBot client-backend design (platform docs). Phase 1 = the engine:
+Design: the business design (platform docs). Phase 1 = the engine:
 per-tenant business.db, the schema registry (core collections + tenant overlay),
 /api/biz/v1 CRUD with provenance and optimistic locking, counters, the activity
 feed, and the daily backup. Served by plugins/business/biz_routes.py; the page SDK is plugins/social/web/v1/jb.js.

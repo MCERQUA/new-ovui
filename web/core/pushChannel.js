@@ -233,7 +233,7 @@ export function makeProactiveDeduper(max = 100) {
 // hear the agent say its own wake phrase. Normal TTS never meets this, because a call
 // start stops the detector first. So for push audio we do the same thing the call
 // start does, with the existing instance only (.stop() now, .start() after) — never
-// destroying or recreating a SpeechRecognition (jambot-voice-flow). Its abort/restart
+// destroying or recreating a SpeechRecognition. Its abort/restart
 // loop while listening is normal and is left alone.
 //
 // resume() restarts the detector ONLY if this guard stopped it and it is still

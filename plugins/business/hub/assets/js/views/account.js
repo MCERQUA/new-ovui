@@ -89,7 +89,7 @@ function onFile(res) {
 
 export async function platforms({ api } = {}) {
   const head = pageHead({ eyebrow: 'Account', title: 'Connected apps',
-    sub: 'Connect the accounts you want JamBot to work with.' });
+    sub: 'Connect the accounts you want to use.' });
   const disclaimer = note('We never publish anywhere without your approval, and you can unlink any channel at any time.');
 
   if (api && api.isLive) {
