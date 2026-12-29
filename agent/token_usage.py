@@ -423,41 +423,12 @@ def _identity_key(path_key: str, material: str) -> str:
     return _hash_text(f"{path_key}\x1f{material}")
 
 
-_FORK_TOLERANCE_S = 1.0
-
-
 def _parse_obj(line_bytes: bytes) -> Optional[dict[str, Any]]:
     try:
         obj = json.loads(line_bytes.decode("utf-8", errors="replace"))
     except ValueError:
         return None
     return obj if isinstance(obj, dict) else None
-
-
-def _ts_epoch(obj: dict[str, Any], payload: Any = None) -> Optional[float]:
-    ts = obj.get("timestamp")
-    if ts is None and isinstance(payload, dict):
-        ts = payload.get("timestamp")
-    if ts is None or isinstance(ts, bool):
-        return None
-    if isinstance(ts, (int, float)):
-        val = float(ts)
-        if val > 1e12:
-            val /= 1000.0
-        try:
-            datetime.fromtimestamp(val, timezone.utc)
-        except (OverflowError, OSError, ValueError):
-            return None
-        return val
-    if isinstance(ts, str) and ts.strip():
-        try:
-            dt = datetime.fromisoformat(ts.strip().replace("Z", "+00:00"))
-        except ValueError:
-            return None
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt.timestamp()
-    return None
 
 
 def _meta_payload(obj: Any) -> Optional[dict[str, Any]]:
@@ -480,7 +451,7 @@ def _meta_id(payload: dict[str, Any]) -> Optional[str]:
     return None
 
 
-def _meta_info_from_obj(obj: Any) -> Optional[tuple[Optional[str], Optional[str], Optional[float]]]:
+def _meta_info_from_obj(obj: Any) -> Optional[tuple[Optional[str], Optional[str]]]:
     payload = _meta_payload(obj)
     if payload is None:
         return None
@@ -488,10 +459,10 @@ def _meta_info_from_obj(obj: Any) -> Optional[tuple[Optional[str], Optional[str]
     forked = payload.get("forked_from_id")
     if not isinstance(forked, str) or not forked.strip():
         forked = None
-    return own, forked, _ts_epoch(obj)
+    return own, forked
 
 
-def _detect_first_line(fh: Any) -> Optional[tuple[Optional[str], Optional[str], Optional[float], bool]]:
+def _detect_first_line(fh: Any) -> Optional[tuple[Optional[str], Optional[str], bool]]:
     try:
         fh.seek(0)
         first = fh.readline()
@@ -503,19 +474,19 @@ def _detect_first_line(fh: Any) -> Optional[tuple[Optional[str], Optional[str], 
     obj = _parse_obj(line)
     info = _meta_info_from_obj(obj) if obj is not None else None
     if info is None:
-        return None, None, None, False
-    return info[0], info[1], info[2], True
+        return None, None, False
+    return info[0], info[1], True
 
 
-def _read_first_meta(path: str) -> Optional[tuple[Optional[str], Optional[str], Optional[float]]]:
+def _read_first_meta(path: str) -> Optional[tuple[Optional[str], Optional[str]]]:
     try:
         with open(path, "rb") as fh:
             first = _detect_first_line(fh)
     except OSError:
         return None
-    if first is None or not first[3]:
+    if first is None or not first[2]:
         return None
-    return first[0], first[1], first[2]
+    return first[0], first[1]
 
 
 def _normal_fork_state(fs: Any) -> Optional[dict[str, Any]]:
@@ -593,32 +564,6 @@ def _find_parent(
     return None, None
 
 
-def _find_copied_meta_ts(fh: Any, parent_id: str) -> Optional[float]:
-    seen_parent_meta = False
-    try:
-        fh.seek(0)
-        for _ in range(64):
-            raw = fh.readline()
-            if not raw or not raw.endswith(b"\n"):
-                break
-            obj = _parse_obj(raw.rstrip(b"\r\n"))
-            info = _meta_info_from_obj(obj) if obj is not None else None
-            if info and info[0] == parent_id:
-                if info[2] is not None:
-                    return info[2]
-                seen_parent_meta = True
-                continue
-            if seen_parent_meta:
-                parts = _codex_token_parts(obj)
-                if parts is not None:
-                    ts = _ts_epoch(obj, parts[0])
-                    if ts is not None:
-                        return ts
-    except OSError:
-        pass
-    return None
-
-
 def _skip_codex_record(
     state: dict[str, Any], path_key: str, line_bytes: bytes,
     total: Optional[dict[str, int]], day: Optional[str],
@@ -637,27 +582,14 @@ def _skip_codex_record(
     return last_total, added, changed
 
 
-def _fork_boundary(obj: dict[str, Any], payload: Any, ctx: dict[str, Any]) -> bool:
+def _fork_boundary(obj: dict[str, Any], ctx: dict[str, Any]) -> bool:
+    """True only for a line that names the new thread itself; elapsed time proves nothing."""
     child_id = ctx.get("child_id")
-    parent_id = ctx.get("parent_id")
-    if isinstance(payload, dict):
-        if payload.get("type") == "thread_settings_applied":
-            tid = payload.get("thread_id")
-            if child_id is None or tid is None or tid == child_id:
-                return True
-    if child_id is not None and child_id != parent_id:
-        if obj.get("thread_id") == child_id or obj.get("session_id") == child_id:
-            return True
-        if isinstance(payload, dict):
-            for key in ("thread_id", "session_id"):
-                if payload.get(key) == child_id:
-                    return True
-    fork_ts = ctx.get("fork_ts")
-    if fork_ts is not None:
-        ts = _ts_epoch(obj, payload)
-        if ts is not None and ts >= fork_ts + _FORK_TOLERANCE_S:
-            return True
-    return False
+    if child_id is None or child_id == ctx.get("parent_id"):
+        return False
+    payload = obj.get("payload")
+    records = (obj, payload) if isinstance(payload, dict) else (obj,)
+    return any(rec.get(key) == child_id for rec in records for key in ("thread_id", "session_id"))
 
 
 def _process_fork_line(
@@ -674,7 +606,6 @@ def _process_fork_line(
         if missing is not None and missing == ctx.get("parent_id"):
             changed = not fs.get("parent_meta_seen")
             fs["parent_meta_seen"] = True
-            ctx["fork_ts"] = _ts_epoch(obj)
             return last_total, added, changed
         if fs.get("mode") == "fallback" and missing is not None and missing == ctx.get("child_id") \
                 and missing != ctx.get("parent_id"):
@@ -689,17 +620,17 @@ def _process_fork_line(
     total = parts[1] if parts is not None else None
     last = parts[2] if parts is not None else None
     day = _record_day(obj, parts[0] if parts is not None else None)
+    if _fork_boundary(obj, ctx):
+        fs["mode"] = "count"
+        fs["done"] = True
+        if parts is not None:
+            last_total, added, _line_changed = _process_line(
+                state, "codex-jsonl", path_key, line_bytes, last_total
+            )
+        return last_total, added, True
     mode = fs.get("mode", "match")
     if mode == "fallback":
-        if _fork_boundary(obj, parts[0] if parts is not None else None, ctx):
-            fs["mode"] = "count"
-            fs["done"] = True
-            if parts is not None:
-                return _process_line(state, "codex-jsonl", path_key, line_bytes, last_total)
-            return last_total, added, True
         if parts is not None:
-            if ctx.get("fork_ts") is None:
-                ctx["fork_ts"] = _ts_epoch(obj, parts[0])
             return _skip_codex_record(state, path_key, line_bytes, total, day, last_total)
         return last_total, added, False
     if mode == "count":
@@ -738,13 +669,6 @@ def _process_fork_line(
         return new_last, line_added, True
     if fs.get("parent_meta_seen"):
         fs["mode"] = "fallback"
-        if _fork_boundary(obj, parts[0], ctx):
-            fs["mode"] = "count"
-            fs["done"] = True
-            new_last, line_added, _line_changed = _process_line(
-                state, "codex-jsonl", path_key, line_bytes, last_total
-            )
-            return new_last, line_added, True
         return _skip_codex_record(state, path_key, line_bytes, total, day, last_total)
     fs["done"] = True
     fs["mode"] = "count"
@@ -892,7 +816,7 @@ def _scan_state(state: dict[str, Any], cfg: dict[str, Any], root: Path) -> tuple
                     if fork_state is None:
                         first = _detect_first_line(fh)
                         if first is not None:
-                            own, forked, child_ts, is_meta = first
+                            _own, forked, is_meta = first
                             if is_meta and forked:
                                 fork_state = {
                                     "forked": True,
@@ -905,15 +829,14 @@ def _scan_state(state: dict[str, Any], cfg: dict[str, Any], root: Path) -> tuple
                                 fork_state = {"forked": False}
                     if fork_state and fork_state.get("forked") and not fork_state.get("done"):
                         first = _detect_first_line(fh)
-                        if first is not None and first[3]:
-                            own, forked_id, child_ts, _is_meta = first
+                        if first is not None and first[2]:
+                            own, forked_id, _is_meta = first
                             fork_ctx = {
                                 "fork_state": fork_state,
                                 "child_id": own,
                                 "parent_id": forked_id,
                                 "parent_sigs": None,
                                 "parent_available": False,
-                                "fork_ts": child_ts,
                             }
                             if fork_state.get("mode") == "match" and forked_id:
                                 _parent_pkey, parent_path = _find_parent(
@@ -924,10 +847,6 @@ def _scan_state(state: dict[str, Any], cfg: dict[str, Any], root: Path) -> tuple
                                     if sigs is not None:
                                         fork_ctx["parent_sigs"] = sigs
                                         fork_ctx["parent_available"] = True
-                            if fork_state.get("parent_meta_seen") and forked_id:
-                                ts = _find_copied_meta_ts(fh, forked_id)
-                                if ts is not None:
-                                    fork_ctx["fork_ts"] = ts
 
                 size = int(st.st_size)
                 consumed = offset

@@ -414,6 +414,13 @@ def _session_meta_line(ts: str | None, session_id: str, forked_from_id: str | No
     return json.dumps(obj) + "\n"
 
 
+def _settings_line(ts: str, thread_id: str | None) -> str:
+    payload: dict = {"type": "thread_settings_applied"}
+    if thread_id is not None:
+        payload["thread_id"] = thread_id
+    return json.dumps({"timestamp": ts, "type": "event_msg", "payload": payload}) + "\n"
+
+
 def test_fork_copied_lines_then_new_work_counts_only_new_work(tmp_path: Path):
     base, root, state, cfg = _setup(tmp_path)
     parent = root / "parent-made-up.jsonl"
@@ -514,6 +521,8 @@ def test_fork_with_parent_file_gone_counts_only_new_thread_lines(tmp_path: Path)
     assert _day_totals(state, cfg) == {}
 
     with fork.open("a", encoding="utf-8") as fh:
+        fh.write(_settings_line("2026-12-29T13:00:00Z", "gone-made-up-4"))
+        fh.write(_settings_line("2026-12-29T13:00:00Z", "fork-made-up-4"))
         fh.write(_codex_line("2026-12-29T13:00:00Z", 30, 6))
     assert _added(state, cfg) == 12
     assert _day_totals(state, cfg) == {
@@ -637,3 +646,44 @@ def test_claude_message_written_while_the_first_start_reads_is_still_counted(tmp
     tu.init_state(state, cfg)
     monkeypatch.setattr(tu, "_anchor_entry", anchor)
     assert _added(state, cfg) == 6
+
+
+@pytest.mark.parametrize("later", ["2026-12-29T12:00:00.999Z", "2026-12-29T12:00:01Z", "2026-12-29T13:00:00Z"])
+@pytest.mark.parametrize("marker", [None, "no id", "gone-made-up-7"])
+def test_time_alone_never_makes_a_copied_line_new_work(tmp_path: Path, later: str, marker: str | None):
+    """A large fork writes its copies for seconds; only the new thread's own id ends the copied part."""
+    base, root, state, cfg = _setup(tmp_path)
+    start = "2026-12-29T12:00:00Z"
+    fork = root / "fork-made-up.jsonl"
+    text = (
+        _session_meta_line(start, "fork-made-up-7", "gone-made-up-7")
+        + _session_meta_line(start, "gone-made-up-7")
+        + _codex_line(start, 10, 2)
+    )
+    if marker is not None:
+        text += _settings_line(later, None if marker == "no id" else marker)
+    fork.write_text(text + _codex_line(later, 20, 4), encoding="utf-8")
+    assert _added(state, cfg) == 0
+    with fork.open("a", encoding="utf-8") as fh:
+        fh.write(_settings_line(later, "fork-made-up-7") + _codex_line(later, 30, 6))
+    assert _added(state, cfg) == 12
+
+
+@pytest.mark.parametrize("parent_file", ["gone", "worked on later", "same numbers later"])
+def test_fork_made_before_any_tokens_counts_all_its_own_work(tmp_path: Path, parent_file: str):
+    base, root, state, cfg = _setup(tmp_path)
+    start = "2026-12-29T12:00:00Z"
+    if parent_file != "gone":
+        first = (10, 2) if parent_file == "same numbers later" else (7, 1)
+        (root / "a-parent-made-up.jsonl").write_text(
+            _session_meta_line(start, "parent-made-up-8") + _codex_line(start, *first), encoding="utf-8")
+        assert _added(state, cfg) == sum(first)
+    (root / "fork-made-up.jsonl").write_text(
+        _session_meta_line(start, "fork-made-up-8", "parent-made-up-8")
+        + _session_meta_line(start, "parent-made-up-8")
+        + _settings_line(start, "parent-made-up-8")
+        + _settings_line(start, "fork-made-up-8")
+        + _codex_line(start, 10, 2),
+        encoding="utf-8",
+    )
+    assert _added(state, cfg) == 12
