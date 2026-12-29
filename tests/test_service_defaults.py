@@ -109,11 +109,11 @@ def test_upload_extraction_requires_an_address(monkeypatch, tmp_path):
 
 
 def test_optional_gateway(monkeypatch):
-    from app.pages import canvas
+    from plugins.openclaw import ui_proxy
     monkeypatch.delenv('CLAWDBOT_GATEWAY_URL', raising=False)
-    assert canvas._openclaw_ui_target('index.html') is None
+    assert ui_proxy._openclaw_ui_target('index.html') is None
     monkeypatch.setenv('CLAWDBOT_GATEWAY_URL', 'wss://control.example:9000/')
-    assert canvas._openclaw_ui_target('index.html') == 'https://control.example:9000/openclaw-ui/index.html'
+    assert ui_proxy._openclaw_ui_target('index.html') == 'https://control.example:9000/openclaw-ui/index.html'
 
 
 def test_guard_detects_planted_defaults(tmp_path):

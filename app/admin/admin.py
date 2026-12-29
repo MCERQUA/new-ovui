@@ -1,26 +1,30 @@
 """
 app/admin/admin.py — Admin API Blueprint (P2-T6)
 
-Provides two groups of endpoints:
+Provides these groups of endpoints:
 
-1. Gateway RPC Proxy — send one-shot RPC calls to the OpenClaw Gateway
-   POST /api/admin/gateway/rpc      — proxy any RPC method
-   GET  /api/admin/gateway/status   — ping gateway (connect + disconnect)
+1. Gateway status — ping the active gateway (connect + disconnect)
+   GET  /api/admin/gateway/status   — gateway health through the plugin hook
 
-2. Refactor Monitoring — read-only views of refactor-state/ files
+2. Plugin admin actions — list and run actions supplied by plugins
+   GET  /api/admin/actions          — list available admin actions
+   POST /api/admin/actions/<name>   — run one, signed-in admin only
+
+3. Refactor Monitoring — read-only views of refactor-state/ files
    GET  /api/refactor/status        — playbook-state.json (all task statuses)
    GET  /api/refactor/activity      — last 50 entries from activity-log.jsonl
    GET  /api/refactor/metrics       — metrics.json
    POST /api/refactor/control       — pause / resume / skip a task
    GET  /api/server-stats           — CPU, RAM, disk, uptime (psutil)
 
-3. Ready-made pages (platform admin only)
+4. Ready-made pages (platform admin only)
    GET  /api/admin/default-pages/kept — installed pages an update left alone
 
-Ref: Canvas Section 11 (OpenClaw Integration), P2-T6 spec, ADR-005 (header versioning)
+Ref: P2-T6 spec, ADR-005 (header versioning)
 """
 
 import asyncio
+import inspect
 import json
 import logging
 import os
@@ -30,7 +34,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import psutil
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, Response, jsonify, request
 
 logger = logging.getLogger(__name__)
 
@@ -49,8 +53,8 @@ METRICS_PATH = REFACTOR_STATE_DIR / 'metrics.json'
 # ---------------------------------------------------------------------------
 # Gateway RPC hook
 # ---------------------------------------------------------------------------
-# The OpenClaw add-on provides this hook through the plugin hook registry.
-# Core never imports the add-on; without it the RPC routes say it is not installed.
+# A gateway plugin provides this hook through the plugin hook registry.
+# Core never imports the add-on; without it the status route says it is not installed.
 
 _NOT_INSTALLED = "this add-on is not installed"
 
@@ -67,7 +71,7 @@ def _gateway_url() -> str:
     hook = _rpc_hook()
     if hook is not None and getattr(hook, 'GATEWAY_URL', None):
         return hook.GATEWAY_URL
-    return os.getenv('CLAWDBOT_GATEWAY_URL', 'ws://127.0.0.1:18791')
+    return os.getenv('AGENT_GATEWAY_URL', '')
 
 
 def _rpc_gateway_id():
@@ -139,6 +143,117 @@ def auth_check():
         return jsonify({'allowed': False, 'user_id': None, 'reason': 'error'}), 500
 
 
+# ---------------------------------------------------------------------------
+# Plugin admin actions
+# ---------------------------------------------------------------------------
+# Only a signed-in admin may run one. Core checks that here; the add-on's
+# handler never checks sign-in itself.
+
+def _admin_action_auth_error():
+    """Return (user_id, None) or (None, (response, status)) for a signed-in admin only."""
+    from app.people import auth as _auth
+    token = None
+    user_id = None
+    try:
+        token = _auth.get_token_from_request()
+        if token:
+            user_id = _auth.verify_clerk_token(token)
+    except Exception as exc:
+        logger.warning("Admin action sign-in check failed: %s", exc)
+        token = None
+        user_id = None
+    if not token or not user_id:
+        return None, (jsonify({'error': 'Unauthorized', 'code': 'auth_required'}), 401)
+    try:
+        is_admin = bool(_auth.is_admin_user(user_id))
+    except Exception as exc:
+        logger.warning("Admin action admin check failed: %s", exc)
+        is_admin = False
+    if not is_admin:
+        return None, (jsonify({'error': 'Admin access required', 'code': 'admin_required'}), 403)
+    return user_id, None
+
+
+def _invoke_admin_action(handler, payload):
+    """Call a handler with the payload dict, or with no argument if it takes none."""
+    try:
+        signature = inspect.signature(handler)
+    except (TypeError, ValueError):
+        return handler(payload)
+    try:
+        signature.bind(payload)
+    except TypeError:
+        try:
+            signature.bind()
+        except TypeError:
+            return handler(payload)
+        return handler()
+    return handler(payload)
+
+
+def _admin_action_response(result):
+    """Turn a handler result into a Flask response (None -> ok, dict/list -> JSON)."""
+    if isinstance(result, Response):
+        return result
+    if isinstance(result, tuple) and len(result) == 2 and isinstance(result[1], int):
+        body, status = result
+        if isinstance(body, Response):
+            return body, status
+        if isinstance(body, (dict, list)):
+            return jsonify(body), status
+        return body, status
+    if result is None:
+        return jsonify({'ok': True})
+    if isinstance(result, (dict, list)):
+        return jsonify(result)
+    return jsonify({'ok': True, 'result': result})
+
+
+@admin_bp.route('/api/admin/actions', methods=['GET'])
+def list_admin_actions():
+    """List plugin admin actions (signed-in admin only)."""
+    _user_id, error = _admin_action_auth_error()
+    if error:
+        return error
+    from app.plugins.hooks import get_admin_actions
+    actions = []
+    for provider in get_admin_actions():
+        item = {'name': provider['name']}
+        if provider.get('description'):
+            item['description'] = provider['description']
+        actions.append(item)
+    return jsonify({'actions': actions})
+
+
+@admin_bp.route('/api/admin/actions/<name>', methods=['POST'])
+def run_admin_action(name):
+    """Run one plugin admin action (signed-in admin only)."""
+    _user_id, error = _admin_action_auth_error()
+    if error:
+        return error
+    from app.plugins.hooks import get_admin_action
+    action = get_admin_action(name)
+    if action is None:
+        return jsonify({'ok': False, 'error': 'Unknown admin action'}), 404
+    payload = request.get_json(silent=True)
+    if payload is None:
+        payload = {}
+    elif not isinstance(payload, dict):
+        return jsonify({'ok': False, 'error': 'Request body must be a JSON object'}), 400
+    try:
+        result = _invoke_admin_action(action['handler'], payload)
+        if inspect.isawaitable(result):
+            loop = asyncio.new_event_loop()
+            try:
+                result = loop.run_until_complete(result)
+            finally:
+                loop.close()
+        return _admin_action_response(result)
+    except Exception as exc:
+        logger.exception("Admin action %r failed: %s", name, exc)
+        return jsonify({'ok': False, 'error': 'Admin action failed'}), 500
+
+
 # Gateway RPC proxy endpoints
 # ---------------------------------------------------------------------------
 
@@ -186,40 +301,6 @@ def gateway_status():
         "detail": err,
         **which,
     }), 200
-
-
-@admin_bp.route('/api/admin/gateway/rpc', methods=['POST'])
-def gateway_rpc_proxy():
-    """
-    Proxy an arbitrary RPC call to the Gateway.
-
-    Request body:
-        {"method": "chat.abort", "params": {"sessionKey": "voice-main-6", "runId": "…"}}
-
-    Response:
-        {"ok": true, "result": <gateway response payload>}
-        {"ok": false, "error": "<reason>"}
-
-    Security note: this is an internal admin endpoint — do NOT expose it
-    publicly without authentication middleware.
-    """
-    if _rpc_hook() is None:
-        return jsonify({"ok": False, "error": _NOT_INSTALLED}), 404
-    data = request.get_json(silent=True) or {}
-    method = data.get('method', '').strip()
-    params = data.get('params', {})
-
-    if not method:
-        return jsonify({"ok": False, "error": "Missing 'method' field"}), 400
-
-    # Method allowlist guard (P7-T3 security audit)
-    if method not in _allowed_rpc_methods():
-        return jsonify({"ok": False, "error": f"Method '{method}' is not allowed"}), 403
-
-    timeout = float(data.get('timeout', 10))
-    result = _run_rpc(method, params, timeout=timeout)
-    status_code = 200 if result['ok'] else 502
-    return jsonify(result), status_code
 
 
 # ---------------------------------------------------------------------------
@@ -401,56 +482,6 @@ def server_stats():
         return jsonify({"error": "Internal server error"}), 500
 
 
-# ---------------------------------------------------------------------------
-# Framework install endpoint
-# ---------------------------------------------------------------------------
-
-@admin_bp.route('/api/admin/install/start', methods=['POST'])
-def install_start():
-    """
-    Trigger agent-driven framework installation.
-    Sends install request to the active gateway and streams response as SSE.
-    """
-    hook = _rpc_hook()
-    if hook is None:
-        return jsonify({'ok': False, 'error': _NOT_INSTALLED}), 404
-    import json as _json
-    data = request.get_json(silent=True) or {}
-    url = data.get('url', '').strip()
-    if not url:
-        return jsonify({'error': 'url is required'}), 400
-
-    message = (
-        f"[ADMIN INSTALL REQUEST] Please install this agent framework: {url}\n"
-        "Steps to complete:\n"
-        "1. Research the framework (README, install method, dependencies)\n"
-        "2. Install it (pip install or equivalent)\n"
-        "3. Write a connector file in providers/ or connectors/\n"
-        "4. Run a quick test\n"
-        "5. Register it\n"
-        "Report each step as you complete it."
-    )
-
-    def generate():
-        try:
-            yield f"data: {_json.dumps({'type':'log','level':'section','message':f'Starting install: {url}'})}\n\n"
-            yield f"data: {_json.dumps({'type':'log','step':'research','message':'Sending to agent...'})}\n\n"
-            try:
-                result = hook.send_install_chat(message)
-                for line in result.split('\n'):
-                    if line.strip():
-                        yield f"data: {_json.dumps({'type':'log','message':line})}\n\n"
-                yield f"data: {_json.dumps({'type':'done','message':'Agent completed'})}\n\n"
-            except Exception as e:
-                logger.error("Agent run gateway error: %s", e)
-                yield f"data: {_json.dumps({'type':'log','level':'error','message':'Gateway error'})}\n\n"
-        except Exception as e:
-            logger.error("Agent run error: %s", e)
-            yield f"data: {_json.dumps({'type':'log','level':'error','message':'Internal server error'})}\n\n"
-
-    from flask import Response as _Response
-    return _Response(generate(), mimetype='text/event-stream', headers={'Cache-Control':'no-cache','X-Accel-Buffering':'no'})
-
 def _within_hours(stamp, hours) -> bool:
     try:
         when = datetime.fromisoformat(str(stamp).replace('Z', '+00:00'))
@@ -541,347 +572,6 @@ def list_clients():
         clients.append(client)
 
     return jsonify({"clients": clients})
-
-
-# ---------------------------------------------------------------------------
-# AI Config — model selection + API keys (writes openclaw.json)
-# ---------------------------------------------------------------------------
-
-# Writable mount (template compose: single-file bind of the tenant's real
-# openclaw.json). Older Phase-1.5 tenants only carry a read-only view at
-# openclaw-client.json — reads fall back to it so the panel still shows the
-# current model chain, but writes require the rw mount.
-_OPENCLAW_CONFIG_PATH = Path('/app/runtime/openclaw.json')
-_OPENCLAW_CONFIG_RO_FALLBACK = Path('/app/runtime/openclaw-client.json')
-
-# Known providers and their config shape.
-# Active chain is Z.AI account A ('zai') + account B ('zai_fb') — both route to
-# api.z.ai/api/anthropic. MiniMax ('mx'), bigmodel-GLM, and Groq-for-LLM are
-# DROPPED providers and must never be offered here (Groq stays TTS-only).
-# _AI_PROVIDERS moved to config/ai-providers.json (WO-1.2). A module-level
-# property-like accessor keeps every existing `_AI_PROVIDERS[...]` / `.items()`
-# call site working while reading the loadable catalog (mtime-cached, with the
-# historical inline dict as the guaranteed fallback). Assigning at import time is
-# fine because the loader is cheap and cached; the catalog endpoint + this module
-# always call load_ai_providers() fresh where a live edit must be reflected.
-from app.talk.ai_providers import load_ai_providers as _load_ai_providers
-
-
-class _AIProvidersProxy:
-    """Read-only mapping proxy so `_AI_PROVIDERS` reflects app/config/ai-providers.json
-    on every access without changing the many `_AI_PROVIDERS[pid]` call sites."""
-
-    def _data(self):
-        return _load_ai_providers()
-
-    def __getitem__(self, key):
-        return self._data()[key]
-
-    def __contains__(self, key):
-        return key in self._data()
-
-    def get(self, key, default=None):
-        return self._data().get(key, default)
-
-    def items(self):
-        return self._data().items()
-
-    def keys(self):
-        return self._data().keys()
-
-    def values(self):
-        return self._data().values()
-
-    def __iter__(self):
-        return iter(self._data())
-
-
-_AI_PROVIDERS = _AIProvidersProxy()
-
-
-def _parse_jsonc(text: str) -> dict:
-    """Parse JSONC into a dict — string-aware (app.keys.vault implementation).
-
-    The previous local regex approach (r'//[^\\n]*') destroyed every
-    'https://…' baseUrl value, so parsing failed on effectively every real
-    tenant config. app.keys.vault._parse_jsonc walks char-by-char and only
-    strips comments outside string literals.
-    """
-    from app.keys.vault import _parse_jsonc as _vault_parse_jsonc
-    return _vault_parse_jsonc(text)
-
-
-def _oc_config_read_path() -> Path | None:
-    """The config path to read: rw mount first, then the ro Phase-1.5 view."""
-    if _OPENCLAW_CONFIG_PATH.exists():
-        return _OPENCLAW_CONFIG_PATH
-    if _OPENCLAW_CONFIG_RO_FALLBACK.exists():
-        return _OPENCLAW_CONFIG_RO_FALLBACK
-    return None
-
-
-def _oc_config_writable() -> bool:
-    return _OPENCLAW_CONFIG_PATH.exists() and os.access(_OPENCLAW_CONFIG_PATH, os.W_OK)
-
-
-def _read_oc_config() -> dict:
-    """Read the openclaw.json config file (rw mount or ro fallback)."""
-    path = _oc_config_read_path()
-    if not path:
-        return {}
-    try:
-        return _parse_jsonc(path.read_text())
-    except Exception as exc:
-        logger.error(f"Failed to parse {path.name}: {exc}")
-        return {}
-
-
-def _write_oc_config(config: dict):
-    """Write openclaw.json IN PLACE (single write, same inode).
-
-    The file reaches this container as a single-file bind mount, so an
-    atomic tmp+rename would (a) fail with EBUSY on the mount point and
-    (b) even if it worked, swap the inode and never reach the host file
-    the openclaw container watches. A backup copy is kept beside it in
-    the container layer for immediate restore.
-    """
-    serialized = json.dumps(config, indent=2)
-    try:
-        backup = _OPENCLAW_CONFIG_PATH.parent / (
-            _OPENCLAW_CONFIG_PATH.name + '.bak-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-        )
-        backup.write_text(_OPENCLAW_CONFIG_PATH.read_text())
-    except Exception as exc:
-        logger.warning(f"openclaw.json backup skipped: {exc}")
-    with open(_OPENCLAW_CONFIG_PATH, 'w') as fh:
-        fh.write(serialized)
-        fh.flush()
-        os.fsync(fh.fileno())
-
-
-def _mask_key(key: str) -> str:
-    """Mask an API key for display: show first 6 and last 4 chars."""
-    if not key or len(key) < 12:
-        return '***' if key else ''
-    return key[:6] + '...' + key[-4:]
-
-
-# OpenClaw redacts apiKey values in config.get responses with this marker —
-# its presence means "a key is configured", nothing more.
-_OC_REDACTED = '__OPENCLAW_REDACTED__'
-
-
-def _get_effective_config() -> tuple[dict, str, str]:
-    """Current openclaw config, gateway-first.
-
-    Returns (config, source, base_hash) where source is 'gateway' | 'file' | ''.
-    The gateway is authoritative (no mount/permission dependency — openclaw
-    chmods its config 600 on startup, so file access is best-effort only).
-    base_hash is the config.get hash needed by config.patch ('' when file-sourced).
-    """
-    result = _run_rpc('app.config.get', {}, timeout=8.0)
-    if result.get('ok'):
-        payload = result.get('result') or {}
-        parsed = payload.get('parsed')
-        if isinstance(parsed, dict) and parsed:
-            return parsed, 'gateway', payload.get('hash', '')
-    config = _read_oc_config()
-    return config, ('file' if config else ''), ''
-
-
-@admin_bp.route('/api/admin/ai-config', methods=['GET'])
-def get_ai_config():
-    """
-    Return the current AI model configuration + which API keys are set.
-    """
-    config, source, _hash = _get_effective_config()
-    defaults = config.get('agents', {}).get('defaults', {})
-    model_cfg = defaults.get('model', {})
-    providers_cfg = config.get('models', {}).get('providers', {})
-
-    primary = model_cfg.get('primary', '')
-    fallbacks = model_cfg.get('fallbacks', [])
-    fallback = fallbacks[0] if fallbacks else ''
-
-    # Build provider status
-    providers = {}
-    for pid, pinfo in _AI_PROVIDERS.items():
-        # Check if key is configured (in openclaw.json providers section)
-        oc_prov = providers_cfg.get(pid, {})
-        raw_key = oc_prov.get('apiKey', '')
-        if raw_key == _OC_REDACTED:
-            # Gateway redacts configured keys — try the env var for a mask.
-            actual_key = os.environ.get(pinfo['envKey'], '') or raw_key
-        elif raw_key.startswith('${') and raw_key.endswith('}'):
-            # Env var reference like ${FOO} — check if the env var is set
-            env_name = raw_key[2:-1]
-            actual_key = os.environ.get(env_name, '')
-        else:
-            actual_key = raw_key
-        # Provider not wired into openclaw.json yet, but its platform env key
-        # exists — report it so the UI can offer one-click enable.
-        if not actual_key:
-            actual_key = os.environ.get(pinfo['envKey'], '')
-
-        providers[pid] = {
-            'name': pinfo['name'],
-            'hasKey': bool(actual_key),
-            'maskedKey': '•••' if actual_key == _OC_REDACTED else _mask_key(actual_key),
-            'models': pinfo['models'],
-            'configured': pid in providers_cfg,
-        }
-
-    return jsonify({
-        'primary': primary,
-        'fallback': fallback,
-        'providers': providers,
-        'subagentModel': defaults.get('subagents', {}).get('model', primary),
-        'source': source,
-    })
-
-
-def _build_ai_config_partial(data: dict, config: dict) -> tuple[dict, list]:
-    """Build a minimal deep-merge partial (config.patch shape) of ONLY the
-    requested changes, against the current effective config. Returns
-    (partial, change_log). Empty partial = nothing to change."""
-    partial = {}
-    changes = []
-
-    providers_cfg = config.get('models', {}).get('providers', {})
-    for pid, key_value in (data.get('keys') or {}).items():
-        if pid not in _AI_PROVIDERS or not key_value:
-            continue
-        pinfo = _AI_PROVIDERS[pid]
-        prov_partial = {'apiKey': key_value}
-        if pid not in providers_cfg:
-            # New provider — include the full shape so openclaw can use it.
-            prov_partial.update({
-                'baseUrl': pinfo['baseUrl'],
-                'api': pinfo['api'],
-                'models': [dict(m) for m in pinfo['models']],
-            })
-        partial.setdefault('models', {}).setdefault('providers', {})[pid] = prov_partial
-        changes.append(f'apiKey:{pid}')
-
-    defaults = config.get('agents', {}).get('defaults', {})
-    model_cfg = defaults.get('model', {})
-    agents_partial = {}
-
-    new_primary = data.get('primary')
-    if new_primary and new_primary != model_cfg.get('primary'):
-        agents_partial.setdefault('model', {})['primary'] = new_primary
-        agents_partial.setdefault('models', {})[new_primary] = {}
-        # Subagent model follows primary
-        agents_partial.setdefault('subagents', {})['model'] = new_primary
-        changes.append(f'primary→{new_primary}')
-
-    new_fallback = data.get('fallback')
-    if new_fallback is not None:
-        new_fallbacks = [new_fallback] if new_fallback else []
-        if new_fallbacks != model_cfg.get('fallbacks', []):
-            agents_partial.setdefault('model', {})['fallbacks'] = new_fallbacks
-            if new_fallback:
-                agents_partial.setdefault('models', {})[new_fallback] = {}
-            changes.append(f'fallback→{new_fallback or "none"}')
-
-    if agents_partial:
-        partial['agents'] = {'defaults': agents_partial}
-    return partial, changes
-
-
-def _deep_merge(dst: dict, src: dict) -> dict:
-    for k, v in src.items():
-        if isinstance(v, dict) and isinstance(dst.get(k), dict):
-            _deep_merge(dst[k], v)
-        else:
-            dst[k] = v
-    return dst
-
-
-@admin_bp.route('/api/admin/ai-config', methods=['PUT'])
-def update_ai_config():
-    """
-    Update AI model configuration and/or API keys.
-
-    Request body (all fields optional):
-    {
-        "primary": "zai/glm-5-turbo",
-        "fallback": "zai_fb/glm-5-turbo",
-        "keys": {
-            "anthropic": "sk-ant-...",
-            "openai": "sk-..."
-        }
-    }
-
-    Write path: the gateway's config.patch RPC (schema-validated, hot-applied
-    by openclaw itself, no file permissions involved). Falls back to a direct
-    in-place file write only in local/self-hosted mode when the gateway is
-    unreachable but the config file is writable.
-    """
-    data = request.get_json(silent=True) or {}
-
-    # Validate model refs early — a typo here would land in openclaw.json.
-    for field in ('primary', 'fallback'):
-        val = data.get(field)
-        if val and ('/' not in val or val.startswith('/') or val.endswith('/')):
-            return jsonify({'error': f"{field} must be 'provider/model-id', got: {val}"}), 400
-
-    # WO-2.2 — framework-generic dispatch. If the active profile's gateway is
-    # NOT openclaw, route the model/key change through that framework's
-    # configure() instead of the openclaw config.patch path (a Hermes-primary
-    # tenant used to 502 here because only openclaw has a config RPC).
-    active_gid = _active_gateway_id()
-    if active_gid and active_gid != 'openclaw':
-        from app.talk.gateway_manager import gateway_manager
-        gw = gateway_manager.get(active_gid)
-        if gw is not None:
-            try:
-                result = gw.configure(data)
-            except Exception as exc:
-                logger.error("framework configure(%s) failed: %s", active_gid, exc)
-                return jsonify({'ok': False, 'error': f'{active_gid} configure failed: {exc}'}), 502
-            status = result.get('status')
-            if status in ('applied', 'needs_restart'):
-                return jsonify({'ok': True, 'gateway': active_gid, 'status': status,
-                                'message': result.get('detail', ''),
-                                'changes': result.get('changes', [])})
-            return jsonify({'ok': False, 'gateway': active_gid,
-                            'error': result.get('detail', 'configure failed')}), 502
-
-    config, source, base_hash = _get_effective_config()
-    if not config:
-        return jsonify({'error': 'Cannot read openclaw config — gateway unreachable and no '
-                                 'readable openclaw.json mount'}), 500
-
-    partial, changes = _build_ai_config_partial(data, config)
-    if not partial:
-        return jsonify({'ok': True, 'message': 'No changes'})
-
-    # Path 1 — gateway config.patch (authoritative, schema-validated).
-    if source == 'gateway':
-        result = _run_rpc('app.config.patch', {'raw': json.dumps(partial), 'baseHash': base_hash},
-                          timeout=15.0)
-        if result.get('ok'):
-            logger.info(f"AI Config: patched via gateway ({', '.join(changes)})")
-            return jsonify({'ok': True, 'message': 'Config updated via OpenClaw gateway — '
-                                                   'changes are validated and applied by openclaw itself.',
-                            'changes': changes})
-        logger.error(f"AI Config: gateway config.patch failed: {result.get('error')}")
-        return jsonify({'ok': False, 'error': f"Gateway rejected config change: {result.get('error')}"}), 502
-
-    # Path 2 — local mode: direct in-place file write.
-    if not _oc_config_writable():
-        return jsonify({'error': 'Gateway unreachable and openclaw.json is not writable from this '
-                                 'container — cannot apply config changes.'}), 409
-    try:
-        _write_oc_config(_deep_merge(config, partial))
-        logger.info(f"AI Config: wrote openclaw.json directly ({', '.join(changes)})")
-        return jsonify({'ok': True, 'message': 'Config saved to openclaw.json. Restart the openclaw '
-                                               'gateway if a change does not take effect.',
-                        'changes': changes})
-    except Exception as exc:
-        logger.error(f"Failed to write openclaw.json: {exc}")
-        return jsonify({'error': 'Write failed — see server logs'}), 500
 
 
 # ---------------------------------------------------------------------------
@@ -1050,8 +740,8 @@ def update_tts_fallback():
     out['voice_gender'] = policy['voice_gender']
 
     try:
-        # Atomic write — this is a plain repo/config file (NOT the openclaw.json
-        # single-file bind mount), so tmp+rename is safe and preferred here.
+        # Atomic write — this is a plain repo/config file (NOT a single-file
+        # bind mount), so tmp+rename is safe and preferred here.
         tmp = _TTS_FALLBACK_CONFIG_PATH.with_suffix('.json.tmp')
         tmp.write_text(json.dumps(out, indent=2))
         tmp.replace(_TTS_FALLBACK_CONFIG_PATH)
