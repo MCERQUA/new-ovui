@@ -54,7 +54,7 @@ export function tenant() {
      'none'    nothing behind it yet — must render unknown, never a number
    -------------------------------------------------------------------------- */
 export const SOURCES = {
-  /* THE HUB SUMMARY (OVU plugins/business/biz/hub.py, GET /api/biz/v1/hub/home): one call, a tile per
+  /* THE HUB SUMMARY (OVU services/biz/hub.py, GET /api/biz/v1/hub/home): one call, a tile per
      section (customers jobs money team inventory leads seo site), each with counts + verdict
      ok|warn|bad|unknown + state live|empty|unreachable|not_built|sandbox + a plain reason.
      Live mode only: the fixture Home keeps its demo layout (fixture:null). */
@@ -249,7 +249,7 @@ export const SOURCES = {
                        note:'no payout/banking collection in the biz/v1 SDK — payment records exist but nothing models a bank deposit batch' },
 
   /* Takeoffs (JamDash x Takeoff P0 rev4 contract, /api/biz/v1/takeoff/...).
-     Live mode reads the business plugin /api/biz/v1/takeoff/ endpoints and NEVER falls back to fixtures.
+     Live mode reads OpenVoiceUI routes/biz_takeoff.py and NEVER falls back to fixtures.
      Fixture mode reads public/data/takeoffs.json + takeoff-job.json (all marked test_data: true). */
   'takeoff.list':      { live:`${BIZ_BASE}/takeoff/jobs`, fixture:'takeoffs.json', ready:'live',
                          note:'Per-tenant takeoff job list from /api/biz/v1/takeoff/jobs' },

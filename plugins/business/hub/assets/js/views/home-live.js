@@ -409,7 +409,7 @@ const AREAS = [
   ['inventory', 'Inventory', '#/inventory', 'inventory_2', c => some(c.products, 'product')]
 ];
 const SAY_LAST = new Set(['seo', 'site']);
-/* Why a row is flagged, in a few words, from the figure that raised the flag (plugins/business/biz/hub.py and home.py). */
+/* Why a row is flagged, in a few words, from the figure that raised the flag (services/biz/hub.py and home.py). */
 const WHY = {
   jobs: c => pair([c.late > 0 && `${c.late} late`, c.needs_check > 0 && `${c.needs_check} to check`]),
   customers: c => (c.needs_check > 0 ? `${c.needs_check} to check` : ''),

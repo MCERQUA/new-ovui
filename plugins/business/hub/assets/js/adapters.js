@@ -1398,7 +1398,7 @@ function teamRoster(raw) {
   };
 }
 
-/* ---------- the hub summary (GET /api/biz/v1/hub/home, OVU plugins/business/biz/hub.py) ---------- */
+/* ---------- the hub summary (GET /api/biz/v1/hub/home, OVU services/biz/hub.py) ---------- */
 const HUB_SECTIONS = ['customers', 'jobs', 'money', 'team', 'inventory', 'leads', 'seo', 'site', 'ads'];
 const VERDICTS = new Set(['ok', 'warn', 'bad', 'unknown']);
 const STATES = new Set(['live', 'empty', 'unreachable', 'not_built', 'sandbox']);   // HUB-SUMMARY-CONTRACT v1
@@ -2101,7 +2101,7 @@ function toolsPages(raw) {
 /* ---------- brand.kit (/api/biz/v1/brand-kit) ----------
    Pure pass-through normalizer: all classification (logos, colors/palette, docs,
    other, completeness, checklist, empty state) lives in the OVU backend
-   (plugins/business/biz/brand_kit.py). The adapter and UI only render. */
+   (services/biz/brand_kit.py). The adapter and UI only render. */
 const _INTERNAL_BACKUP_RE = /(?:\.original|\.bak(?:[-_.][a-z0-9]+)?|\.old(?:[-_.][a-z0-9]+)?|\.tmp|\.swp)$/i;
 const _RAW_UUID_RE = /^[0-9a-f]{8}[\s_-]?[0-9a-f]{4}[\s_-]?[0-9a-f]{4}[\s_-]?[0-9a-f]{4}[\s_-]?[0-9a-f]{12}(?:[\s_-]+[0-9a-f]{6,12})?$/i;
 const _RAW_HEX_RE = /^[0-9a-f]{16,64}$/i;

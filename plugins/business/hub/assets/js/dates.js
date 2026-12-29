@@ -2,7 +2,7 @@
 
    Zone: the business's time zone when its company record has a real one, else the browser's.
    A value with no time is that day; a time with no offset is already local; a time with an offset is moved
-   into the zone first. Same rules as the server (plugins/business/biz/rules.py). */
+   into the zone first. Same rules as the server (services/biz/rules.py). */
 
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',

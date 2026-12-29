@@ -15,7 +15,7 @@ export function usd(n) {
 }
 
 /* Money however it was stored: a number, or money written as text ("1500", "1,500.00", "$1,500"), under the
-   names older records used. The same rule and names as the server (plugins/business/biz/rules.py). */
+   names older records used. The same rule and names as the server (services/biz/rules.py). */
 const MONEY_TEXT = /^\s*(-)?\s*\$?\s*(-)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*$/;
 const AMOUNT_NAMES = ['amount', 'total', 'total_amount'];
 const CENT_NAMES = ['amount_cents', 'total_cents'];
