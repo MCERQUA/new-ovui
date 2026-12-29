@@ -2619,8 +2619,7 @@ connectAiradio();
             },
 
             // A generation that does not go through must be SAID, not only shown in a banner
-            // the user may never look at (2026-09-28: a client was told "45 seconds" for his
-            // son's song; Suno refused it for credits and nothing told him or the agent). The
+            // the user may never look at: without this a refused song simply never arrives. The
             // server queues the failure for the agent's next turn (plugins/music/suno.py
             // SUNO-REJECT-SURFACED); this says it now — after the agent's own sentence finishes,
             // so it never talks over it. Deliberately plain: no cause, no promise.

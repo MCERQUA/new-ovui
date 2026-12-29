@@ -762,9 +762,8 @@ def _schedule_lyrics_fetch(task_id: str, audio_id: str, filename: str, lyrics: s
 # failed_songs_queue only ever received failures AFTER Suno accepted a task (status poll +
 # callback). A refusal at submit — `{"code":429,"msg":"The current credits are insufficient"}`
 # wrapped in HTTP 200, a missing key, a network error — returned {'action':'error'} to the
-# browser, which flashed a 5-second banner and nothing else. Measured 2026-09-28 03:50Z on
-# tenant-g: the agent told a client his son's song would be ready in "45 seconds", Suno refused
-# it for credits, and neither the agent nor the client was ever told. No task-log row either.
+# browser, which flashed a 5-second banner and nothing else: the agent had promised a song that
+# never came, and neither it nor the user was told. No task-log row either.
 # This hook sits on the blueprint so EVERY submit path (including ones added later) is covered
 # without each handler remembering to call it.
 # ---------------------------------------------------------------------------
