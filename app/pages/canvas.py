@@ -2193,15 +2193,16 @@ def get_canvas_manifest():
         manifest = load_canvas_manifest()
     # Hide pages belonging to optional plugins that are not installed/active in this install.
     try:
-        from app.pages.default_pages import is_page_plugin_enabled
+        from app.pages.default_pages import is_page_plugin_enabled, load_page_owners
         from app.files.paths import DEFAULT_PAGES_DIR
         pages_dict = manifest.get('pages')
         if isinstance(pages_dict, dict):
+            owners = load_page_owners(DEFAULT_PAGES_DIR)
             filtered = {
                 pid: pdata for pid, pdata in pages_dict.items()
                 if is_page_plugin_enabled(
                     (pdata.get('filename') if isinstance(pdata, dict) and pdata.get('filename') else f'{pid}.html'),
-                    DEFAULT_PAGES_DIR,
+                    owners,
                 )
             }
             if len(filtered) != len(pages_dict):

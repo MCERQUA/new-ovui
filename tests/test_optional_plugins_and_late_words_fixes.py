@@ -204,6 +204,34 @@ def test_install_without_eight_plugins_starts_returns_404_and_hides_from_menu(tm
         assert pg.removesuffix(".html") not in menu_pages, f"menu still shows {pg} without plugin"
 
 
+
+def test_an_app_without_add_ons_starts_with_its_own_pages_only(tmp_path, monkeypatch):
+    """Every page in an add-on's folder waits for its add-on, also one that is added tomorrow."""
+    import json
+
+    import app.pages.default_pages as dp
+    from app.plugins import plugins
+
+    start = ROOT / 'web' / 'start'
+    in_add_ons = {p.name: p.parent.parent.name for p in dp.ready_made_pages(start).values() if p.parent != start}
+    assert len(in_add_ons) > 7 and dp.load_page_owners(start) == in_add_ons
+
+    monkeypatch.setattr(plugins, 'is_plugin_active', lambda plugin_id: False)
+    monkeypatch.setenv('EXTRA_PAGES', 'dj-booth,post-feed')
+    dp.seed_default_pages(start, tmp_path / 'none', tmp_path / 'kept.json')
+    placed = {p.name for p in (tmp_path / 'none').iterdir()}
+    assert placed == {p.name for p in start.iterdir() if p.is_file() and not p.name.startswith('.')}
+
+    monkeypatch.setattr(plugins, 'is_plugin_active', lambda plugin_id: plugin_id == 'images')
+    dp.seed_default_pages(start, tmp_path / 'one', tmp_path / 'kept2.json')
+    more = {p.name for p in (tmp_path / 'one').iterdir()} - placed
+    assert more == {name for name, owner in in_add_ons.items() if owner == 'images'} and len(more) == 5
+
+    assert dp.load_page_owners(tmp_path) == {}
+    (tmp_path / dp.SHIPPED_LIST).write_text(json.dumps({'owners': ['odd'], 'pages': {}}))
+    assert dp.load_page_owners(tmp_path) == {}
+
+
 class _MockBridgeServer:
     """Minimal HTTP bridge server recording /push and /push-ack calls."""
 

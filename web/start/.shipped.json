@@ -1,4 +1,25 @@
 {
+ "owners": {
+  "ai-image-creator.html": "images",
+  "audio-clip-creator.html": "music",
+  "beat-game.html": "music",
+  "browse-viewer.html": "browser",
+  "bulk-image-uploader.html": "images",
+  "camera-capture.html": "capture",
+  "chatgpt-import.html": "chatgpt-import",
+  "dance-stage.html": "music",
+  "design-templates.html": "images",
+  "dj-booth.html": "music",
+  "grid-creator.html": "images",
+  "image-splitter.html": "images",
+  "interactive-map.html": "maps",
+  "job-albums.html": "capture",
+  "post-feed.html": "social",
+  "sing-along.html": "music",
+  "site-capture.html": "capture",
+  "terminal.html": "terminal",
+  "website-setup.html": "websites"
+ },
  "pages": {
   "ai-image-creator.html": [
    "515e57ef301ae1b7e7db9d6d656883b7ac7ce080ad79d5b74ac5a448e5e626c3",

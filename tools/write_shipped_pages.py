@@ -82,6 +82,17 @@ def shipped_versions(root: Path = ROOT) -> tuple[dict[str, list[str]], dict[str,
     return {name: sorted(pages[name]) for name in sorted(pages)}, old
 
 
+def page_owners(root: Path = ROOT) -> dict[str, str]:
+    """page name -> the add-on whose folder it lies in. An owner stays listed when its folder is gone."""
+    listed = root / 'web' / 'start' / SHIPPED_LIST
+    owners = json.loads(listed.read_text(encoding='utf-8')).get('owners', {}) if listed.is_file() else {}
+    for page in _current_pages(root):
+        owners.pop(page.name, None)
+        if page.parent.parent.parent.name == 'plugins':
+            owners[page.name] = page.parent.parent.name
+    return dict(sorted(owners.items()))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--check', action='store_true', help='write nothing; exit 1 when a version is missing')
@@ -91,9 +102,12 @@ def main() -> int:
     if args.check:
         for name, count in missing.items():
             print(f'{name}: {count} shipped version(s) not in the list')
-        return 1 if missing else 0
+        listed = json.loads((ROOT / 'web' / 'start' / SHIPPED_LIST).read_text(encoding='utf-8')).get('owners')
+        if listed != page_owners():
+            print('the list of add-on pages is not up to date')
+        return 1 if missing or listed != page_owners() else 0
     (ROOT / 'web' / 'start' / SHIPPED_LIST).write_text(
-        json.dumps({'pages': new}, indent=1) + '\n', encoding='utf-8')
+        json.dumps({'owners': page_owners(), 'pages': new}, indent=1) + '\n', encoding='utf-8')
     print(f'{len(new)} pages, {sum(map(len, new.values()))} versions, {sum(missing.values())} added')
     if _git(ROOT, 'rev-parse', '--is-shallow-repository').strip() == b'true':
         print('note: this clone is shallow, older versions are only those already listed')

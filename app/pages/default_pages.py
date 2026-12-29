@@ -24,38 +24,23 @@ from app.files.safe_open import Anchored   # no-follow I/O: canvas-pages is agen
 logger = logging.getLogger(__name__)
 
 SHIPPED_LIST = '.shipped.json'
-PLUGIN_OWNED_LIST = '.plugin-owned.json'
-
-# Ready-made pages that belong to optional plugins: skipped during seeding and
-# hidden from the canvas menu when their owning plugin is not active.
-PLUGIN_OWNED_PAGES: dict[str, str] = {
-    'browse-viewer.html': 'browser',
-    'camera-capture.html': 'capture',
-    'chatgpt-import.html': 'chatgpt-import',
-    'interactive-map.html': 'maps',
-    'job-albums.html': 'capture',
-    'site-capture.html': 'capture',
-    'terminal.html': 'terminal',
-}
 
 
-def load_plugin_owned_pages(source_dir: Path) -> dict[str, str]:
-    """Return {filename: plugin_id} for default pages owned by optional plugins."""
-    mapping = dict(PLUGIN_OWNED_PAGES)
+def load_page_owners(source_dir: Path) -> dict[str, str]:
+    """page name -> the add-on it comes with, for every ready-made page that is not the app's own.
+
+    The list is written from the folders the pages lie in (``tools/write_shipped_pages.py``), so it still knows
+    the owner when the add-on's folder is gone."""
     try:
-        data = json.loads(Anchored(source_dir, PLUGIN_OWNED_LIST).read_text())
-        if isinstance(data, dict):
-            for k, v in data.items():
-                if isinstance(k, str) and isinstance(v, str):
-                    mapping[k] = v
-    except (OSError, ValueError, TypeError):
-        pass
-    return mapping
+        owners = json.loads(Anchored(source_dir, SHIPPED_LIST).read_text()).get('owners') or {}
+        return {name: owner for name, owner in owners.items() if isinstance(owner, str)}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
 
 
-def is_page_plugin_enabled(filename: str, source_dir: Path) -> bool:
-    """True when filename is a core page or its owning plugin is active."""
-    owner = load_plugin_owned_pages(source_dir).get(filename)
+def is_page_plugin_enabled(filename: str, owners: dict[str, str]) -> bool:
+    """True for a page of the app or of the person, and for an add-on's page while the add-on is active."""
+    owner = owners.get(filename)
     if not owner:
         return True
     try:
@@ -63,6 +48,7 @@ def is_page_plugin_enabled(filename: str, source_dir: Path) -> bool:
         return bool(is_plugin_active(owner))
     except Exception:
         return True
+
 
 # An account belongs to its owner: a page is there because they, or somebody in the account, wanted it. So:
 # - a new installation starts with the ready-made tools, without the pages in ON_REQUEST;
@@ -196,20 +182,14 @@ def seed_default_pages(source_dir: Path, dest_dir: Path, state_path: Path) -> No
         return
     dest_dir.mkdir(parents=True, exist_ok=True)
     shipped = load_shipped(source_dir)
-    plugin_owned = load_plugin_owned_pages(source_dir)
+    owners = load_page_owners(source_dir)
     before = read_kept(state_path)
     kept: dict[str, dict] = {}
     now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     in_use = any(p.suffix == '.html' for p in dest_dir.iterdir())
     for src in ready_made_pages(source_dir).values():
-        owner_plugin = plugin_owned.get(src.name)
-        if owner_plugin:
-            try:
-                from app.plugins.plugins import is_plugin_active
-                if not is_plugin_active(owner_plugin):
-                    continue
-            except Exception:
-                pass
+        if not is_page_plugin_enabled(src.name, owners):
+            continue
         # A single page the app may not write (another owner, read-only) must not stop the boot.
         try:
             dest, shipped_page = Anchored(dest_dir, src.name), Anchored(src.parent, src.name)
