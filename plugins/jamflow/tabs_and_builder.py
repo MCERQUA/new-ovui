@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from app import token_history
+
 _BE_SPEC = importlib.util.spec_from_file_location(
     "plugin_jamflow_builder_engine",
     str(Path(__file__).resolve().parent / "builder_engine.py"),
@@ -236,12 +238,27 @@ def build_agents_view(board: Any, probe_http: Any) -> dict[str, Any]:
         "warn": sum(1 for x in items if x["state"] == "warn"),
         "bad": sum(1 for x in items if x["state"] == "bad"),
     }
+    names = {it["id"]: it["name"] for it in items}
+    agents_tokens: list[dict[str, Any]] = []
+    try:
+        for row in token_history.agents_summary(
+            [it["id"] for it in items], days=token_history.DEFAULT_DAYS, runtime_dir=board.runtime_dir
+        ):
+            row["name"] = names.get(row["agent"], row["agent"])
+            agents_tokens.append(row)
+    except OSError:
+        agents_tokens = []
     return {
         "generated_at": _utc_now(),
         "configured": bool(items),
         "counts": counts,
         "items": items,
         "empty_note": "" if items else "Connect an agent gateway in Settings to see live agents on this install.",
+        "token_history": {
+            "days": token_history.DEFAULT_DAYS,
+            "generated_at": _utc_now(),
+            "agents": agents_tokens,
+        },
     }
 
 

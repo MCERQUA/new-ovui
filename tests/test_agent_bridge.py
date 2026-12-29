@@ -150,7 +150,10 @@ class BridgeHarness:
             "--ready-timeout-s", str(ready_timeout_s),
             "--startup-grace-s", str(startup_grace_s),
         ]
-        self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.proc = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            env={**os.environ, **self.extra_env},
+        )
         deadline = time.monotonic() + 8.0
         while time.monotonic() < deadline:
             if self.token_file.is_file():

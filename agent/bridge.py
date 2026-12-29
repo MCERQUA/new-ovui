@@ -13,16 +13,14 @@ Bearer-token authenticated endpoints:
 from __future__ import annotations
 
 import argparse, hmac, json, os, queue, re, secrets, signal, subprocess, threading, time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import bridge_http, token_usage
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
 
 CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 TURN_ID_RE = re.compile(r"^t-[0-9a-f]{12}$")
 PUSH_ID_RE = re.compile(r"^p-[0-9a-f]{12}$")
-MAX_BODY_BYTES = 2 * 1024 * 1024
-MAX_TEXT_CHARS = 500_000
 REMINDER = 'nobody heard your answer. Run now: say {tid} --done "your answer". Nothing to say? Run: say {tid} --done'
 
 
@@ -162,7 +160,7 @@ class AgentBridge:
         self, *, tmux: TmuxDriver, state_dir: Path, token: str, model_name: str = "",
         submit_check_delay: float = 0.25, max_submit_retries: int = 3, push_reclaim_s: float = 30.0,
         poll_interval_s: float = 0.08, idle_close_s: float = 3.0, ready_timeout_s: float = 60.0,
-        startup_grace_s: float = 10.0,
+        startup_grace_s: float = 10.0, cli_cfg: dict[str, Any] | None = None,
     ):
         self.tmux = tmux
         self.turns_dir, self.queue_file = state_dir / "turns", state_dir / "queue.json"
@@ -171,7 +169,9 @@ class AgentBridge:
         self.push_delivered = state_dir / "push" / "delivered"
         for d in (self.turns_dir, self.push_pending, self.push_inflight, self.push_delivered):
             d.mkdir(parents=True, exist_ok=True)
-        self.token, self.model_name = token, model_name
+        self.token, self.model_name, self.cli_cfg = token, model_name, (cli_cfg or {})
+        self.state_dir = state_dir
+        token_usage.init_state(self.state_dir, self.cli_cfg)
         self.submit_check_delay, self.max_submit_retries = submit_check_delay, max_submit_retries
         self.push_reclaim_s, self.poll_interval_s = push_reclaim_s, poll_interval_s
         self.idle_close_s, self.ready_timeout_s, self.startup_grace_s = idle_close_s, ready_timeout_s, startup_grace_s
@@ -299,9 +299,10 @@ class AgentBridge:
                     status = f"pushed:{self._enqueue_push(turn_id, cleaned)}"
             if done:
                 rec["status"], rec["finished_at"] = "done", time.time()
+                payload = {"turn": turn_id, **token_usage.done_fields(self.state_dir, self.cli_cfg, rec)}
                 self._save_turn(rec)
                 if is_live and stream is not None:
-                    stream.put(("done", {"turn": turn_id}))
+                    stream.put(("done", payload))
                 self._streams.pop(turn_id, None)
                 self._work_cond.notify_all()
             return {"status": status}
@@ -321,7 +322,7 @@ class AgentBridge:
                 self._save_queue()
             stream = self._streams.pop(turn_id, None)
             if stream is not None:
-                stream.put(("interrupted", {"turn": turn_id}))
+                stream.put(("interrupted", {"turn": turn_id, **token_usage.done_fields(self.state_dir, self.cli_cfg, rec)}))
             self._work_cond.notify_all()
         if send_key:
             self.tmux.send_interrupt()
@@ -439,7 +440,8 @@ class AgentBridge:
             self._save_turn(rec)
             stream = self._streams.pop(tid, None)
             if stream is not None and not rec.get("detached"):
-                stream.put(("done", {"turn": tid, "closed": "idle"}))
+                stream.put(("done", {"turn": tid, "closed": "idle",
+                                     **token_usage.done_fields(self.state_dir, self.cli_cfg, rec)}))
 
     def _deliver_turn_to_tmux(self, tid: str, txt_path: str) -> str | None:
         return self._type_for_turn(tid, f"TURN {tid} FILE", txt_path)
@@ -550,111 +552,6 @@ class AgentBridge:
                 self._active_turn_id, self._active_got_activity = None, False
 
 
-def make_handler(bridge: AgentBridge):
-    class Handler(BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.1"
-        def log_message(self, fmt: str, *args: Any) -> None:
-            pass
-
-        def _send_json(self, code: int, obj: dict[str, Any]) -> None:
-            raw = (json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8")
-            self.send_response(code); self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw))); self.send_header("Connection", "close")
-            self.end_headers(); self.wfile.write(raw)
-
-        def _require_auth(self) -> bool:
-            if bridge.check_token(self.headers.get("Authorization")): return True
-            self._send_json(401, {"error": "unauthorized"}); return False
-
-        def _read_json(self) -> dict[str, Any] | None:
-            try: length = int(self.headers.get("Content-Length") or "0")
-            except ValueError: self._send_json(400, {"error": "invalid_content_length"}); return None
-            if length < 0 or length > MAX_BODY_BYTES: self._send_json(413, {"error": "payload_too_large"}); return None
-            try: data = json.loads((self.rfile.read(length) if length else b"{}").decode("utf-8"))
-            except (UnicodeDecodeError, ValueError): self._send_json(400, {"error": "invalid_json"}); return None
-            if not isinstance(data, dict): self._send_json(400, {"error": "json_object_required"}); return None
-            return data
-
-        def do_GET(self) -> None:
-            if not self._require_auth():
-                return
-            parsed = urlparse(self.path)
-            if parsed.path == "/health":
-                return self._send_json(200, bridge.health())
-            if parsed.path == "/push":
-                qs = parse_qs(parsed.query)
-                try:
-                    wait_s = float((qs.get("wait") or ["25"])[0])
-                except ValueError:
-                    wait_s = 25.0
-                return self._send_json(200, {"item": bridge.poll_push(wait_s)})
-            self._send_json(404, {"error": "not_found"})
-
-        def do_POST(self) -> None:
-            if not self._require_auth():
-                return
-            path, data = urlparse(self.path).path, self._read_json()
-            if data is None:
-                return
-            if path == "/turn":
-                text = data.get("text")
-                if not isinstance(text, str) or not text:
-                    return self._send_json(400, {"error": "text_required"})
-                if len(text) > MAX_TEXT_CHARS:
-                    return self._send_json(413, {"error": "text_too_long"})
-                tid, stream = bridge.submit_turn(
-                    text=text, speaker=str(data.get("speaker") or ""),
-                    session=str(data.get("session") or ""), client_turn=str(data.get("turn") or ""),
-                )
-                return self._stream_turn(tid, stream)
-            if path == "/say":
-                res = bridge.handle_say(
-                    turn_id=data.get("turn") if isinstance(data.get("turn"), str) else None,
-                    text=data.get("text") if isinstance(data.get("text"), str) else "",
-                    done=bool(data.get("done")), push_only=bool(data.get("push")),
-                )
-                return self._send_json(404 if res.get("status") == "unknown" else 200, res)
-            if path == "/interrupt":
-                res = bridge.interrupt(str(data.get("turn") or ""))
-                return self._send_json(200 if res.get("ok") else 404, res)
-            if path == "/detach":
-                res = bridge.detach(str(data.get("turn") or ""))
-                return self._send_json(200 if res.get("ok") else 404, res)
-            if path == "/push-ack":
-                res = bridge.ack_push(str(data.get("id") or ""), bool(data.get("delivered")))
-                return self._send_json(200 if res.get("ok") else 404, res)
-            self._send_json(404, {"error": "not_found"})
-
-        def _write_sse(self, event: str, payload: dict[str, Any]) -> None:
-            self.wfile.write(f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8"))
-            self.wfile.flush()
-
-        def _stream_turn(self, tid: str, stream: queue.Queue[tuple[str, dict[str, Any]]]) -> None:
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-            self.send_header("Cache-Control", "no-cache")
-            self.send_header("Connection", "close")
-            self.end_headers()
-            try:
-                self._write_sse("accepted", {"turn": tid})
-                while True:
-                    try:
-                        ev, payload = stream.get(timeout=5.0)
-                    except queue.Empty:
-                        self.wfile.write(b": keepalive\n\n")
-                        self.wfile.flush()
-                        continue
-                    if ev == "close":
-                        return
-                    self._write_sse(ev, payload)
-                    if ev in ("done", "error", "detached", "interrupted"):
-                        return
-            except (BrokenPipeError, ConnectionResetError, OSError):
-                bridge.on_stream_disconnect(tid)
-
-    return Handler
-
-
 class ReusableThreadingHTTPServer(ThreadingHTTPServer):
     allow_reuse_address, daemon_threads = True, True
 
@@ -682,9 +579,9 @@ def main(argv: list[str] | None = None) -> int:
     bridge = AgentBridge(
         tmux=tmux, state_dir=Path(args.state_dir), token=token, model_name=os.environ.get("AGENT_MODEL", ""),
         submit_check_delay=args.submit_check_delay, push_reclaim_s=args.push_reclaim_s,
-        idle_close_s=args.idle_close_s, ready_timeout_s=args.ready_timeout_s, startup_grace_s=args.startup_grace_s,
+        idle_close_s=args.idle_close_s, ready_timeout_s=args.ready_timeout_s, startup_grace_s=args.startup_grace_s, cli_cfg=cli_cfg,
     )
-    server = ReusableThreadingHTTPServer((args.host, args.port), make_handler(bridge))
+    server = ReusableThreadingHTTPServer((args.host, args.port), bridge_http.make_handler(bridge))
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown, daemon=True).start())
     signal.signal(signal.SIGINT, lambda *_: threading.Thread(target=server.shutdown, daemon=True).start())
     try:
