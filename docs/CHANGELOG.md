@@ -7,6 +7,7 @@ notes. See [docs/RELEASING.md](contributing/releasing.md) for how releases are c
 
 ## [Unreleased]
 
+- SEO dashboard, Twenty CRM and MidiViz are in this repository with all their files; before, only their names were.
 - Connections: a saved login or key can be removed (plus menu and admin page), not only overwritten. It leaves the
   vault and the settings files it was written to, and what stood there before comes back. Where something cannot be
   cleaned, the answer says so.

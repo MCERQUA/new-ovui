@@ -49,8 +49,8 @@ browser ── voice ──► openvoiceui ── one turn ──► agent conta
    └── speech, pages ────┴◄──────── what it says ──────┘
 ```
 
-- **The agent is yours to choose.** Any command line agent can run in the agent container. Changing it is one setting;
-  the app stays the same. Agent frameworks such as [OpenClaw](plugins/openclaw/) and [Hermes](plugins/hermes-agent/)
+- **The agent is yours to choose.** Claude Code comes ready. Another command line agent runs in the same place:
+  you put the program into the agent image and name its start command in one setting; the app stays the same. Agent frameworks such as [OpenClaw](plugins/openclaw/) and [Hermes](plugins/hermes-agent/)
   are add-ons.
 - **Nothing is put in the agent's mouth.** If the agent is down or late, the screen says so. No canned sentence is spoken.
 - **Your files stay with you**, in a folder on your machine or in a storage bucket of your own.
@@ -59,7 +59,9 @@ More: [the agent in tmux](docs/how-it-works/agent-in-tmux.md) · [storage](docs/
 
 ## A small core, and plugins
 
-The core is talking, pages, sign-in, keys and files. Everything else is a plugin in [`plugins/`](plugins/), one folder each.
+The core is talking, pages, sign-in, keys and files. Everything else lives in [`plugins/`](plugins/), one folder each.
+Still true today: the core loads music, images and social at the start, so these three folders have to stay. Hermes and the
+animated characters are entries for the [plugin catalog](https://github.com/MCERQUA/openvoiceui-plugins); their code comes from there when you install them.
 
 | For | Plugins |
 |---|---|
