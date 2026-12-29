@@ -52,8 +52,15 @@ def browse_stream_websocket(ws):
                 ws.close()
             return
 
-    from plugins.browser.browse import stream_upstream
-    tenant, stream_url, up_headers = stream_upstream()
+    from plugins.browser.browse import SETUP_MESSAGE, stream_upstream
+    upstream = stream_upstream()
+    if upstream is None:
+        try:
+            ws.send(json.dumps({"type": "error", "message": SETUP_MESSAGE}))
+        finally:
+            ws.close()
+        return
+    tenant, stream_url, up_headers = upstream
 
     async def _run():
         try:

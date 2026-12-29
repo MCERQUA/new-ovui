@@ -48,6 +48,7 @@ def v(tmp_path, monkeypatch):
         monkeypatch.setattr(vault, attr, value)
     monkeypatch.setenv('SEC059_TOKEN_FILE', str(tmp_path / 'no-token'))
     monkeypatch.setenv('PROVISION_SERVICE_HOST', '10.99.0.1')
+    monkeypatch.setenv('PROVISION_SERVICE_PORT', '5200')
     monkeypatch.setenv('JAMBOT_TENANT', TENANT)
     monkeypatch.delenv('DOMAIN', raising=False)
     vault.ensure_vault(TENANT)

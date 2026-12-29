@@ -34,6 +34,8 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 import requests
+
+from app.admin import host_broker
 from app.files.safe_open import Anchored  # no-follow I/O (agent-writable dirs)
 
 logger = logging.getLogger(__name__)
@@ -55,7 +57,6 @@ REMOTE_REPO_URL = os.getenv(
 REMOTE_FETCH_TIMEOUT = 30
 
 # Host provisioning service for plugins that need containers
-PROVISION_PORT = os.getenv("PROVISION_SERVICE_PORT", "5200")
 PROVISION_TIMEOUT = 120
 
 # Cache for remote registry (avoid re-fetching every request)
@@ -67,28 +68,8 @@ def _broker_headers(username: str) -> dict:
     """SEC-059: the host broker binds every route (status/config/provision/deprovision)
     to the tenant in the path and requires X-Tenant-Token. Without the token the new
     broker answers 403/503 — never silently — and the old broker ignores the header."""
-    from app.admin.host_broker import auth_headers
-    return auth_headers(username)
+    return host_broker.auth_headers(username)
 
-
-def _get_provision_url() -> str:
-    """Get the provisioning service URL, auto-detecting the Docker gateway IP."""
-    host = os.getenv("PROVISION_SERVICE_HOST", "")
-    if host:
-        return f"http://{host}:{PROVISION_PORT}"
-    # Auto-detect: read default gateway from /proc/net/route
-    try:
-        with open("/proc/net/route") as f:
-            for line in f:
-                fields = line.strip().split()
-                if fields[1] == "00000000":  # default route
-                    # /proc/net/route stores hex in little-endian on x86
-                    h = fields[2]
-                    ip = f"{int(h[6:8],16)}.{int(h[4:6],16)}.{int(h[2:4],16)}.{int(h[0:2],16)}"
-                    return f"http://{ip}:{PROVISION_PORT}"
-    except Exception:
-        pass
-    return f"http://172.17.0.1:{PROVISION_PORT}"
 
 # Runtime registry: plugin_id → manifest dict + status
 _registry: Dict[str, dict] = {}
@@ -425,6 +406,9 @@ def _run_lifecycle_hook(manifest: dict, hook_name: str, config: dict = None) -> 
         plugin_type = hook.get("provision", "")
         if not plugin_type:
             return {"ok": True}
+        base = host_broker.broker_url()
+        if not base:
+            return {"ok": False, "error": host_broker.PROVISION_NOT_SETUP}
         username = _get_username()
         if not username:
             logger.warning("Cannot provision: unable to determine username")
@@ -432,7 +416,7 @@ def _run_lifecycle_hook(manifest: dict, hook_name: str, config: dict = None) -> 
         try:
             logger.info(f"Provisioning container: {plugin_type} for {username} (config: {bool(config)})")
             resp = requests.post(
-                f"{_get_provision_url()}/provision/{plugin_type}/{username}",
+                f"{base}/provision/{plugin_type}/{username}",
                 json=config if config else None,
                 headers={**({"Content-Type": "application/json"} if config else {}),
                          **_broker_headers(username)},
@@ -447,7 +431,7 @@ def _run_lifecycle_hook(manifest: dict, hook_name: str, config: dict = None) -> 
                 logger.error(f"Provisioning failed: {error}")
                 return {"ok": False, "error": error}
         except requests.ConnectionError:
-            logger.warning("Provisioning service not reachable (port 5200). Container must be created manually.")
+            logger.warning("Provisioning service not reachable. Container must be created manually.")
             return {"ok": True, "warning": "Provisioning service not available. Create hermes container manually."}
         except Exception as e:
             logger.error(f"Provisioning error: {e}")
@@ -455,13 +439,16 @@ def _run_lifecycle_hook(manifest: dict, hook_name: str, config: dict = None) -> 
 
     elif hook_name == "pre_uninstall" and hook.get("deprovision"):
         plugin_type = hook["deprovision"]
+        base = host_broker.broker_url()
+        if not base:
+            return {"ok": False, "error": host_broker.PROVISION_NOT_SETUP}
         username = _get_username()
         if not username:
             return {"ok": True}
         try:
             logger.info(f"Deprovisioning container: {plugin_type} for {username}")
             resp = requests.post(
-                f"{_get_provision_url()}/deprovision/{plugin_type}/{username}",
+                f"{base}/deprovision/{plugin_type}/{username}",
                 headers=_broker_headers(username),
                 timeout=60,
             )
@@ -590,7 +577,9 @@ def uninstall_plugin(plugin_id: str) -> bool:
     if manifest_path.is_file():
         try:
             manifest = json.loads(manifest_path.read_text())
-            _run_lifecycle_hook(manifest, "pre_uninstall")
+            result = _run_lifecycle_hook(manifest, "pre_uninstall")
+            if not result.get("ok"):
+                logger.warning("Pre-uninstall hook for %s: %s", plugin_id, result["error"])
         except Exception as e:
             logger.warning(f"Pre-uninstall hook error for {plugin_id}: {e}")
 
@@ -724,11 +713,14 @@ def get_container_status(plugin_id: str) -> Optional[dict]:
     if not post_install.get("requires_container"):
         return None
     plugin_type = post_install.get("provision", "")
+    base = host_broker.broker_url()
+    if not base:
+        return {"status": "not_configured", "error": host_broker.PROVISION_NOT_SETUP}
     username = _get_username()
     if not plugin_type or not username:
         return None
     try:
-        resp = requests.get(f"{_get_provision_url()}/status/{plugin_type}/{username}",
+        resp = requests.get(f"{base}/status/{plugin_type}/{username}",
                             headers=_broker_headers(username), timeout=10)
         if resp.ok:
             return resp.json()
@@ -1063,13 +1055,16 @@ def get_plugin_config(plugin_id: str) -> Optional[dict]:
         return None
 
     plugin_type = post_install.get("provision", "")
+    base = host_broker.broker_url()
+    if not base:
+        return {"ok": False, "error": host_broker.PROVISION_NOT_SETUP}
     username = _get_username()
     if not plugin_type or not username:
         return None
 
     try:
         resp = requests.get(
-            f"{_get_provision_url()}/config/{plugin_type}/{username}",
+            f"{base}/config/{plugin_type}/{username}",
             headers=_broker_headers(username),
             timeout=10,
         )
@@ -1091,13 +1086,16 @@ def update_plugin_config(plugin_id: str, config: dict) -> dict:
         return {"ok": False, "error": "Plugin doesn't use containers"}
 
     plugin_type = post_install.get("provision", "")
+    base = host_broker.broker_url()
+    if not base:
+        return {"ok": False, "error": host_broker.PROVISION_NOT_SETUP}
     username = _get_username()
     if not plugin_type or not username:
         return {"ok": False, "error": "Cannot determine username"}
 
     try:
         resp = requests.put(
-            f"{_get_provision_url()}/config/{plugin_type}/{username}",
+            f"{base}/config/{plugin_type}/{username}",
             json=config,
             headers={"Content-Type": "application/json", **_broker_headers(username)},
             timeout=PROVISION_TIMEOUT,

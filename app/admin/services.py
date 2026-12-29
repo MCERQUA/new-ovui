@@ -91,10 +91,8 @@ _STT_STATIC = {
     'whisper': {
         'name': 'Parakeet TDT 0.6B v3 (local)', 'source': 'builtin',
         'creds': [], 'app_uses': False,     # src/app.js has no case for it yet
-        'note': 'Local speech service (/api/stt/local). '
-                'No API key, no per-call cost, audio stays on the server. '
-                'Falls back to in-process faster-whisper only if that service '
-                'is unreachable AND the package is installed. '
+        'note': 'Set PARAKEET_STT_URL for Parakeet. If unavailable, /api/stt/local '
+                'can use faster-whisper when installed. '
                 'Model licence CC-BY-4.0 — attribution required.',
     },
     'external': {
@@ -170,10 +168,16 @@ def _tts_live() -> list:
     return list_providers(include_inactive=True, probe=True)
 
 
+def parakeet_url() -> str:
+    return os.getenv('PARAKEET_STT_URL', '').strip().rstrip('/')
+
+
 def _local_stt_answers() -> bool:
-    """Whether the shared speech service answers."""
+    """Probe only the speech service selected by the operator."""
     import requests
-    url = os.getenv('PARAKEET_STT_URL', 'http://jambot-parakeet:8770').rstrip('/')
+    url = parakeet_url()
+    if not url:
+        return False
     try:
         r = requests.get(url + '/health', timeout=2)
         return r.ok and bool(r.json().get('ok'))
@@ -253,7 +257,7 @@ def _stt_descriptors() -> list:
         checked = 'key' if creds else 'browser'
         healthy = has_key
         if sid == 'whisper':
-            checked, healthy = 'live', _looked_at('stt', _local_stt_answers)
+            checked, healthy = 'live', _looked_at(('stt', parakeet_url()), _local_stt_answers)
         in_registry = sid in registry_ids
         out.append({
             'service': 'stt',
@@ -273,6 +277,8 @@ def _stt_descriptors() -> list:
             'restart_scope': 'none',
             'meta': {'note': meta['note'], 'app_uses': meta.get('app_uses', True)},
         })
+        if sid == 'whisper' and not healthy and not parakeet_url():
+            out[-1]['health']['error'] = 'Parakeet is not set up. Set PARAKEET_STT_URL to use it.'
     return out
 
 
