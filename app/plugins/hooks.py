@@ -39,8 +39,9 @@ signed-in admin check, never the add-on's. A handler may take no argument or
 one plain dict body; a handler exception is logged and answered as a generic
 500 without taking the app down.
 
-Only page_routes, agent_capabilities and admin_actions are connected now; the
-other three are connected in the pull request that needs them.
+page_routes, agent_capabilities, instructions_folders and admin_actions are
+connected now; key_destinations and health_checks are connected in the pull
+request that needs them.
 """
 from __future__ import annotations
 

@@ -30,7 +30,15 @@ clock and this stays quiet until the user has heard nothing for a while.
 
 import os
 
-from app.talk.gateways.compat import is_subagent_session_key
+
+def _is_subagent_session_key(session_key: str) -> bool:
+    """Ask the installed gateway add-on whether this key belongs to a sub-agent."""
+    try:
+        from app.plugins.plugins import get_hook
+        fn = get_hook('subagent_session_key')
+        return bool(fn(session_key)) if callable(fn) else False
+    except Exception:
+        return False
 
 
 def _env_float(name, default):
@@ -103,7 +111,7 @@ class DelegatedStatus:
             return
         if kind == 'tool' and phase == 'start':
             sk = action.get('sessionKey') or ''
-            if sk and is_subagent_session_key(sk):
+            if sk and _is_subagent_session_key(sk):
                 self.steps += 1
                 self.last_step = action.get('name')
             # The parent's own spawn tool call is NOT counted here: the

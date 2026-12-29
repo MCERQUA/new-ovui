@@ -5,15 +5,14 @@ GET  /api/instructions        → list available instruction files
 GET  /api/instructions/<name> → read a file's content
 PUT  /api/instructions/<name> → write new content to a file
 
-Files live in prompts/ (app-level) and the OpenClaw workspace dir (config: paths.openclaw_workspace / env: OPENCLAW_WORKSPACE).
+Files live in prompts/ (app-level) and in folders add-ons register through the
+instructions_folders hook.
 Changes take effect on the next conversation request — no restart needed.
 """
 
-import os
 import logging
 from pathlib import Path
 from flask import Blueprint, jsonify, request
-from app.config.loader import config
 
 logger = logging.getLogger(__name__)
 
@@ -28,91 +27,48 @@ APP_FILES = {
     'voice-system-prompt': {
         'path': _APP_ROOT / 'prompts' / 'voice-system-prompt.md',
         'label': 'Voice System Prompt',
-        'description': 'Injected before every user message sent to the OpenClaw Gateway. '
+        'description': 'Injected before every user message sent to the agent gateway. '
                        'Controls tone, formatting, and behaviour rules.',
         'scope': 'app',
         'hot_reload': True,
     },
 }
 
-# OpenClaw workspace files (read-only from the voice agent's perspective — agent writes these)
-_OPENCLAW_DIR = Path(
-    os.path.expanduser(config.get('paths.openclaw_workspace', '~/.openclaw/workspace'))
-)
-OPENCLAW_FILES = {
-    'soul': {
-        'path': _OPENCLAW_DIR / 'SOUL.md',
-        'label': 'Soul (Core Identity)',
-        'description': "Defines the agent's core identity, personality, and values.",
-        'scope': 'openclaw',
-        'hot_reload': False,
-    },
-    'identity': {
-        'path': _OPENCLAW_DIR / 'IDENTITY.md',
-        'label': 'Identity (Name & Role)',
-        'description': "Agent name, role, business context, and client-specific identity.",
-        'scope': 'openclaw',
-        'hot_reload': False,
-    },
-    'agent': {
-        'path': _OPENCLAW_DIR / 'AGENT.md',
-        'label': 'Agent (Behavior)',
-        'description': "Agent behavioral directives and operational rules.",
-        'scope': 'openclaw',
-        'hot_reload': False,
-    },
-    'client': {
-        'path': _OPENCLAW_DIR / 'CLIENT.md',
-        'label': 'Client (Business Info)',
-        'description': "Client business details, services, hours, contact info.",
-        'scope': 'openclaw',
-        'hot_reload': False,
-    },
-    'agents': {
-        'path': _OPENCLAW_DIR / 'AGENTS.md',
-        'label': 'Agents (Sub-agents)',
-        'description': "Sub-agent definitions and delegation rules.",
-        'scope': 'openclaw',
-        'hot_reload': False,
-    },
-    'user': {
-        'path': _OPENCLAW_DIR / 'USER.md',
-        'label': 'User (Context)',
-        'description': "Dynamic user context — updated by the agent from conversations.",
-        'scope': 'openclaw',
-        'hot_reload': False,
-    },
-    'tools': {
-        'path': _OPENCLAW_DIR / 'TOOLS.md',
-        'label': 'Tools (Available Tools)',
-        'description': "Tool definitions and usage rules.",
-        'scope': 'openclaw',
-        'hot_reload': False,
-    },
-    'memory': {
-        'path': _OPENCLAW_DIR / 'MEMORY.md',
-        'label': 'Memory (Persistent)',
-        'description': "Agent long-term memory — key facts accumulated across sessions.",
-        'scope': 'openclaw',
-        'hot_reload': False,
-    },
-    'claude': {
-        'path': _OPENCLAW_DIR / 'CLAUDE.md',
-        'label': 'Claude (Capabilities)',
-        'description': "Agent capability definitions and tool access rules.",
-        'scope': 'openclaw',
-        'hot_reload': False,
-    },
-    'heartbeat': {
-        'path': _OPENCLAW_DIR / 'HEARTBEAT.md',
-        'label': 'Heartbeat (Status)',
-        'description': "Agent self-monitoring and status tracking.",
-        'scope': 'openclaw',
-        'hot_reload': False,
-    },
-}
+def _all_files() -> dict:
+    """App-level prompt files plus every add-on's instructions folder provider."""
+    files = {key: dict(meta) for key, meta in APP_FILES.items()}
+    try:
+        from app.plugins.hooks import INSTRUCTIONS_FOLDERS
+        from app.plugins.plugins import get_hook_providers
+        providers = get_hook_providers(INSTRUCTIONS_FOLDERS)
+    except Exception as exc:
+        logger.warning('[instructions] add-on folders unavailable: %s', exc)
+        providers = []
+    for provider in providers:
+        scope = provider.get('scope')
+        if not scope or scope == 'app':
+            continue
+        folder = Path(str(provider.get('folder', '.'))).expanduser()
+        gateway_id = provider.get('gateway_id') or scope
+        installed = provider.get('installed')
+        for file_id, meta in (provider.get('files') or {}).items():
+            rel = Path(str(meta['path']))
+            path = rel if rel.is_absolute() else folder / rel
+            entry = {
+                'path': path,
+                'label': meta.get('label', file_id),
+                'description': meta.get('description', ''),
+                'scope': scope,
+                'hot_reload': bool(meta.get('hot_reload', False)),
+                '_gateway_id': gateway_id,
+            }
+            if callable(installed):
+                entry['_installed'] = installed
+            files[file_id] = entry
+    return files
 
-ALL_FILES = {**APP_FILES, **OPENCLAW_FILES}
+
+ALL_FILES = _all_files()
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -139,10 +95,19 @@ def _write_file(path: Path, content: str) -> str | None:
 
 
 def _framework_of(manager, meta: dict) -> dict:
-    if meta['scope'] != 'openclaw':
+    scope = meta.get('scope', 'app')
+    if scope == 'app':
         return {}
-    gw = manager.get('openclaw')
-    return {'framework': 'openclaw', 'framework_installed': bool(gw and gw.is_configured())}
+    installed = meta.get('_installed')
+    if callable(installed):
+        try:
+            flag = bool(installed())
+        except Exception:
+            flag = False
+    else:
+        gw = manager.get(meta.get('_gateway_id') or scope)
+        flag = bool(gw and gw.is_configured())
+    return {'framework': scope, 'framework_installed': flag}
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────

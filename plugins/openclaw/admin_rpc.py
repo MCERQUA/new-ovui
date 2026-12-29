@@ -13,7 +13,7 @@ import uuid
 
 import websockets
 
-from app.talk.gateways.compat import build_connect_params, is_challenge_event
+from plugins.openclaw.compat import build_connect_params, is_challenge_event
 
 logger = logging.getLogger(__name__)
 
