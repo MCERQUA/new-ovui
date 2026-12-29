@@ -71,6 +71,16 @@ def make_handler(bridge: AgentBridge):
             path, data = urlparse(self.path).path, self._read_json()
             if data is None:
                 return
+            if path == "/reflection":
+                text = data.get("text")
+                if set(data) != {"text"} or not isinstance(text, str) or not text.strip():
+                    return self._send_json(400, {"error": "text_required"})
+                if len(text) > MAX_TEXT_CHARS:
+                    return self._send_json(413, {"error": "text_too_long"})
+                answer = bridge.reflect(text)
+                if answer is None:
+                    return self._send_json(503, {"error": "tool_free_reflection_unavailable"})
+                return self._send_json(200, {"text": answer})
             if path == "/turn":
                 text = data.get("text")
                 if not isinstance(text, str) or not text:

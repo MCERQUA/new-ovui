@@ -58,6 +58,10 @@ ALLOWED_MISSING = [
         "workspace or agent-CLI file created at run time",
     ),
     (
+        r"^(?:workspace/)?(?:notes(?:/.*)?|knowledge/pages(?:/.*)?)$",
+        "day-reflection workspace notes and knowledge pages, written by JamFlow at run time",
+    ),
+    (
         r"^(?:plugins/)?my-(?:face|pages|gateway)(?:-plugin)?(?:/.*)?$",
         "illustrative folder name in a plugin-authoring example",
     ),
