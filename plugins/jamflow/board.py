@@ -58,6 +58,10 @@ _REM_SPEC = importlib.util.spec_from_file_location("plugin_jamflow_reminders", s
 _REM_MOD = importlib.util.module_from_spec(_REM_SPEC)
 _REM_SPEC.loader.exec_module(_REM_MOD)
 
+_DR_SPEC = importlib.util.spec_from_file_location("plugin_jamflow_day_reflection", str(Path(__file__).resolve().parent / "day_reflection.py"))
+_DR_MOD = importlib.util.module_from_spec(_DR_SPEC)
+_DR_SPEC.loader.exec_module(_DR_MOD)
+
 NOTIFY_PER_DAY = 3
 NOT_BACKED_UP = frozenset({".server-keys", ".server-private", "__pycache__"})
 BACKUPS_KEPT = 7
@@ -244,12 +248,13 @@ BUILTIN_HELPERS: list[dict[str, Any]] = [
     {
         "id": "day-reflection",
         "name": "Reflection of the day",
-        "what": "Summarizes the day and writes proposals for review.",
-        "needs": ["model"],
-        "when": "nightly",
+        "what": "Once a day, after the person's day has ended, gives the agent that day's transcripts as its own turn, not spoken. The agent writes notes/YYYY/MM-DD.md and moves lasting facts into knowledge/pages with their source and date.",
+        "needs": ["model", "time zone (timezone) in day-reflection.json"],
+        "when": "once a day, after the person's day ends",
+        "every_s": 86400,
         "model": "default",
-        "limits": {"runs_per_day": 2, "max_s": 120},
-        "writes": "runtime/jamflow/proposals/",
+        "limits": {"runs_per_day": 8, "max_s": 900},
+        "writes": "workspace/notes/YYYY/MM-DD.md, workspace/knowledge/pages, runtime/jamflow/day-reflection-state.json",
         "default_awake": False,
     },
     {
@@ -397,6 +402,7 @@ class JamFlowBoard:
             "workspace-backup": self._run_workspace_backup,
             "knowledge-check": self._run_knowledge_check,
             "reminders": self._run_reminders,
+            "day-reflection": self._run_day_reflection,
         }
 
     # ── Config / live probes ──────────────────────────────────────────────────
@@ -946,6 +952,8 @@ class JamFlowBoard:
                 continue
             if need == "seo-plugin" and "seo-platform" in plugin_ids:
                 continue
+            if h.get("id") == "day-reflection" and need.startswith("time zone") and _DR_MOD.settings_status(self.runtime_dir)[0]:
+                continue
             missing.append(need)
         return missing
 
@@ -996,6 +1004,14 @@ class JamFlowBoard:
                     "src": str(self.runs_log),
                 }
                 node_status[nid] = "down"
+            elif hid == "day-reflection" and not _DR_MOD.settings_status(self.runtime_dir)[0]:
+                standing[nid] = {
+                    "state": "idle",
+                    "helper_state": "asleep",
+                    "why": f"asleep — {_DR_MOD.settings_status(self.runtime_dir)[1]}",
+                    "src": str(self.runtime_dir / _DR_MOD.SETTINGS_REL),
+                }
+                node_status[nid] = "sleep"
             elif missing and hs.get("enabled") is not True:
                 standing[nid] = {
                     "state": "idle",
@@ -1643,6 +1659,9 @@ class JamFlowBoard:
     def _run_reminders(self) -> tuple[bool, str]:
         return _REM_MOD.run(self._helper_context("reminders"))
 
+    def _run_day_reflection(self) -> tuple[bool, str]:
+        return _DR_MOD.run(self._helper_context("day-reflection"))
+
     # ── Helpers that run by themselves ────────────────────────────────────────
 
     def _is_late(self, h: dict[str, Any], last: Optional[dict[str, Any]]) -> bool:
@@ -1704,7 +1723,10 @@ class JamFlowBoard:
                     then = datetime.strptime(str(last_runs[h["id"]]["ts"]), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
                 except (KeyError, ValueError):
                     then = 0.0
-                if now_ts - then >= every:
+                due = now_ts - then >= every
+                if h["id"] == "day-reflection":   # by the person's day; an hour between two tries, so a failure does not use up the day's runs
+                    due = now_ts - then >= 3600 and _DR_MOD.is_due(self.runtime_dir, now=now_ts)
+                if due:
                     self.run_helper(h["id"])
                     ran.append(h["id"])
             for wf_id in _TB_MOD.run_due_scheduled_workflows(self, now=now):
