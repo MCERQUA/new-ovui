@@ -184,9 +184,9 @@ out["ws_openclaw_ui"] = {"status": r.status_code, "text": r.get_data(as_text=Tru
 r = client.get("/openclaw-ui/")
 out["http_openclaw_ui"] = {"status": r.status_code, "text": r.get_data(as_text=True)[:120]}
 r = client.post("/api/admin/gateway/rpc", json={"method": "ping", "params": {}})
-out["admin_rpc"] = {"status": r.status_code, "json": r.get_json(silent=True)}
+out["admin_rpc"] = {"status": r.status_code, "json": r.get_json(silent=True), "text": r.get_data(as_text=True)[:2000]}
 r = client.post("/api/admin/install/start", json={"url": "https://example.invalid/framework"})
-out["admin_install"] = {"status": r.status_code, "json": r.get_json(silent=True)}
+out["admin_install"] = {"status": r.status_code, "json": r.get_json(silent=True), "text": r.get_data(as_text=True)[:2000]}
 out["rules"] = sorted(str(rule) for rule in app.url_map.iter_rules()
                      if str(rule) in ("/ws/clawdbot", "/openclaw-ui"))
 out["sockets_registered"] = bool(app.extensions.get("openclaw_sockets_registered"))
@@ -241,14 +241,15 @@ os._exit(0)
         assert result["conversation"]["has_alpha"] is True
         assert result["conversation"]["has_message"] is True
 
-        # both socket addresses answer 404 / plain not-installed
+        # both socket addresses answer 404; the exact /openclaw-ui socket
+        # fallback is core, and the HTTP proxy route belongs to the add-on
         assert result["sockets_registered"] is False
-        assert result["ws_clawdbot"]["status"] == 404
         assert result["ws_clawdbot"]["status"] == 404
         assert result["ws_openclaw_ui"]["status"] == 404
         assert "this add-on is not installed" in result["ws_openclaw_ui"]["text"]
         assert result["http_openclaw_ui"]["status"] == 404
-        assert "this add-on is not installed" in result["http_openclaw_ui"]["text"]
+        assert "openclaw" not in result["http_openclaw_ui"]["text"].lower()
+        assert "clawdbot" not in result["http_openclaw_ui"]["text"].lower()
 
         # the status page still tells the truth about the agent that does answer
         assert result["admin_status"]["status"] == 200, result["admin_status"]
@@ -256,11 +257,13 @@ os._exit(0)
         assert result["admin_status"]["json"]["connected"] is True, result["admin_status"]
         assert result["admin_status"]["json"]["rpc_gateway"] is None
 
-        # admin RPC surfaces answer 404 with the plain message
+        # the moved admin routes are gone with the add-on: plain 404, no
+        # OpenClaw name in the answer
         for key in ("admin_rpc", "admin_install"):
             assert result[key]["status"] == 404, result[key]
-            body = result[key]["json"] or {}
-            assert body.get("ok") is False and "this add-on is not installed" in body.get("error", ""), result[key]
+            assert result[key]["json"] is None, result[key]
+            assert "openclaw" not in result[key]["text"].lower()
+            assert "clawdbot" not in result[key]["text"].lower()
     finally:
         harness.cleanup()
 

@@ -2,8 +2,8 @@
 
 Core never imports this module. app.plugins.plugins loads it when the plugin is
 installed: ``register_openclaw_plugin`` for the Flask-Sock routes and
-``register_openclaw_hooks`` / ``bind_openclaw_app`` for the admin RPC hook and
-the startup warm-up hook.
+``register_openclaw_hooks`` / ``bind_openclaw_app`` for the admin RPC hook,
+the page_routes and admin_actions providers, and the startup warm-up hook.
 """
 from __future__ import annotations
 
@@ -80,13 +80,42 @@ def _openclaw_startup():
         logger.info("Gateway boot warm-up thread not started (OPENCLAW_GATEWAY disabled)")
 
 
+def _bind_openclaw_pages(app) -> None:
+    from plugins.openclaw.ui_proxy import bind_ui_proxy
+    from plugins.openclaw.admin_routes import bind_admin_routes
+    bind_ui_proxy(app)
+    bind_admin_routes(app)
+
+
+def _openclaw_gateway_rpc_action(payload):
+    from plugins.openclaw.admin_routes import run_gateway_rpc_action
+    return run_gateway_rpc_action(payload)
+
+
+_PAGE_ROUTES_PROVIDER = {
+    "id": "openclaw-pages",
+    "bind": _bind_openclaw_pages,
+}
+
+_ADMIN_ACTION_PROVIDER = {
+    "name": "openclaw.gateway_rpc",
+    "description": "Send one allowed RPC method to the OpenClaw gateway.",
+    "handler": _openclaw_gateway_rpc_action,
+}
+
+
 def register_openclaw_hooks() -> None:
-    """Register the admin RPC hook and startup hook (idempotent)."""
-    from app.plugins.plugins import register_hook, register_startup_hook
+    """Register all OpenClaw hooks and providers (idempotent)."""
+    from app.plugins.hooks import ADMIN_ACTIONS, PAGE_ROUTES
+    from app.plugins.plugins import register_hook, register_hook_provider, register_startup_hook
     from plugins.openclaw import admin_rpc
 
     register_hook("admin_gateway_rpc", admin_rpc)
     register_startup_hook("openclaw_startup", _openclaw_startup)
+    register_hook_provider(PAGE_ROUTES, _PAGE_ROUTES_PROVIDER,
+                           key="openclaw-pages", plugin="openclaw")
+    register_hook_provider(ADMIN_ACTIONS, _ADMIN_ACTION_PROVIDER,
+                           key="openclaw.gateway_rpc", plugin="openclaw")
 
 
 def bind_openclaw_app(app) -> None:

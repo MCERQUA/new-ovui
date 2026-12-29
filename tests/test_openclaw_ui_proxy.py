@@ -47,7 +47,7 @@ class _FakeResp:
 
 
 class _FakeGateway:
-    """Stands in for app.pages.canvas.http_requests; records what would be sent."""
+    """Stands in for plugins.openclaw.ui_proxy.http_requests; records what would be sent."""
 
     def __init__(self):
         self.calls = []
@@ -93,10 +93,10 @@ def app():
 
 @pytest.fixture
 def gw(monkeypatch):
-    import app.pages.canvas as canvas
+    import plugins.openclaw.ui_proxy as ui_proxy
     fake = _FakeGateway()
     monkeypatch.setenv('CLAWDBOT_GATEWAY_URL', 'ws://openclaw:18789')
-    monkeypatch.setattr(canvas, "http_requests", fake)
+    monkeypatch.setattr(ui_proxy, "http_requests", fake)
     return fake
 
 
@@ -139,7 +139,7 @@ def test_traversal_is_refused_and_never_reaches_gateway(client, gw, raw):
 def test_control_characters_are_refused(decoded):
     # Werkzeug's <path> converter already 404s a raw newline, so check the
     # builder directly: WHATWG URL parsing strips tab/CR/LF, turning ".\n." into "..".
-    from app.pages.canvas import _openclaw_ui_target
+    from plugins.openclaw.ui_proxy import _openclaw_ui_target
     assert _openclaw_ui_target(decoded) is None
 
 
@@ -319,7 +319,7 @@ def test_mutant_old_target_builder_escapes_prefix():
                if not _inside_prefix(requests.Request("GET", old(unquote(raw))).prepare().url)]
     assert len(escaped) >= 8, f"old builder should escape >=8 forms, escaped {escaped}"
 
-    from app.pages.canvas import _openclaw_ui_target
+    from plugins.openclaw.ui_proxy import _openclaw_ui_target
     assert all(_openclaw_ui_target(unquote(raw)) is None for raw in TRAVERSALS)
 
 
@@ -331,6 +331,6 @@ def test_mutant_old_exclude_list_leaks_headers():
     assert {"Set-Cookie", "Service-Worker-Allowed", "Clear-Site-Data",
             "Cross-Origin-Opener-Policy"} <= set(leaked)
 
-    from app.pages.canvas import _openclaw_ui_response_headers
+    from plugins.openclaw.ui_proxy import _openclaw_ui_response_headers
     kept = {k for k, _ in _openclaw_ui_response_headers(requests.structures.CaseInsensitiveDict(EVIL_HEADERS))}
     assert kept == set(), f"allowlist relayed {kept}"

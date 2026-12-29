@@ -2,7 +2,7 @@
 
 1. POST /checkpoints/snapshot (app/plugins/registry.py) needs a Clerk session or the agent key, publishes only
    to https://api.pinokio.co, and reports a redirect from it as a failed publish.
-2. /openclaw-ui/<path> (app/pages/canvas.py) needs a Clerk session or the agent key, stays below the gateway's
+2. /openclaw-ui/<path> (plugins/openclaw/ui_proxy.py) needs a Clerk session or the agent key, stays below the gateway's
    /openclaw-ui/ basePath and does not follow redirects. The signed-in SPA and the /openclaw-ui WebSocket
    (exact path, self-authenticating admin) pass.
 """
@@ -152,7 +152,7 @@ def test_snapshot_registry_redirect_is_a_failure(client, monkeypatch, recorded_p
 @pytest.fixture()
 def gateway(monkeypatch):
     """Record every request the Control UI proxy sends to the gateway (no network)."""
-    import app.pages.canvas as canvas
+    import plugins.openclaw.ui_proxy as ui_proxy
     calls = []
 
     class _Resp:
@@ -172,7 +172,7 @@ def gateway(monkeypatch):
             raise AttributeError(name)
 
     monkeypatch.setenv('CLAWDBOT_GATEWAY_URL', 'ws://openclaw:18789')
-    monkeypatch.setattr(canvas, 'http_requests', _Fake())
+    monkeypatch.setattr(ui_proxy, 'http_requests', _Fake())
     return calls
 
 

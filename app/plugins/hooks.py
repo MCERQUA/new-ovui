@@ -34,11 +34,13 @@ For later: a file must lie below the folder it names, links not followed (use
 ``health_checks``: ``name`` (str), ``check`` (callable); optional ``gateway_id``.
 
 ``admin_actions``: ``name`` (str), ``handler`` (callable); optional
-``description`` (str). For later: only a signed-in admin may run one, and core
-checks that, never the add-on.
+``description`` (str). Core lists actions and runs one only after its own
+signed-in admin check, never the add-on's. A handler may take no argument or
+one plain dict body; a handler exception is logged and answered as a generic
+500 without taking the app down.
 
-Only page_routes and agent_capabilities are connected now; the other four are
-connected in the pull request that needs them.
+Only page_routes, agent_capabilities and admin_actions are connected now; the
+other three are connected in the pull request that needs them.
 """
 from __future__ import annotations
 
@@ -429,3 +431,20 @@ def get_agent_capabilities(gateway_id):
 
 def agent_has_capability(gateway_id, capability):
     return bool(capability) and capability in get_agent_capabilities(gateway_id)
+
+
+# --- admin actions ---------------------------------------------------------
+
+def get_admin_actions():
+    """All admin action providers (plain dicts with name, handler, ...)."""
+    return list(_providers(ADMIN_ACTIONS))
+
+
+def get_admin_action(name):
+    """The first admin action provider with this name, or None."""
+    if not name or not isinstance(name, str):
+        return None
+    for provider in _providers(ADMIN_ACTIONS):
+        if provider.get("name") == name:
+            return provider
+    return None

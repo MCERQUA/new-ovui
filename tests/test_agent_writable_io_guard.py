@@ -61,7 +61,7 @@ ALLOWLIST = {
         'directory fd with O_DIRECTORY|O_NOFOLLOW, only on an image without services/safe_open; '
         'every directory and file below it is opened no-follow relative to that fd, and the '
         'request id is a [A-Za-z0-9_-]{1,64} slug. Same as wan_video::_uploads_fd',
-    'app/pages/canvas.py::openclaw_ui_proxy::<dynamic-call>':
+    'plugins/openclaw/ui_proxy.py::openclaw_ui_proxy::<dynamic-call>':
         'getattr(requests, request.method.lower())(url, params=request.args, ...): an HTTP verb '
         'on the requests module (GET/POST/... to the internal openclaw UI), no file I/O; the '
         'request values are query params/body, never a path',

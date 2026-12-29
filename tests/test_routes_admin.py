@@ -180,19 +180,19 @@ _SAMPLE_JSONC = '''{
 class TestOpenclawConfigIO:
     def test_parse_jsonc_preserves_urls(self):
         """The old regex stripped '//…' inside https:// URLs — every real config failed."""
-        from app.admin.admin import _parse_jsonc
+        from plugins.openclaw.admin_routes import _parse_jsonc
         data = _parse_jsonc(_SAMPLE_JSONC)
         assert data["models"]["providers"]["zai"]["baseUrl"] == "https://api.z.ai/api/anthropic"
         assert data["agents"]["defaults"]["model"]["primary"] == "zai/glm-5-turbo"
 
     def test_parse_plain_json(self):
-        from app.admin.admin import _parse_jsonc
+        from plugins.openclaw.admin_routes import _parse_jsonc
         assert _parse_jsonc('{"a": "https://x/y"}') == {"a": "https://x/y"}
 
     def test_write_oc_config_keeps_inode(self, tmp_path, monkeypatch):
         """openclaw.json is a single-file bind mount — the write must reuse the
         same inode (in-place), never tmp+rename."""
-        import app.admin.admin as adm
+        import plugins.openclaw.admin_routes as adm
         cfg_file = tmp_path / "openclaw.json"
         cfg_file.write_text('{"agents": {}}')
         inode_before = cfg_file.stat().st_ino
@@ -204,7 +204,7 @@ class TestOpenclawConfigIO:
         assert len(backups) == 1 and json.loads(backups[0].read_text()) == {"agents": {}}
 
     def test_read_falls_back_to_ro_view(self, tmp_path, monkeypatch):
-        import app.admin.admin as adm
+        import plugins.openclaw.admin_routes as adm
         ro = tmp_path / "openclaw-client.json"
         ro.write_text(_SAMPLE_JSONC)
         monkeypatch.setattr(adm, "_OPENCLAW_CONFIG_PATH", tmp_path / "missing.json")
@@ -214,7 +214,7 @@ class TestOpenclawConfigIO:
 
     def test_provider_catalog_has_no_dropped_providers(self):
         """MiniMax ('mx'), bigmodel-GLM and Groq-for-LLM are dropped — never offer them."""
-        from app.admin.admin import _AI_PROVIDERS
+        from plugins.openclaw.admin_routes import _AI_PROVIDERS
         assert "mx" not in _AI_PROVIDERS
         assert "glm" not in _AI_PROVIDERS
         assert "groqcloud" not in _AI_PROVIDERS
@@ -222,7 +222,7 @@ class TestOpenclawConfigIO:
         assert "zai_fb" in _AI_PROVIDERS
 
     def test_put_rejects_malformed_model_ref(self, admin_client, tmp_path, monkeypatch):
-        import app.admin.admin as adm
+        import plugins.openclaw.admin_routes as adm
         cfg_file = tmp_path / "openclaw.json"
         cfg_file.write_text(_SAMPLE_JSONC)
         monkeypatch.setattr(adm, "_OPENCLAW_CONFIG_PATH", cfg_file)
@@ -230,7 +230,7 @@ class TestOpenclawConfigIO:
         assert resp.status_code == 400
 
     def test_put_updates_primary_in_place(self, admin_client, tmp_path, monkeypatch):
-        import app.admin.admin as adm
+        import plugins.openclaw.admin_routes as adm
         # The default gateway is now tmux-agent unless AGENT_GATEWAY says otherwise;
         # this test exercises the OpenClaw config-file path explicitly.
         monkeypatch.setattr(adm, "_active_gateway_id", lambda: "openclaw")
@@ -245,7 +245,7 @@ class TestOpenclawConfigIO:
         assert data["models"]["providers"]["zai"]["apiKey"] == "${ZAI_API_KEY}"
 
     def test_put_patches_via_gateway_when_available(self, admin_client, monkeypatch):
-        import app.admin.admin as adm
+        import plugins.openclaw.admin_routes as adm
         # The default gateway is now tmux-agent unless AGENT_GATEWAY says otherwise;
         # this test exercises the OpenClaw config.patch path explicitly.
         monkeypatch.setattr(adm, "_active_gateway_id", lambda: "openclaw")
