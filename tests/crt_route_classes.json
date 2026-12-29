@@ -528,7 +528,7 @@
  "vault.connector_policy_get": "no-fs",
  "vault.connector_policy_put": "no-fs",
  "vault.list_connectors": "no-fs",
- "vault.list_credentials": "no-fs",
+ "vault.list_credentials": "fs-fixed",
  "vault.oauth_callback": "no-fs",
  "vault.oauth_connect": "no-fs",
  "vault.oauth_disconnect": "no-fs",
