@@ -26,7 +26,7 @@ def load(path, blueprint):
 def test_service_settings(plugin, setting):
     manifest = json.loads((ROOT / "plugins" / plugin / "plugin.json").read_text())
     assert setting in manifest.get("requires_env", [])
-    assert setting + "=" in (ROOT / ".env.example").read_text().splitlines()
+    assert "# " + setting + "=" in (ROOT / ".env.example").read_text().splitlines()
 
 
 def test_booking_requires_explicit_server_even_with_key(monkeypatch):

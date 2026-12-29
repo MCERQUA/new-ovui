@@ -45,3 +45,7 @@ def public_base_url() -> str:
     if _outside(name):
         return f'https://{request.host}'
     return configured_base_url() or request.host_url.rstrip('/')
+
+
+# Keep the existing import used by conversation workers outside a request.
+_from_settings = configured_base_url
