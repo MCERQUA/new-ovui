@@ -512,6 +512,8 @@ def _generate_icon_gemini(full_prompt):
             'responseModalities': ['IMAGE', 'TEXT'],
         },
     }
+    if _services.get('images.check_gemini_request') is None:   # no guard, no paid picture
+        raise IconGenerationError('Image generation is not available', status=503)
     url = f'{_gemini_api_base()}/models/{GEMINI_MODEL}:generateContent'
     try:
         _check_gemini_request(url, payload)

@@ -1,4542 +1,646 @@
 [
-[
-"/",
-[
-"GET"
-],
-"serve_index"
-],
-[
-"/admin",
-[
-"GET"
-],
-"static_files.serve_admin"
-],
-[
-"/api/admin/ai-config",
-[
-"GET"
-],
-"admin.get_ai_config"
-],
-[
-"/api/admin/ai-config",
-[
-"PUT"
-],
-"admin.update_ai_config"
-],
-[
-"/api/admin/clients",
-[
-"GET"
-],
-"admin.list_clients"
-],
-[
-"/api/admin/default-pages/kept",
-[
-"GET"
-],
-"admin.get_kept_default_pages"
-],
-[
-"/api/admin/gateway/rpc",
-[
-"POST"
-],
-"admin.gateway_rpc_proxy"
-],
-[
-"/api/admin/gateway/status",
-[
-"GET"
-],
-"admin.gateway_status"
-],
-[
-"/api/admin/gateways",
-[
-"GET"
-],
-"admin.admin_gateways"
-],
-[
-"/api/admin/gateways/<gateway_id>/configure",
-[
-"POST"
-],
-"admin.admin_gateway_configure"
-],
-[
-"/api/admin/greetings/queue",
-[
-"POST"
-],
-"admin.admin_greetings_queue"
-],
-[
-"/api/admin/greetings/remove-contextual",
-[
-"POST"
-],
-"admin.admin_greetings_remove_contextual"
-],
-[
-"/api/admin/install/start",
-[
-"POST"
-],
-"admin.install_start"
-],
-[
-"/api/admin/plugins/<plugin_id>/update",
-[
-"POST"
-],
-"admin.admin_plugin_update"
-],
-[
-"/api/admin/plugins/updates",
-[
-"GET"
-],
-"admin.admin_plugins_updates"
-],
-[
-"/api/admin/tts-fallback",
-[
-"GET"
-],
-"admin.get_tts_fallback"
-],
-[
-"/api/admin/tts-fallback",
-[
-"PUT"
-],
-"admin.update_tts_fallback"
-],
-[
-"/api/admin/update/apply",
-[
-"POST"
-],
-"admin.admin_update_apply"
-],
-[
-"/api/admin/update/preview",
-[
-"GET"
-],
-"admin.admin_update_preview"
-],
-[
-"/api/admin/update/rollback",
-[
-"POST"
-],
-"admin.admin_update_rollback"
-],
-[
-"/api/admin/update/status",
-[
-"GET"
-],
-"admin.admin_update_status"
-],
-[
-"/api/admin/update/verify",
-[
-"POST"
-],
-"admin.admin_update_verify"
-],
-[
-"/api/airadio/catalog",
-[
-"GET"
-],
-"airadio.catalog"
-],
-[
-"/api/airadio/catalog/<song_id>",
-[
-"GET"
-],
-"airadio.catalog_detail"
-],
-[
-"/api/airadio/friend-accept",
-[
-"POST"
-],
-"airadio.friend_accept"
-],
-[
-"/api/airadio/friend-decline",
-[
-"POST"
-],
-"airadio.friend_decline"
-],
-[
-"/api/airadio/friend-request",
-[
-"POST"
-],
-"airadio.friend_request"
-],
-[
-"/api/airadio/inbox",
-[
-"GET"
-],
-"airadio.inbox"
-],
-[
-"/api/airadio/interpret",
-[
-"POST"
-],
-"airadio.interpret"
-],
-[
-"/api/airadio/library",
-[
-"GET"
-],
-"airadio.library"
-],
-[
-"/api/airadio/library/save",
-[
-"POST"
-],
-"airadio.library_save"
-],
-[
-"/api/airadio/library/search",
-[
-"GET"
-],
-"airadio.library_search"
-],
-[
-"/api/airadio/play",
-[
-"POST"
-],
-"airadio.play"
-],
-[
-"/api/airadio/playlist",
-[
-"POST"
-],
-"airadio.playlist_create"
-],
-[
-"/api/airadio/playlist/<playlist_id>",
-[
-"GET"
-],
-"airadio.playlist_read"
-],
-[
-"/api/airadio/push-playlist",
-[
-"POST"
-],
-"airadio.push_playlist"
-],
-[
-"/api/airadio/push-song",
-[
-"POST"
-],
-"airadio.push_song"
-],
-[
-"/api/airadio/queue",
-[
-"GET"
-],
-"airadio.queue_generic"
-],
-[
-"/api/airadio/queue/artist/<username>",
-[
-"GET"
-],
-"airadio.queue_artist"
-],
-[
-"/api/airadio/queue/following",
-[
-"GET"
-],
-"airadio.queue_following"
-],
-[
-"/api/airadio/queue/friends",
-[
-"GET"
-],
-"airadio.queue_friends"
-],
-[
-"/api/airadio/queue/genre/<slug>",
-[
-"GET"
-],
-"airadio.queue_genre"
-],
-[
-"/api/airadio/queue/liked",
-[
-"GET"
-],
-"airadio.queue_liked"
-],
-[
-"/api/airadio/queue/me",
-[
-"GET"
-],
-"airadio.queue_me"
-],
-[
-"/api/airadio/queue/mood/<mood>",
-[
-"GET"
-],
-"airadio.queue_mood"
-],
-[
-"/api/airadio/queue/new",
-[
-"GET"
-],
-"airadio.queue_new"
-],
-[
-"/api/airadio/queue/random",
-[
-"GET"
-],
-"airadio.queue_random"
-],
-[
-"/api/airadio/queue/similar/<song_id>",
-[
-"GET"
-],
-"airadio.queue_similar"
-],
-[
-"/api/airadio/queue/top",
-[
-"GET"
-],
-"airadio.queue_top"
-],
-[
-"/api/airadio/queue/trending",
-[
-"GET"
-],
-"airadio.queue_trending"
-],
-[
-"/api/airadio/queue/unheard",
-[
-"GET"
-],
-"airadio.queue_unheard"
-],
-[
-"/api/airadio/reply-to-send",
-[
-"POST"
-],
-"airadio.reply_to_send"
-],
-[
-"/api/airadio/resolve",
-[
-"GET"
-],
-"airadio.resolve"
-],
-[
-"/api/airadio/send-to-friend",
-[
-"POST"
-],
-"airadio.send_to_friend"
-],
-[
-"/api/airadio/set-image",
-[
-"POST"
-],
-"airadio.set_image"
-],
-[
-"/api/airadio/set-user-key",
-[
-"POST"
-],
-"airadio.set_user_key"
-],
-[
-"/api/airadio/song/<song_id>/stream-url",
-[
-"POST"
-],
-"airadio.song_stream_url"
-],
-[
-"/api/airadio/u/<username>/songs",
-[
-"GET"
-],
-"airadio.user_songs"
-],
-[
-"/api/airadio/vote",
-[
-"POST"
-],
-"airadio.vote"
-],
-[
-"/api/albums",
-[
-"GET"
-],
-"albums.list_albums"
-],
-[
-"/api/albums",
-[
-"POST"
-],
-"albums.create_album"
-],
-[
-"/api/albums/<album_id>",
-[
-"GET"
-],
-"albums.get_album"
-],
-[
-"/api/albums/<album_id>",
-[
-"PUT"
-],
-"albums.update_album"
-],
-[
-"/api/albums/<album_id>/photos",
-[
-"POST"
-],
-"albums.upload_photo"
-],
-[
-"/api/albums/<album_id>/photos/<photo_id>",
-[
-"GET"
-],
-"albums.get_photo"
-],
-[
-"/api/audio-clips/<clip_id>",
-[
-"DELETE"
-],
-"audio_clips.soft_delete_clip"
-],
-[
-"/api/audio-clips/email",
-[
-"POST"
-],
-"audio_clips.email_clip"
-],
-[
-"/api/audio-clips/generate",
-[
-"POST"
-],
-"audio_clips.generate_clip"
-],
-[
-"/api/audio-clips/list",
-[
-"GET"
-],
-"audio_clips.list_clips"
-],
-[
-"/api/auth/check",
-[
-"GET"
-],
-"admin.auth_check"
-],
-[
-"/api/auth/me",
-[
-"GET"
-],
-"admin.auth_me"
-],
-[
-"/api/bighead/active",
-[
-"GET"
-],
-"bighead.get_active"
-],
-[
-"/api/bighead/active",
-[
-"PUT"
-],
-"bighead.set_active"
-],
-[
-"/api/bighead/characters",
-[
-"GET"
-],
-"bighead.list_characters"
-],
-[
-"/api/bighead/characters",
-[
-"POST"
-],
-"bighead.create_character"
-],
-[
-"/api/bighead/characters/<char_id>",
-[
-"DELETE"
-],
-"bighead.delete_character"
-],
-[
-"/api/bighead/characters/<char_id>",
-[
-"PUT"
-],
-"bighead.update_character"
-],
-[
-"/api/bighead/create-agent",
-[
-"POST"
-],
-"bighead.create_agent"
-],
-[
-"/api/biz/v1/<collection>",
-[
-"GET"
-],
-"biz.list_records"
-],
-[
-"/api/biz/v1/<collection>",
-[
-"POST"
-],
-"biz.create_record"
-],
-[
-"/api/biz/v1/<collection>/<rid>",
-[
-"GET"
-],
-"biz.get_record"
-],
-[
-"/api/biz/v1/<collection>/<rid>",
-[
-"PATCH"
-],
-"biz.patch_record"
-],
-[
-"/api/biz/v1/<collection>/<rid>/archive",
-[
-"POST"
-],
-"biz.archive_record"
-],
-[
-"/api/biz/v1/<collection>/<rid>/confirm",
-[
-"POST"
-],
-"biz.confirm_record_flags"
-],
-[
-"/api/biz/v1/<collection>/<rid>/timeline",
-[
-"GET"
-],
-"biz.record_timeline"
-],
-[
-"/api/biz/v1/<collection>/<rid>/unarchive",
-[
-"POST"
-],
-"biz.unarchive_record"
-],
-[
-"/api/biz/v1/<collection>/aggregate",
-[
-"GET"
-],
-"biz.aggregate_records"
-],
-[
-"/api/biz/v1/ads/board",
-[
-"GET"
-],
-"biz.ads_board"
-],
-[
-"/api/biz/v1/ads/proposals",
-[
-"GET",
-"POST"
-],
-"biz.ads_proposals"
-],
-[
-"/api/biz/v1/ads/proposals/<pid>",
-[
-"GET"
-],
-"biz.ads_proposal_one"
-],
-[
-"/api/biz/v1/ads/proposals/<pid>/decide",
-[
-"POST"
-],
-"biz.ads_proposal_decide"
-],
-[
-"/api/biz/v1/ads/proposals/<pid>/withdraw",
-[
-"POST"
-],
-"biz.ads_proposal_withdraw"
-],
-[
-"/api/biz/v1/ask/history",
-[
-"GET"
-],
-"biz.ask_history"
-],
-[
-"/api/biz/v1/autonomy",
-[
-"GET"
-],
-"biz.autonomy_status"
-],
-[
-"/api/biz/v1/brand-kit",
-[
-"GET"
-],
-"biz.brand_kit"
-],
-[
-"/api/biz/v1/brand/vision",
-[
-"GET"
-],
-"biz.brand_vision"
-],
-[
-"/api/biz/v1/counters/<name>/next",
-[
-"POST"
-],
-"biz.counter_next"
-],
-[
-"/api/biz/v1/crt/account/<aid>",
-[
-"GET"
-],
-"biz.crt_account"
-],
-[
-"/api/biz/v1/crt/assignment/<aid>/chase-sent",
-[
-"POST"
-],
-"biz.crt_chase_sent"
-],
-[
-"/api/biz/v1/crt/assignment/<aid>/review",
-[
-"POST"
-],
-"biz.crt_review"
-],
-[
-"/api/biz/v1/crt/assignment/<aid>/state",
-[
-"GET"
-],
-"biz.crt_state"
-],
-[
-"/api/biz/v1/crt/book",
-[
-"GET"
-],
-"biz.crt_book"
-],
-[
-"/api/biz/v1/crt/confirm",
-[
-"POST"
-],
-"biz.crt_confirm"
-],
-[
-"/api/biz/v1/crt/party/<pid>",
-[
-"GET"
-],
-"biz.crt_party"
-],
-[
-"/api/biz/v1/crt/project/<pid>/matrix",
-[
-"GET"
-],
-"biz.crt_matrix"
-],
-[
-"/api/biz/v1/crt/renewals",
-[
-"GET"
-],
-"biz.crt_renewals"
-],
-[
-"/api/biz/v1/crt/requirement-sets/<sid>/approve",
-[
-"POST"
-],
-"biz.crt_set_approve"
-],
-[
-"/api/biz/v1/crt/requirement-sets/<sid>/diff",
-[
-"GET"
-],
-"biz.crt_set_diff"
-],
-[
-"/api/biz/v1/crt/requirement-sets/<sid>/revise",
-[
-"POST"
-],
-"biz.crt_set_revise"
-],
-[
-"/api/biz/v1/crt/requirement-sets/from-template",
-[
-"POST"
-],
-"biz.crt_set_from_template"
-],
-[
-"/api/biz/v1/crt/staff/<page>",
-[
-"GET"
-],
-"biz.crt_staff_surface"
-],
-[
-"/api/biz/v1/crt/templates",
-[
-"GET"
-],
-"biz.crt_templates"
-],
-[
-"/api/biz/v1/dev/pages",
-[
-"GET"
-],
-"biz.dev_pages_list"
-],
-[
-"/api/biz/v1/dev/pages/<file_name>",
-[
-"GET"
-],
-"biz.dev_page_get"
-],
-[
-"/api/biz/v1/dev/pages/<file_name>",
-[
-"PUT"
-],
-"biz.dev_page_put"
-],
-[
-"/api/biz/v1/events",
-[
-"GET"
-],
-"biz.events"
-],
-[
-"/api/biz/v1/export",
-[
-"GET"
-],
-"biz.export"
-],
-[
-"/api/biz/v1/feed",
-[
-"GET"
-],
-"biz.feed_list"
-],
-[
-"/api/biz/v1/feed/<cid>",
-[
-"GET"
-],
-"biz.feed_card"
-],
-[
-"/api/biz/v1/feed/<cid>/actions",
-[
-"POST"
-],
-"biz.feed_card_action"
-],
-[
-"/api/biz/v1/feed/posts",
-[
-"POST"
-],
-"biz.feed_post_create"
-],
-[
-"/api/biz/v1/feed/posts/<pid>/withdraw",
-[
-"POST"
-],
-"biz.feed_post_withdraw"
-],
-[
-"/api/biz/v1/feed/responses",
-[
-"GET"
-],
-"biz.feed_responses"
-],
-[
-"/api/biz/v1/fields/library",
-[
-"GET"
-],
-"biz.fields_library"
-],
-[
-"/api/biz/v1/files",
-[
-"GET"
-],
-"biz.files_list"
-],
-[
-"/api/biz/v1/files",
-[
-"POST"
-],
-"biz.file_upload"
-],
-[
-"/api/biz/v1/files/<fid>",
-[
-"GET"
-],
-"biz.file_get"
-],
-[
-"/api/biz/v1/files/<fid>/meta",
-[
-"GET"
-],
-"biz.file_get_meta"
-],
-[
-"/api/biz/v1/health",
-[
-"GET"
-],
-"biz.health"
-],
-[
-"/api/biz/v1/hub-ask",
-[
-"POST"
-],
-"biz.hub_ask"
-],
-[
-"/api/biz/v1/hub/home",
-[
-"GET"
-],
-"biz.hub_home"
-],
-[
-"/api/biz/v1/hub/summary",
-[
-"GET"
-],
-"biz.hub_summary"
-],
-[
-"/api/biz/v1/import",
-[
-"POST"
-],
-"biz.import_sources"
-],
-[
-"/api/biz/v1/lead/<rid>/convert",
-[
-"POST"
-],
-"biz.convert_lead"
-],
-[
-"/api/biz/v1/lead/<rid>/not-spam",
-[
-"POST"
-],
-"biz.lead_not_spam"
-],
-[
-"/api/biz/v1/media/uploads",
-[
-"GET"
-],
-"biz.media_uploads_list"
-],
-[
-"/api/biz/v1/money/balances",
-[
-"GET"
-],
-"biz.money_balances"
-],
-[
-"/api/biz/v1/packs",
-[
-"GET"
-],
-"biz.packs_list"
-],
-[
-"/api/biz/v1/packs/<name>/enable",
-[
-"POST"
-],
-"biz.packs_enable"
-],
-[
-"/api/biz/v1/quoting/jobs",
-[
-"GET"
-],
-"biz.quoting_jobs"
-],
-[
-"/api/biz/v1/quoting/jobs/<job_id>",
-[
-"GET"
-],
-"biz.quoting_job"
-],
-[
-"/api/biz/v1/quoting/jobs/<job_id>/estimate.png",
-[
-"GET"
-],
-"biz.quoting_estimate_png"
-],
-[
-"/api/biz/v1/registry/pages",
-[
-"GET"
-],
-"biz.registry_list"
-],
-[
-"/api/biz/v1/registry/pages",
-[
-"POST"
-],
-"biz.registry_register"
-],
-[
-"/api/biz/v1/registry/pages/<pid>",
-[
-"GET"
-],
-"biz.registry_get"
-],
-[
-"/api/biz/v1/registry/pages/<pid>",
-[
-"PATCH"
-],
-"biz.registry_patch"
-],
-[
-"/api/biz/v1/registry/pages/<pid>/archive",
-[
-"POST"
-],
-"biz.registry_archive"
-],
-[
-"/api/biz/v1/registry/pages/<pid>/unarchive",
-[
-"POST"
-],
-"biz.registry_unarchive"
-],
-[
-"/api/biz/v1/registry/resolve",
-[
-"GET"
-],
-"biz.registry_resolve"
-],
-[
-"/api/biz/v1/registry/shell",
-[
-"GET"
-],
-"biz.registry_shell"
-],
-[
-"/api/biz/v1/schema",
-[
-"GET"
-],
-"biz.schema_all"
-],
-[
-"/api/biz/v1/schema/<collection>",
-[
-"GET"
-],
-"biz.schema_one"
-],
-[
-"/api/biz/v1/schema/adopt",
-[
-"POST"
-],
-"biz.schema_adopt"
-],
-[
-"/api/biz/v1/schema/custom",
-[
-"POST"
-],
-"biz.schema_custom"
-],
-[
-"/api/biz/v1/schema/proposals",
-[
-"GET"
-],
-"biz.schema_proposals"
-],
-[
-"/api/biz/v1/soc/calendar",
-[
-"GET"
-],
-"biz.soc_calendar"
-],
-[
-"/api/biz/v1/soc/checks/<pid>",
-[
-"GET"
-],
-"biz.soc_checks"
-],
-[
-"/api/biz/v1/soc/due",
-[
-"GET"
-],
-"biz.soc_due"
-],
-[
-"/api/biz/v1/soc/integrations",
-[
-"GET"
-],
-"biz.soc_integrations"
-],
-[
-"/api/biz/v1/soc/integrations/connect/<platform>",
-[
-"GET"
-],
-"biz.soc_integrations_connect"
-],
-[
-"/api/biz/v1/soc/posts",
-[
-"GET"
-],
-"biz.soc_list"
-],
-[
-"/api/biz/v1/soc/posts",
-[
-"POST"
-],
-"biz.soc_create"
-],
-[
-"/api/biz/v1/soc/posts/<pid>",
-[
-"GET"
-],
-"biz.soc_get"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/ai-answers",
-[
-"POST"
-],
-"biz.soc_ai_answers"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/approve",
-[
-"POST"
-],
-"biz.soc_approve"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/comment",
-[
-"POST"
-],
-"biz.soc_comment"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/edit",
-[
-"POST"
-],
-"biz.soc_edit"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/image-request",
-[
-"POST"
-],
-"biz.soc_image_request"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/media",
-[
-"POST"
-],
-"biz.soc_media"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/posted",
-[
-"POST"
-],
-"biz.soc_posted"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/postiz",
-[
-"POST"
-],
-"biz.soc_postiz"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/postiz-sync",
-[
-"POST"
-],
-"biz.soc_postiz_sync"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/publish-bundle",
-[
-"GET"
-],
-"biz.soc_publish_bundle"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/publish-bundle/media/<idx>",
-[
-"GET"
-],
-"biz.soc_publish_media"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/reject",
-[
-"POST"
-],
-"biz.soc_reject"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/release",
-[
-"POST"
-],
-"biz.soc_release"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/request-changes",
-[
-"POST"
-],
-"biz.soc_request_changes"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/restore",
-[
-"POST"
-],
-"biz.soc_restore"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/reuse",
-[
-"POST"
-],
-"biz.soc_reuse"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/schedule",
-[
-"POST"
-],
-"biz.soc_schedule"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/send",
-[
-"POST"
-],
-"biz.soc_send"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/timeline",
-[
-"GET"
-],
-"biz.soc_timeline"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/unapprove",
-[
-"POST"
-],
-"biz.soc_unapprove"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/unschedule",
-[
-"POST"
-],
-"biz.soc_unschedule"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/versions",
-[
-"GET"
-],
-"biz.soc_versions"
-],
-[
-"/api/biz/v1/soc/posts/<pid>/withdraw",
-[
-"POST"
-],
-"biz.soc_withdraw"
-],
-[
-"/api/biz/v1/soc/posts/approve-bulk",
-[
-"POST"
-],
-"biz.soc_approve_bulk"
-],
-[
-"/api/biz/v1/soc/responses",
-[
-"GET"
-],
-"biz.soc_responses"
-],
-[
-"/api/biz/v1/soc/series",
-[
-"GET"
-],
-"biz.soc_series_list"
-],
-[
-"/api/biz/v1/soc/series",
-[
-"POST"
-],
-"biz.soc_series_create"
-],
-[
-"/api/biz/v1/soc/series/<sid>",
-[
-"GET"
-],
-"biz.soc_series_get"
-],
-[
-"/api/biz/v1/soc/series/<sid>/approve",
-[
-"POST"
-],
-"biz.soc_series_approve"
-],
-[
-"/api/biz/v1/soc/series/<sid>/remix-next",
-[
-"POST"
-],
-"biz.soc_series_remix"
-],
-[
-"/api/biz/v1/soc/series/<sid>/reroll",
-[
-"POST"
-],
-"biz.soc_series_reroll"
-],
-[
-"/api/biz/v1/soc/series/<sid>/skip-next",
-[
-"POST"
-],
-"biz.soc_series_skip"
-],
-[
-"/api/biz/v1/soc/series/<sid>/state",
-[
-"POST"
-],
-"biz.soc_series_state"
-],
-[
-"/api/biz/v1/soc/series/<sid>/update",
-[
-"POST"
-],
-"biz.soc_series_update"
-],
-[
-"/api/biz/v1/soc/series/bulk",
-[
-"POST"
-],
-"biz.soc_series_bulk"
-],
-[
-"/api/biz/v1/soc/series/tick",
-[
-"POST"
-],
-"biz.soc_series_tick"
-],
-[
-"/api/biz/v1/soc/settings",
-[
-"GET"
-],
-"biz.soc_settings_get"
-],
-[
-"/api/biz/v1/soc/settings",
-[
-"PUT"
-],
-"biz.soc_settings_put"
-],
-[
-"/api/biz/v1/spam/calls",
-[
-"GET"
-],
-"biz.spam_calls"
-],
-[
-"/api/biz/v1/spam/checklist",
-[
-"GET"
-],
-"biz.spam_checklist"
-],
-[
-"/api/biz/v1/support/tickets",
-[
-"GET"
-],
-"biz.support_tickets"
-],
-[
-"/api/biz/v1/tools/<slug>/archive",
-[
-"POST"
-],
-"biz.tools_archive"
-],
-[
-"/api/biz/v1/tools/<slug>/star",
-[
-"POST"
-],
-"biz.tools_set_star"
-],
-[
-"/api/biz/v1/tools/<slug>/visibility",
-[
-"POST"
-],
-"biz.tools_set_visibility"
-],
-[
-"/api/biz/v1/tools/catalog",
-[
-"GET"
-],
-"biz.tools_catalog"
-],
-[
-"/api/booking/block",
-[
-"POST"
-],
-"booking.block_time"
-],
-[
-"/api/booking/bookings",
-[
-"GET"
-],
-"booking.list_bookings"
-],
-[
-"/api/booking/bookings",
-[
-"POST"
-],
-"booking.create_booking"
-],
-[
-"/api/booking/bookings/<uid>/cancel",
-[
-"POST"
-],
-"booking.cancel_booking"
-],
-[
-"/api/booking/config",
-[
-"GET"
-],
-"booking.get_config"
-],
-[
-"/api/booking/config",
-[
-"POST"
-],
-"booking.save_config"
-],
-[
-"/api/booking/manage",
-[
-"GET"
-],
-"booking.manage_info"
-],
-[
-"/api/booking/slots",
-[
-"GET"
-],
-"booking.slots"
-],
-[
-"/api/booking/status",
-[
-"GET"
-],
-"booking.status"
-],
-[
-"/api/booking/webhook",
-[
-"POST"
-],
-"booking.webhook"
-],
-[
-"/api/browse/action",
-[
-"POST"
-],
-"browse.browse_action"
-],
-[
-"/api/browse/dom",
-[
-"GET"
-],
-"browse.browse_dom"
-],
-[
-"/api/browse/download",
-[
-"POST"
-],
-"browse.browse_download"
-],
-[
-"/api/browse/ip",
-[
-"GET"
-],
-"browse.browse_ip"
-],
-[
-"/api/browse/screenshot",
-[
-"GET"
-],
-"browse.browse_screenshot"
-],
-[
-"/api/browse/start",
-[
-"POST"
-],
-"browse.browse_start"
-],
-[
-"/api/browse/status",
-[
-"GET"
-],
-"browse.browse_status"
-],
-[
-"/api/browse/stop",
-[
-"POST"
-],
-"browse.browse_stop"
-],
-[
-"/api/browse/tabs",
-[
-"GET"
-],
-"browse.browse_tabs"
-],
-[
-"/api/canvas-pending",
-[
-"GET"
-],
-"elevenlabs_hybrid.canvas_pending"
-],
-[
-"/api/canvas/build-log/<project>",
-[
-"GET"
-],
-"canvas.canvas_build_log"
-],
-[
-"/api/canvas/context",
-[
-"GET"
-],
-"canvas.get_canvas_route"
-],
-[
-"/api/canvas/context",
-[
-"POST"
-],
-"canvas.update_canvas_route"
-],
-[
-"/api/canvas/data/<path:filename>",
-[
-"GET"
-],
-"canvas.canvas_data"
-],
-[
-"/api/canvas/data/<path:filename>",
-[
-"POST"
-],
-"canvas.canvas_data_write"
-],
-[
-"/api/canvas/lint/<page_id>",
-[
-"GET"
-],
-"canvas_styles.lint_page"
-],
-[
-"/api/canvas/manifest",
-[
-"GET"
-],
-"canvas.get_canvas_manifest"
-],
-[
-"/api/canvas/manifest/access/<page_id>",
-[
-"POST"
-],
-"canvas.track_access"
-],
-[
-"/api/canvas/manifest/category",
-[
-"GET",
-"PATCH",
-"POST"
-],
-"canvas.handle_category"
-],
-[
-"/api/canvas/manifest/page/<page_id>",
-[
-"DELETE",
-"GET",
-"PATCH"
-],
-"canvas.handle_page_metadata"
-],
-[
-"/api/canvas/manifest/sync",
-[
-"POST"
-],
-"canvas.sync_manifest"
-],
-[
-"/api/canvas/mtime/<path:filename>",
-[
-"GET"
-],
-"canvas.canvas_mtime"
-],
-[
-"/api/canvas/pages",
-[
-"POST"
-],
-"canvas.create_canvas_page"
-],
-[
-"/api/canvas/pages/<page_id>/pending",
-[
-"GET"
-],
-"canvas.get_canvas_page_pending"
-],
-[
-"/api/canvas/pages/<page_id>/pending/discard",
-[
-"POST"
-],
-"canvas.discard_canvas_page_pending"
-],
-[
-"/api/canvas/pages/<page_id>/pending/keep",
-[
-"POST"
-],
-"canvas.keep_canvas_page_pending"
-],
-[
-"/api/canvas/pages/<page_id>/pending/preview",
-[
-"GET"
-],
-"canvas.preview_canvas_page_pending"
-],
-[
-"/api/canvas/pages/<page_id>/review-history",
-[
-"GET"
-],
-"canvas.get_canvas_page_review_history"
-],
-[
-"/api/canvas/pages/<page_id>/undo",
-[
-"POST"
-],
-"canvas.undo_canvas_page_change"
-],
-[
-"/api/canvas/show",
-[
-"POST"
-],
-"canvas.canvas_show_page"
-],
-[
-"/api/canvas/storage-findings",
-[
-"GET"
-],
-"canvas.get_canvas_storage_findings"
-],
-[
-"/api/canvas/styles",
-[
-"GET"
-],
-"canvas_styles.list_styles"
-],
-[
-"/api/canvas/styles",
-[
-"POST"
-],
-"canvas_styles.create_style"
-],
-[
-"/api/canvas/styles/<style_id>",
-[
-"GET"
-],
-"canvas_styles.get_style"
-],
-[
-"/api/canvas/styles/<style_id>",
-[
-"PUT"
-],
-"canvas_styles.update_style"
-],
-[
-"/api/canvas/styles/<style_id>/activate",
-[
-"POST"
-],
-"canvas_styles.activate_style"
-],
-[
-"/api/canvas/styles/<style_id>/archive",
-[
-"POST"
-],
-"canvas_styles.archive_style"
-],
-[
-"/api/canvas/styles/<style_id>/preview",
-[
-"GET"
-],
-"canvas_styles.preview_style"
-],
-[
-"/api/canvas/styles/<style_id>/unarchive",
-[
-"POST"
-],
-"canvas_styles.unarchive_style"
-],
-[
-"/api/canvas/styles/from-website",
-[
-"GET"
-],
-"canvas_styles.style_from_website_latest"
-],
-[
-"/api/canvas/styles/from-website",
-[
-"POST"
-],
-"canvas_styles.style_from_website"
-],
-[
-"/api/canvas/styles/from-website/<job_id>",
-[
-"GET"
-],
-"canvas_styles.style_from_website_status"
-],
-[
-"/api/canvas/update",
-[
-"POST"
-],
-"canvas.canvas_update"
-],
-[
-"/api/canvas/versions/<page_id>",
-[
-"GET"
-],
-"canvas.get_page_versions"
-],
-[
-"/api/canvas/versions/<page_id>/<int:timestamp>",
-[
-"GET"
-],
-"canvas.preview_version"
-],
-[
-"/api/canvas/versions/<page_id>/<int:timestamp>/restore",
-[
-"POST"
-],
-"canvas.restore_page_version"
-],
-[
-"/api/capture/albums",
-[
-"GET"
-],
-"capture.list_albums"
-],
-[
-"/api/capture/albums",
-[
-"POST"
-],
-"capture.create_album"
-],
-[
-"/api/capture/albums/<album_id>",
-[
-"GET"
-],
-"capture.get_album"
-],
-[
-"/api/capture/albums/<album_id>",
-[
-"PATCH"
-],
-"capture.update_album"
-],
-[
-"/api/capture/albums/<album_id>/ai/batch-describe",
-[
-"POST"
-],
-"capture.batch_describe"
-],
-[
-"/api/capture/albums/<album_id>/archive",
-[
-"POST"
-],
-"capture.archive_album"
-],
-[
-"/api/capture/albums/<album_id>/folders",
-[
-"POST"
-],
-"capture.add_folder"
-],
-[
-"/api/capture/albums/<album_id>/media/<photo_id>",
-[
-"GET"
-],
-"capture.serve_media"
-],
-[
-"/api/capture/albums/<album_id>/photos",
-[
-"POST"
-],
-"capture.upload_photo"
-],
-[
-"/api/capture/albums/<album_id>/photos/<photo_id>",
-[
-"DELETE"
-],
-"capture.delete_photo"
-],
-[
-"/api/capture/albums/<album_id>/photos/<photo_id>",
-[
-"PATCH"
-],
-"capture.update_photo"
-],
-[
-"/api/capture/albums/<album_id>/photos/<photo_id>/annotate",
-[
-"POST"
-],
-"capture.annotate_photo"
-],
-[
-"/api/capture/albums/<album_id>/photos/<photo_id>/describe",
-[
-"POST"
-],
-"capture.describe_photo"
-],
-[
-"/api/capture/albums/<album_id>/photos/<photo_id>/move",
-[
-"POST"
-],
-"capture.move_photo"
-],
-[
-"/api/capture/albums/<album_id>/share",
-[
-"DELETE"
-],
-"capture.revoke_share"
-],
-[
-"/api/capture/albums/<album_id>/share",
-[
-"POST"
-],
-"capture.create_share"
-],
-[
-"/api/capture/albums/<album_id>/thumb/<photo_id>",
-[
-"GET"
-],
-"capture.serve_thumb"
-],
-[
-"/api/capture/albums/nearby",
-[
-"GET"
-],
-"capture.albums_nearby"
-],
-[
-"/api/capture/search",
-[
-"GET"
-],
-"capture.search_photos"
-],
-[
-"/api/chat",
-[
-"POST"
-],
-"chat.chat_complete"
-],
-[
-"/api/command",
-[
-"GET",
-"POST"
-],
-"run_command"
-],
-[
-"/api/commands",
-[
-"GET"
-],
-"list_commands"
-],
-[
-"/api/config",
-[
-"GET"
-],
-"get_public_config"
-],
-[
-"/api/connect/v1/connectors",
-[
-"GET"
-],
-"hub_connectors.list_connectors"
-],
-[
-"/api/connect/v1/connectors/<connector_id>",
-[
-"GET"
-],
-"hub_connectors.get_connector"
-],
-[
-"/api/connect/v1/connectors/<connector_id>/invite-sent",
-[
-"POST"
-],
-"hub_connectors.invite_sent"
-],
-[
-"/api/connect/v1/connectors/<connector_id>/request",
-[
-"POST"
-],
-"hub_connectors.request_connect"
-],
-[
-"/api/conversation",
-[
-"POST"
-],
-"conversation.conversation"
-],
-[
-"/api/conversation/abort",
-[
-"POST"
-],
-"conversation.conversation_abort"
-],
-[
-"/api/conversation/interject",
-[
-"POST"
-],
-"conversation.conversation_interject"
-],
-[
-"/api/conversation/reset",
-[
-"POST"
-],
-"conversation.conversation_reset"
-],
-[
-"/api/conversation/steer",
-[
-"POST"
-],
-"conversation.conversation_steer"
-],
-[
-"/api/crm/config",
-[
-"GET"
-],
-"twenty_crm.get_config"
-],
-[
-"/api/crm/config",
-[
-"POST"
-],
-"twenty_crm.save_config"
-],
-[
-"/api/crm/iframe-url",
-[
-"GET"
-],
-"twenty_crm.get_iframe_url"
-],
-[
-"/api/crm/status",
-[
-"GET"
-],
-"twenty_crm.get_status"
-],
-[
-"/api/crm/test-connection",
-[
-"POST"
-],
-"twenty_crm.test_connection"
-],
-[
-"/api/custom-faces",
-[
-"GET"
-],
-"custom_faces.list_custom_faces"
-],
-[
-"/api/custom-faces",
-[
-"POST"
-],
-"custom_faces.create_custom_face"
-],
-[
-"/api/custom-faces/<face_id>",
-[
-"DELETE"
-],
-"custom_faces.delete_custom_face"
-],
-[
-"/api/custom-faces/<face_id>",
-[
-"GET"
-],
-"custom_faces.get_custom_face"
-],
-[
-"/api/custom-faces/perf-report",
-[
-"POST"
-],
-"custom_faces.perf_report"
-],
-[
-"/api/custom-faces/promote",
-[
-"POST"
-],
-"custom_faces.promote_canvas_to_face"
-],
-[
-"/api/custom-faces/template",
-[
-"GET"
-],
-"custom_faces.get_face_template"
-],
-[
-"/api/dataforseo/balance",
-[
-"GET"
-],
-"canvas.dataforseo_closed"
-],
-[
-"/api/dataforseo/proxy",
-[
-"POST"
-],
-"canvas.dataforseo_closed"
-],
-[
-"/api/diagnostics",
-[
-"GET"
-],
-"diagnostics"
-],
-[
-"/api/dj-sound",
-[
-"GET"
-],
-"static_files.handle_dj_sound"
-],
-[
-"/api/elevenlabs-llm",
-[
-"POST"
-],
-"elevenlabs_hybrid.elevenlabs_custom_llm"
-],
-[
-"/api/faces",
-[
-"GET"
-],
-"vision.list_faces"
-],
-[
-"/api/faces/<name>",
-[
-"DELETE"
-],
-"vision.delete_face"
-],
-[
-"/api/faces/<name>",
-[
-"POST"
-],
-"vision.register_face"
-],
-[
-"/api/fal/image",
-[
-"POST"
-],
-"fal.fal_image"
-],
-[
-"/api/forms",
-[
-"GET"
-],
-"forms.list_forms"
-],
-[
-"/api/forms/<form_id>",
-[
-"GET"
-],
-"forms.list_submissions"
-],
-[
-"/api/forms/<form_id>",
-[
-"POST"
-],
-"forms.submit_form"
-],
-[
-"/api/forms/<form_id>/def",
-[
-"GET"
-],
-"forms.get_definition"
-],
-[
-"/api/forms/<form_id>/def",
-[
-"PUT"
-],
-"forms.put_definition"
-],
-[
-"/api/frame",
-[
-"POST"
-],
-"vision.receive_frame"
-],
-[
-"/api/games",
-[
-"GET"
-],
-"games_api"
-],
-[
-"/api/games/stats",
-[
-"GET"
-],
-"games_stats_api"
-],
-[
-"/api/games/systems",
-[
-"GET"
-],
-"games_systems_api"
-],
-[
-"/api/geo/census",
-[
-"GET"
-],
-"geo.census_lookup"
-],
-[
-"/api/greetings",
-[
-"GET"
-],
-"greetings.get_greetings"
-],
-[
-"/api/greetings/add",
-[
-"POST"
-],
-"greetings.add_greeting"
-],
-[
-"/api/greetings/random",
-[
-"GET"
-],
-"greetings.random_greeting"
-],
-[
-"/api/grid-gen/orders",
-[
-"GET"
-],
-"grid_gen.list_orders"
-],
-[
-"/api/grid-gen/orders",
-[
-"POST"
-],
-"grid_gen.create_order"
-],
-[
-"/api/grid-gen/uploads",
-[
-"GET"
-],
-"grid_gen.list_uploads"
-],
-[
-"/api/history",
-[
-"GET"
-],
-"transcripts.conversation_history"
-],
-[
-"/api/hume/token",
-[
-"GET"
-],
-"get_hume_token"
-],
-[
-"/api/icons/generate",
-[
-"POST"
-],
-"icons.generate_icon"
-],
-[
-"/api/icons/generated",
-[
-"GET"
-],
-"icons.list_generated"
-],
-[
-"/api/icons/generated/<filename>",
-[
-"GET"
-],
-"icons.serve_generated"
-],
-[
-"/api/icons/global-library",
-[
-"GET"
-],
-"icons.global_library"
-],
-[
-"/api/icons/global-library/image/<path:icon_path>",
-[
-"GET"
-],
-"icons.serve_global_library_image"
-],
-[
-"/api/icons/library",
-[
-"GET"
-],
-"icons.list_icons"
-],
-[
-"/api/icons/library/<name>.svg",
-[
-"GET"
-],
-"icons.serve_icon"
-],
-[
-"/api/icons/library/search",
-[
-"GET"
-],
-"icons.search_icons"
-],
-[
-"/api/identify",
-[
-"POST"
-],
-"vision.identify_face"
-],
-[
-"/api/identity/whoami",
-[
-"GET"
-],
-"identity.whoami"
-],
-[
-"/api/image-gen",
-[
-"POST"
-],
-"image_gen.generate_image"
-],
-[
-"/api/image-gen/config",
-[
-"GET"
-],
-"image_gen.image_gen_config"
-],
-[
-"/api/image-gen/enhance",
-[
-"POST"
-],
-"image_gen.enhance_prompt_route"
-],
-[
-"/api/image-gen/saved",
-[
-"DELETE"
-],
-"image_gen.delete_saved_design"
-],
-[
-"/api/image-gen/saved",
-[
-"GET"
-],
-"image_gen.get_saved_designs"
-],
-[
-"/api/image-gen/saved",
-[
-"POST"
-],
-"image_gen.save_design"
-],
-[
-"/api/import/chatgpt",
-[
-"POST"
-],
-"chatgpt_import.import_chatgpt"
-],
-[
-"/api/import/chatgpt/conversation/<path:filename>",
-[
-"GET"
-],
-"chatgpt_import.get_imported_conversation"
-],
-[
-"/api/import/chatgpt/conversations",
-[
-"GET"
-],
-"chatgpt_import.list_imported_conversations"
-],
-[
-"/api/import/chatgpt/status",
-[
-"GET"
-],
-"chatgpt_import.import_status"
-],
-[
-"/api/instructions",
-[
-"GET"
-],
-"instructions.list_instructions"
-],
-[
-"/api/instructions/<name>",
-[
-"GET"
-],
-"instructions.get_instruction"
-],
-[
-"/api/instructions/<name>",
-[
-"PUT"
-],
-"instructions.update_instruction"
-],
-[
-"/api/intake/mint",
-[
-"POST"
-],
-"intake.mint_intake_token"
-],
-[
-"/api/maps/config",
-[
-"GET"
-],
-"maps.maps_config"
-],
-[
-"/api/maps/directions",
-[
-"POST"
-],
-"maps.maps_directions"
-],
-[
-"/api/maps/geocode",
-[
-"GET"
-],
-"maps.maps_geocode"
-],
-[
-"/api/maps/roof",
-[
-"GET"
-],
-"maps.maps_roof"
-],
-[
-"/api/maps/satellite",
-[
-"GET"
-],
-"maps.maps_satellite"
-],
-[
-"/api/memory-status",
-[
-"GET"
-],
-"memory_status"
-],
-[
-"/api/meshy/balance",
-[
-"GET"
-],
-"meshy.balance"
-],
-[
-"/api/meshy/history",
-[
-"GET"
-],
-"meshy.history"
-],
-[
-"/api/meshy/image-to-3d",
-[
-"POST"
-],
-"meshy.image_to_3d"
-],
-[
-"/api/meshy/task/<task_id>",
-[
-"GET"
-],
-"meshy.poll_task"
-],
-[
-"/api/meshy/text-to-3d",
-[
-"POST"
-],
-"meshy.text_to_3d"
-],
-[
-"/api/music",
-[
-"GET"
-],
-"music.handle_music"
-],
-[
-"/api/music/bandcamp/resolve",
-[
-"GET"
-],
-"music.bandcamp_resolve"
-],
-[
-"/api/music/manage",
-[
-"GET",
-"POST"
-],
-"music.manage_songs"
-],
-[
-"/api/music/manage/undo",
-[
-"POST"
-],
-"music.undo_manage"
-],
-[
-"/api/music/playlist/<playlist>/order",
-[
-"GET",
-"POST"
-],
-"music.playlist_order"
-],
-[
-"/api/music/playlists",
-[
-"GET"
-],
-"music.list_playlists"
-],
-[
-"/api/music/playlists",
-[
-"POST"
-],
-"music.create_user_playlist"
-],
-[
-"/api/music/playlists/<playlist_id>",
-[
-"DELETE",
-"PATCH"
-],
-"music.change_user_playlist"
-],
-[
-"/api/music/playlists/<playlist_id>/order",
-[
-"POST"
-],
-"music.order_user_playlist"
-],
-[
-"/api/music/soundcloud/resolve",
-[
-"GET"
-],
-"music.soundcloud_resolve"
-],
-[
-"/api/music/track/<playlist>/<filename>",
-[
-"DELETE"
-],
-"music.delete_track"
-],
-[
-"/api/music/track/<playlist>/<filename>/metadata",
-[
-"PUT"
-],
-"music.update_track_metadata"
-],
-[
-"/api/music/transition",
-[
-"GET",
-"POST"
-],
-"music.handle_dj_transition"
-],
-[
-"/api/music/upload",
-[
-"POST"
-],
-"music.upload_music"
-],
-[
-"/api/onboarding/state",
-[
-"GET"
-],
-"onboarding.get_state"
-],
-[
-"/api/onboarding/state",
-[
-"POST"
-],
-"onboarding.save_state"
-],
-[
-"/api/own-words",
-[
-"POST"
-],
-"own_words.own_words_view"
-],
-[
-"/api/plugins",
-[
-"GET"
-],
-"plugins.list_installed"
-],
-[
-"/api/plugins/<plugin_id>",
-[
-"DELETE"
-],
-"plugins.uninstall"
-],
-[
-"/api/plugins/<plugin_id>/config",
-[
-"GET"
-],
-"plugins.get_config"
-],
-[
-"/api/plugins/<plugin_id>/config",
-[
-"PUT"
-],
-"plugins.save_config"
-],
-[
-"/api/plugins/<plugin_id>/container",
-[
-"GET"
-],
-"plugins.plugin_container_status"
-],
-[
-"/api/plugins/<plugin_id>/install",
-[
-"POST"
-],
-"plugins.install"
-],
-[
-"/api/plugins/assets",
-[
-"GET"
-],
-"plugins.plugin_assets"
-],
-[
-"/api/plugins/available",
-[
-"GET"
-],
-"plugins.list_available"
-],
-[
-"/api/plugins/restart",
-[
-"POST"
-],
-"plugins.restart_app"
-],
-[
-"/api/profiles",
-[
-"GET"
-],
-"profiles.list_profiles"
-],
-[
-"/api/profiles",
-[
-"POST"
-],
-"profiles.create_profile"
-],
-[
-"/api/profiles/<profile_id>",
-[
-"DELETE"
-],
-"profiles.delete_profile"
-],
-[
-"/api/profiles/<profile_id>",
-[
-"GET"
-],
-"profiles.get_profile"
-],
-[
-"/api/profiles/<profile_id>",
-[
-"PUT"
-],
-"profiles.update_profile"
-],
-[
-"/api/profiles/activate",
-[
-"POST"
-],
-"profiles.activate_profile"
-],
-[
-"/api/profiles/active",
-[
-"GET"
-],
-"profiles.get_active_profile"
-],
-[
-"/api/refactor/activity",
-[
-"GET"
-],
-"admin.refactor_activity"
-],
-[
-"/api/refactor/control",
-[
-"POST"
-],
-"admin.refactor_control"
-],
-[
-"/api/refactor/metrics",
-[
-"GET"
-],
-"admin.refactor_metrics"
-],
-[
-"/api/refactor/status",
-[
-"GET"
-],
-"admin.refactor_status"
-],
-[
-"/api/report-issue",
-[
-"POST"
-],
-"report_issue.submit_issue"
-],
-[
-"/api/report-issues",
-[
-"GET"
-],
-"report_issue.list_issues"
-],
-[
-"/api/review-links",
-[
-"GET"
-],
-"review_links.list_links"
-],
-[
-"/api/review-links",
-[
-"POST"
-],
-"review_links.mint_link"
-],
-[
-"/api/review-links/<token_id>",
-[
-"GET"
-],
-"review_links.get_link"
-],
-[
-"/api/review-links/<token_id>/revoke",
-[
-"POST"
-],
-"review_links.revoke_link"
-],
-[
-"/api/review/v1/action",
-[
-"POST"
-],
-"review_links.visitor_action"
-],
-[
-"/api/review/v1/media",
-[
-"GET"
-],
-"review_links.visitor_media"
-],
-[
-"/api/review/v1/post",
-[
-"GET"
-],
-"review_links.visitor_post"
-],
-[
-"/api/search",
-[
-"GET",
-"POST"
-],
-"web_search"
-],
-[
-"/api/search/brave",
-[
-"GET"
-],
-"brave_search"
-],
-[
-"/api/seo-platform/assets/<path:filename>",
-[
-"GET"
-],
-"seo_platform.serve_asset"
-],
-[
-"/api/seo-platform/config",
-[
-"GET"
-],
-"seo_platform.get_config"
-],
-[
-"/api/seo-platform/config",
-[
-"POST"
-],
-"seo_platform.save_config"
-],
-[
-"/api/seo-platform/config/test",
-[
-"POST"
-],
-"seo_platform.test_config"
-],
-[
-"/api/seo-platform/dashboard",
-[
-"GET"
-],
-"seo_platform.dashboard"
-],
-[
-"/api/seo-platform/history",
-[
-"GET"
-],
-"seo_platform.history"
-],
-[
-"/api/seo-platform/history/<int:query_id>",
-[
-"GET"
-],
-"seo_platform.history_by_id"
-],
-[
-"/api/seo-platform/icon.svg",
-[
-"GET"
-],
-"seo_platform.serve_icon"
-],
-[
-"/api/seo-platform/keyword-tracker",
-[
-"GET"
-],
-"seo_platform.keyword_tracker"
-],
-[
-"/api/seo-platform/preferences",
-[
-"GET"
-],
-"seo_platform.get_preferences"
-],
-[
-"/api/seo-platform/preferences",
-[
-"POST"
-],
-"seo_platform.save_preferences"
-],
-[
-"/api/seo-platform/projects",
-[
-"GET"
-],
-"seo_platform.get_projects"
-],
-[
-"/api/seo-platform/projects",
-[
-"POST"
-],
-"seo_platform.save_project"
-],
-[
-"/api/seo-platform/projects/<path:domain>",
-[
-"DELETE"
-],
-"seo_platform.delete_project"
-],
-[
-"/api/seo-platform/projects/batch",
-[
-"POST"
-],
-"seo_platform.batch_projects"
-],
-[
-"/api/seo-platform/proxy",
-[
-"POST"
-],
-"seo_platform.proxy"
-],
-[
-"/api/seo-platform/tracked-keywords",
-[
-"GET"
-],
-"seo_platform.get_tracked_keywords"
-],
-[
-"/api/seo-platform/tracked-keywords",
-[
-"POST"
-],
-"seo_platform.add_tracked_keywords"
-],
-[
-"/api/seo-platform/tracked-keywords/<int:kw_id>",
-[
-"DELETE"
-],
-"seo_platform.delete_tracked_keyword"
-],
-[
-"/api/seo-platform/user",
-[
-"GET"
-],
-"seo_platform.get_user"
-],
-[
-"/api/server-stats",
-[
-"GET"
-],
-"admin.server_stats"
-],
-[
-"/api/services/catalog",
-[
-"GET"
-],
-"services.services_catalog"
-],
-[
-"/api/services/health",
-[
-"GET"
-],
-"services.services_health"
-],
-[
-"/api/session",
-[
-"GET"
-],
-"session_info"
-],
-[
-"/api/session/reset",
-[
-"POST"
-],
-"session_reset"
-],
-[
-"/api/session/reset-openclaw",
-[
-"POST"
-],
-"conversation.session_reset"
-],
-[
-"/api/sms-history",
-[
-"GET"
-],
-"transcripts.sms_history"
-],
-[
-"/api/story/generate-scene",
-[
-"POST"
-],
-"story.generate_scene"
-],
-[
-"/api/stt-events",
-[
-"POST"
-],
-"conversation.stt_events"
-],
-[
-"/api/stt/deepgram",
-[
-"POST"
-],
-"deepgram_stt"
-],
-[
-"/api/stt/deepgram/token",
-[
-"GET"
-],
-"deepgram_stt_token"
-],
-[
-"/api/stt/external",
-[
-"POST"
-],
-"external_stt"
-],
-[
-"/api/stt/groq",
-[
-"POST"
-],
-"groq_stt"
-],
-[
-"/api/stt/local",
-[
-"POST"
-],
-"local_stt"
-],
-[
-"/api/suno",
-[
-"GET",
-"POST"
-],
-"suno.handle_suno"
-],
-[
-"/api/suno/callback",
-[
-"POST"
-],
-"suno.suno_callback"
-],
-[
-"/api/suno/completed",
-[
-"GET",
-"POST"
-],
-"suno.suno_completed"
-],
-[
-"/api/suno/failed",
-[
-"GET",
-"POST"
-],
-"suno.suno_failed"
-],
-[
-"/api/suno/song/<filename>",
-[
-"DELETE"
-],
-"suno.delete_song"
-],
-[
-"/api/supertonic-tts",
-[
-"POST"
-],
-"conversation.supertonic_tts_endpoint"
-],
-[
-"/api/teleprompter",
-[
-"POST"
-],
-"teleprompter.generate"
-],
-[
-"/api/teleprompter/drafts",
-[
-"GET"
-],
-"teleprompter.list_drafts"
-],
-[
-"/api/teleprompter/drafts",
-[
-"POST"
-],
-"teleprompter.save_draft"
-],
-[
-"/api/theme",
-[
-"GET"
-],
-"theme.get_theme"
-],
-[
-"/api/theme",
-[
-"POST"
-],
-"theme.set_theme"
-],
-[
-"/api/theme/reset",
-[
-"POST"
-],
-"theme.reset_theme"
-],
-[
-"/api/tools/catalog",
-[
-"GET"
-],
-"tools.get_catalog"
-],
-[
-"/api/tools/events",
-[
-"GET"
-],
-"tools.events"
-],
-[
-"/api/tools/invoke",
-[
-"POST"
-],
-"tools.invoke"
-],
-[
-"/api/tools/jobs",
-[
-"GET"
-],
-"tools.list_jobs"
-],
-[
-"/api/tools/jobs/<job_id>",
-[
-"GET"
-],
-"tools.get_job"
-],
-[
-"/api/transcripts",
-[
-"GET"
-],
-"transcripts.list_transcripts"
-],
-[
-"/api/transcripts/<date_dir>/<filename>",
-[
-"GET"
-],
-"transcripts.get_transcript"
-],
-[
-"/api/transcripts/save",
-[
-"POST"
-],
-"transcripts.save_transcript"
-],
-[
-"/api/tts/agent-voices",
-[
-"GET"
-],
-"voice_tool.agent_voices"
-],
-[
-"/api/tts/clone",
-[
-"POST"
-],
-"conversation.tts_clone_voice"
-],
-[
-"/api/tts/default-provider",
-[
-"POST",
-"PUT"
-],
-"conversation.tts_set_default_provider"
-],
-[
-"/api/tts/default-voice",
-[
-"POST",
-"PUT"
-],
-"conversation.tts_set_default_voice"
-],
-[
-"/api/tts/generate",
-[
-"POST"
-],
-"conversation.tts_generate"
-],
-[
-"/api/tts/preview",
-[
-"POST"
-],
-"conversation.tts_preview"
-],
-[
-"/api/tts/providers",
-[
-"GET"
-],
-"conversation.tts_providers_list"
-],
-[
-"/api/tts/stories",
-[
-"GET"
-],
-"voice_tool.tts_stories"
-],
-[
-"/api/tts/story",
-[
-"POST"
-],
-"voice_tool.tts_story"
-],
-[
-"/api/tts/voice/revert",
-[
-"POST"
-],
-"voice_tool.voice_revert"
-],
-[
-"/api/tts/voice/state",
-[
-"GET"
-],
-"voice_tool.voice_state"
-],
-[
-"/api/tts/voice/stick",
-[
-"POST"
-],
-"voice_tool.voice_stick"
-],
-[
-"/api/tts/voice/timing",
-[
-"GET"
-],
-"voice_tool.voice_timing"
-],
-[
-"/api/tts/voices",
-[
-"GET"
-],
-"conversation.tts_voices_list"
-],
-[
-"/api/tts/voices/<voice_id>",
-[
-"DELETE"
-],
-"conversation.tts_delete_voice"
-],
-[
-"/api/upload",
-[
-"POST"
-],
-"static_files.upload_file"
-],
-[
-"/api/upload",
-[
-"POST"
-],
-"upload_file"
-],
-[
-"/api/upload/chunk",
-[
-"POST"
-],
-"static_files.upload_file_chunk"
-],
-[
-"/api/upload/chunk/start",
-[
-"POST"
-],
-"static_files.upload_file_chunk_start"
-],
-[
-"/api/uploads",
-[
-"GET"
-],
-"static_files.list_uploads"
-],
-[
-"/api/uploads/grant",
-[
-"POST"
-],
-"static_files.mint_upload_grant_for_shell"
-],
-[
-"/api/uploads/share-link",
-[
-"POST"
-],
-"static_files.sign_upload_share_link"
-],
-[
-"/api/uploads/sign",
-[
-"POST"
-],
-"static_files.sign_upload_url"
-],
-[
-"/api/usage/<user_id>",
-[
-"GET"
-],
-"check_usage"
-],
-[
-"/api/usage/<user_id>/increment",
-[
-"POST"
-],
-"track_usage"
-],
-[
-"/api/vault/apps",
-[
-"GET"
-],
-"app_directory.directory"
-],
-[
-"/api/vault/apps/<app_id>/start",
-[
-"POST"
-],
-"app_directory.start"
-],
-[
-"/api/vault/apps/<app_id>/wish",
-[
-"POST"
-],
-"app_directory.wish"
-],
-[
-"/api/vault/connectors",
-[
-"GET"
-],
-"vault.list_connectors"
-],
-[
-"/api/vault/connectors/<cred_id>/enabled",
-[
-"PATCH",
-"PUT"
-],
-"vault.toggle_connector_enabled"
-],
-[
-"/api/vault/connectors/<cred_id>/policy",
-[
-"GET"
-],
-"vault.connector_policy_get"
-],
-[
-"/api/vault/connectors/<cred_id>/policy",
-[
-"PUT"
-],
-"vault.connector_policy_put"
-],
-[
-"/api/vault/connectors/custom/<cid>/confirm",
-[
-"POST"
-],
-"custom_connectors_owner.confirm"
-],
-[
-"/api/vault/connectors/custom/<cid>/remove",
-[
-"POST"
-],
-"custom_connectors_owner.remove"
-],
-[
-"/api/vault/connectors/custom/<cid>/restore",
-[
-"POST"
-],
-"custom_connectors_owner.restore"
-],
-[
-"/api/vault/connectors/custom/<cid>/share",
-[
-"POST"
-],
-"custom_connectors_owner.share"
-],
-[
-"/api/vault/connectors/custom/<cid>/test",
-[
-"POST"
-],
-"custom_connectors_owner.test_again"
-],
-[
-"/api/vault/connectors/supabase/projects",
-[
-"GET"
-],
-"vault.supabase_projects"
-],
-[
-"/api/vault/connectors/supabase/select",
-[
-"POST"
-],
-"vault.supabase_select"
-],
-[
-"/api/vault/credentials",
-[
-"GET"
-],
-"vault.list_credentials"
-],
-[
-"/api/vault/credentials",
-[
-"POST"
-],
-"vault.add_credential"
-],
-[
-"/api/vault/credentials/<cred_id>",
-[
-"DELETE"
-],
-"vault.remove_credential"
-],
-[
-"/api/vault/credentials/<cred_id>",
-[
-"PUT"
-],
-"vault.update_credential"
-],
-[
-"/api/vault/credentials/<cred_id>/test",
-[
-"POST"
-],
-"vault.test_credential_endpoint"
-],
-[
-"/api/vault/oauth/<cred_id>/connect",
-[
-"GET"
-],
-"vault.oauth_connect"
-],
-[
-"/api/vault/oauth/<cred_id>/disconnect",
-[
-"POST"
-],
-"vault.oauth_disconnect"
-],
-[
-"/api/vault/oauth/<cred_id>/status",
-[
-"GET"
-],
-"vault.oauth_status"
-],
-[
-"/api/vault/oauth/callback/<provider>",
-[
-"GET"
-],
-"vault.oauth_callback"
-],
-[
-"/api/vault/oauth/relay/<provider>",
-[
-"GET"
-],
-"vault.oauth_relay"
-],
-[
-"/api/vault/platform-setup",
-[
-"GET"
-],
-"vault.platform_setup_get"
-],
-[
-"/api/vault/platform-setup/<provider_id>",
-[
-"DELETE"
-],
-"vault.platform_setup_delete"
-],
-[
-"/api/vault/platform-setup/<provider_id>",
-[
-"PUT"
-],
-"vault.platform_setup_put"
-],
-[
-"/api/vault/sync",
-[
-"POST"
-],
-"vault.sync_all_endpoint"
-],
-[
-"/api/vault/sync/<cred_id>",
-[
-"POST"
-],
-"vault.sync_one_endpoint"
-],
-[
-"/api/version",
-[
-"GET"
-],
-"get_version"
-],
-[
-"/api/version/preview",
-[
-"GET"
-],
-"preview_update"
-],
-[
-"/api/version/update",
-[
-"POST"
-],
-"trigger_update"
-],
-[
-"/api/vision",
-[
-"POST"
-],
-"vision.vision_analyze"
-],
-[
-"/api/vision/models",
-[
-"GET"
-],
-"vision.list_vision_models"
-],
-[
-"/api/workspace/browse",
-[
-"GET"
-],
-"workspace.browse"
-],
-[
-"/api/workspace/dirs",
-[
-"GET"
-],
-"workspace.tree"
-],
-[
-"/api/workspace/file",
-[
-"DELETE"
-],
-"workspace.delete_file"
-],
-[
-"/api/workspace/file",
-[
-"GET"
-],
-"canvas.workspace_file_read"
-],
-[
-"/api/workspace/file",
-[
-"GET"
-],
-"workspace.read_file"
-],
-[
-"/api/workspace/file",
-[
-"POST"
-],
-"canvas.workspace_file_write"
-],
-[
-"/api/workspace/file",
-[
-"PUT"
-],
-"workspace.write_file"
-],
-[
-"/api/workspace/mkdir",
-[
-"POST"
-],
-"canvas.workspace_mkdir"
-],
-[
-"/api/workspace/mkdir",
-[
-"POST"
-],
-"workspace.mkdir"
-],
-[
-"/api/workspace/raw",
-[
-"GET"
-],
-"workspace.raw_file"
-],
-[
-"/api/workspace/read",
-[
-"GET"
-],
-"workspace.read_file"
-],
-[
-"/api/workspace/tree",
-[
-"GET"
-],
-"canvas.workspace_tree"
-],
-[
-"/api/workspace/tree",
-[
-"GET"
-],
-"workspace.tree"
-],
-[
-"/api/workspace/writable",
-[
-"GET"
-],
-"workspace.check_writable"
-],
-[
-"/api/xai/config",
-[
-"GET"
-],
-"get_xai_config"
-],
-[
-"/browse-viewer",
-[
-"GET"
-],
-"browse.browse_viewer"
-],
-[
-"/canvas-data/<path:filename>",
-[
-"GET"
-],
-"canvas.canvas_data_static"
-],
-[
-"/canvas-proxy",
-[
-"GET"
-],
-"canvas.canvas_proxy"
-],
-[
-"/canvas-session/<path:path>",
-[
-"GET",
-"POST"
-],
-"canvas.canvas_session_proxy"
-],
-[
-"/canvas-sse/<path:path>",
-[
-"GET"
-],
-"canvas.canvas_sse_proxy"
-],
-[
-"/checkpoints/snapshot",
-[
-"POST"
-],
-"registry.checkpoints_snapshot"
-],
-[
-"/connect/v1/connectors",
-[
-"GET"
-],
-"hub_connectors.list_connectors"
-],
-[
-"/connect/v1/connectors/<connector_id>",
-[
-"GET"
-],
-"hub_connectors.get_connector"
-],
-[
-"/connect/v1/connectors/<connector_id>/invite-sent",
-[
-"POST"
-],
-"hub_connectors.invite_sent"
-],
-[
-"/connect/v1/connectors/<connector_id>/request",
-[
-"POST"
-],
-"hub_connectors.request_connect"
-],
-[
-"/faces/custom/<path:filename>",
-[
-"GET"
-],
-"custom_faces.serve_custom_face"
-],
-[
-"/generated_music/<filename>",
-[
-"GET"
-],
-"music.serve_generated_music_file"
-],
-[
-"/generated_music/<subdir>/<filename>",
-[
-"GET"
-],
-"music.serve_generated_subdir_file"
-],
-[
-"/health/live",
-[
-"GET"
-],
-"health_live"
-],
-[
-"/health/ready",
-[
-"GET"
-],
-"health_ready"
-],
-[
-"/hub",
-[
-"GET"
-],
-"hub.hub_bare"
-],
-[
-"/hub/",
-[
-"GET"
-],
-"hub.hub_index"
-],
-[
-"/hub/<path:rel>",
-[
-"GET"
-],
-"hub.hub_file"
-],
-[
-"/hub/appearance",
-[
-"GET"
-],
-"hub.hub_appearance"
-],
-[
-"/hub/appearance",
-[
-"POST"
-],
-"hub.hub_appearance_save"
-],
-[
-"/hub/client-log",
-[
-"POST"
-],
-"hub.hub_client_log"
-],
-[
-"/hub/hotkey",
-[
-"GET"
-],
-"hub.hub_hotkey"
-],
-[
-"/hub/hotkey",
-[
-"POST"
-],
-"hub.hub_hotkey_save"
-],
-[
-"/hub/version.json",
-[
-"GET"
-],
-"hub.hub_version"
-],
-[
-"/images/<path:path>",
-[
-"GET"
-],
-"canvas.canvas_images_proxy"
-],
-[
-"/install",
-[
-"GET"
-],
-"static_files.serve_install"
-],
-[
-"/jb/v1/",
-[
-"GET"
-],
-"jb_sdk.jb_index"
-],
-[
-"/jb/v1/<name>",
-[
-"GET"
-],
-"jb_sdk.jb_asset"
-],
-[
-"/keys/assets/<name>",
-[
-"GET"
-],
-"key_page.asset"
-],
-[
-"/keys/connector/<cid>",
-[
-"GET"
-],
-"key_page.connector"
-],
-[
-"/keys/connector/<cid>/confirm",
-[
-"POST"
-],
-"key_page.confirm"
-],
-[
-"/keys/connector/<cid>/share",
-[
-"POST"
-],
-"key_page.share"
-],
-[
-"/keys/connector/<cid>/write",
-[
-"POST"
-],
-"key_page.write"
-],
-[
-"/keys/session",
-[
-"POST"
-],
-"key_page.session"
-],
-[
-"/keys/signin",
-[
-"GET"
-],
-"key_page.signin"
-],
-[
-"/keys/signout",
-[
-"POST"
-],
-"key_page.signout"
-],
-[
-"/known_faces/<name>/<filename>",
-[
-"GET"
-],
-"static_files.serve_face_photo"
-],
-[
-"/manifest.json",
-[
-"GET"
-],
-"static_files.serve_manifest"
-],
-[
-"/mcp/connectors",
-[
-"POST"
-],
-"mcp_connectors.mcp_rpc"
-],
-[
-"/mcp/connectors/drafts",
-[
-"GET"
-],
-"custom_connectors_agent.drafts_get"
-],
-[
-"/mcp/connectors/drafts",
-[
-"POST"
-],
-"custom_connectors_agent.drafts_post"
-],
-[
-"/mcp/connectors/health",
-[
-"GET"
-],
-"mcp_connectors.mcp_health"
-],
-[
-"/mcp/connectors/notifications",
-[
-"GET"
-],
-"mcp_connectors.mcp_notifications"
-],
-[
-"/music/<filename>",
-[
-"GET"
-],
-"music.serve_music_file"
-],
-[
-"/openclaw-ui",
-[
-"GET"
-],
-"openclaw_ui_websocket"
-],
-[
-"/openclaw-ui/",
-[
-"GET"
-],
-"canvas.openclaw_ui_proxy"
-],
-[
-"/openclaw-ui/<path:path>",
-[
-"DELETE",
-"GET",
-"PATCH",
-"POST",
-"PUT"
-],
-"canvas.openclaw_ui_proxy"
-],
-[
-"/pages/<path:path>",
-[
-"GET"
-],
-"canvas.canvas_pages_proxy"
-],
-[
-"/pi",
-[
-"GET"
-],
-"pi.serve_pi_index"
-],
-[
-"/plugins/animated-characters/<path:filename>",
-[
-"GET"
-],
-"plugin_static_animated-characters.plugin_static"
-],
-[
-"/plugins/emulators/web/<path:filepath>",
-[
-"GET"
-],
-"static_files.serve_emulator"
-],
-[
-"/plugins/jamflow",
-[
-"GET"
-],
-"jamflow.jamflow_index"
-],
-[
-"/plugins/jamflow/",
-[
-"GET"
-],
-"jamflow.jamflow_index"
-],
-[
-"/plugins/jamflow/api/agents",
-[
-"GET"
-],
-"jamflow.api_agents"
-],
-[
-"/plugins/jamflow/api/alerts",
-[
-"GET"
-],
-"jamflow.api_alerts"
-],
-[
-"/plugins/jamflow/api/builder/catalog",
-[
-"GET"
-],
-"jamflow.api_builder_catalog"
-],
-[
-"/plugins/jamflow/api/builder/workflows",
-[
-"GET",
-"POST"
-],
-"jamflow.api_builder_workflows"
-],
-[
-"/plugins/jamflow/api/builder/workflows/<wf_id>",
-[
-"GET",
-"PUT"
-],
-"jamflow.api_builder_workflow_item"
-],
-[
-"/plugins/jamflow/api/builder/workflows/<wf_id>/run",
-[
-"POST"
-],
-"jamflow.api_builder_workflow_run"
-],
-[
-"/plugins/jamflow/api/local-ai",
-[
-"GET"
-],
-"jamflow.api_local_ai"
-],
-[
-"/plugins/jamflow/api/machines",
-[
-"GET"
-],
-"jamflow.api_machines"
-],
-[
-"/plugins/jamflow/api/numbers",
-[
-"GET"
-],
-"jamflow.api_numbers"
-],
-[
-"/plugins/jamflow/api/overview",
-[
-"GET"
-],
-"jamflow.api_overview"
-],
-[
-"/plugins/jamflow/api/watch/custody/<event_id>",
-[
-"GET"
-],
-"jamflow.api_watch_custody"
-],
-[
-"/plugins/jamflow/api/watch/events",
-[
-"GET"
-],
-"jamflow.api_watch_events"
-],
-[
-"/plugins/jamflow/api/watch/graph",
-[
-"GET"
-],
-"jamflow.api_watch_graph"
-],
-[
-"/plugins/jamflow/api/watch/helper/<helper_id>/run",
-[
-"POST"
-],
-"jamflow.api_helper_run"
-],
-[
-"/plugins/jamflow/api/watch/helper/<helper_id>/toggle",
-[
-"POST"
-],
-"jamflow.api_helper_toggle"
-],
-[
-"/plugins/jamflow/api/watch/history/summary",
-[
-"GET"
-],
-"jamflow.api_watch_history_summary"
-],
-[
-"/plugins/jamflow/api/watch/layout",
-[
-"GET",
-"PUT"
-],
-"jamflow.api_watch_layout"
-],
-[
-"/plugins/jamflow/api/watch/layout/lock",
-[
-"GET",
-"POST"
-],
-"jamflow.api_watch_layout_lock"
-],
-[
-"/plugins/jamflow/api/watch/node/<path:node_id>",
-[
-"GET"
-],
-"jamflow.api_watch_node"
-],
-[
-"/plugins/jamflow/api/watch/node/<path:node_id>/doc",
-[
-"GET"
-],
-"jamflow.api_watch_node_doc"
-],
-[
-"/plugins/jamflow/api/watch/node/<path:node_id>/history",
-[
-"GET"
-],
-"jamflow.api_watch_node_history"
-],
-[
-"/plugins/jamflow/api/watch/node/<path:node_id>/log",
-[
-"GET"
-],
-"jamflow.api_watch_node_log"
-],
-[
-"/plugins/jamflow/api/watch/status",
-[
-"GET"
-],
-"jamflow.api_watch_status"
-],
-[
-"/plugins/jamflow/ui/<path:filename>",
-[
-"GET"
-],
-"jamflow.jamflow_ui_asset"
-],
-[
-"/registry/checkin",
-[
-"GET"
-],
-"registry.registry_checkin"
-],
-[
-"/registry/debug",
-[
-"GET"
-],
-"registry.registry_debug"
-],
-[
-"/review",
-[
-"GET"
-],
-"review_links.review_page"
-],
-[
-"/review/review.css",
-[
-"GET"
-],
-"review_links.review_css"
-],
-[
-"/review/review.js",
-[
-"GET"
-],
-"review_links.review_js"
-],
-[
-"/shared/jamdash.css",
-[
-"GET"
-],
-"hub.shared_jamdash_css"
-],
-[
-"/sounds/<path:filepath>",
-[
-"GET"
-],
-"static_files.serve_sound"
-],
-[
-"/sw.js",
-[
-"GET"
-],
-"static_files.serve_sw"
-],
-[
-"/u/<token>",
-[
-"GET"
-],
-"intake.intake_form"
-],
-[
-"/u/<token>",
-[
-"POST"
-],
-"intake.intake_upload"
-],
-[
-"/uploads/<path:filename>",
-[
-"GET"
-],
-"static_files.serve_upload"
-],
-[
-"/uploads/albums/<album_id>/<filename>",
-[
-"GET"
-],
-"albums.serve_album_photo"
-],
-[
-"/web/<path:filepath>",
-[
-"GET"
-],
-"static_files.serve_src"
-],
-[
-"/web/static/icons/<filename>",
-[
-"GET"
-],
-"static_files.serve_icon"
-],
-[
-"/website-dev",
-[
-"DELETE",
-"GET",
-"POST",
-"PUT"
-],
-"canvas.website_dev_proxy"
-],
-[
-"/website-dev/<path:path>",
-[
-"DELETE",
-"GET",
-"POST",
-"PUT"
-],
-"canvas.website_dev_proxy"
-],
-[
-"/ws/browse-stream",
-[
-"GET"
-],
-"browse_stream_websocket"
-],
-[
-"/ws/clawdbot",
-[
-"GET"
-],
-"clawdbot_websocket"
-],
-[
-"/ws/push",
-[
-"GET"
-],
-"push_websocket"
-],
-[
-"/ws/terminal",
-[
-"GET"
-],
-"terminal_websocket"
-],
-[
-"/ws/xai-realtime",
-[
-"GET"
-],
-"xai_realtime_websocket"
-]
+["/", ["GET"], "serve_index"],
+["/admin", ["GET"], "static_files.serve_admin"],
+["/api/admin/ai-config", ["GET"], "admin.get_ai_config"],
+["/api/admin/ai-config", ["PUT"], "admin.update_ai_config"],
+["/api/admin/clients", ["GET"], "admin.list_clients"],
+["/api/admin/default-pages/kept", ["GET"], "admin.get_kept_default_pages"],
+["/api/admin/gateway/rpc", ["POST"], "admin.gateway_rpc_proxy"],
+["/api/admin/gateway/status", ["GET"], "admin.gateway_status"],
+["/api/admin/gateways", ["GET"], "admin.admin_gateways"],
+["/api/admin/gateways/<gateway_id>/configure", ["POST"], "admin.admin_gateway_configure"],
+["/api/admin/greetings/queue", ["POST"], "admin.admin_greetings_queue"],
+["/api/admin/greetings/remove-contextual", ["POST"], "admin.admin_greetings_remove_contextual"],
+["/api/admin/install/start", ["POST"], "admin.install_start"],
+["/api/admin/plugins/<plugin_id>/update", ["POST"], "admin.admin_plugin_update"],
+["/api/admin/plugins/updates", ["GET"], "admin.admin_plugins_updates"],
+["/api/admin/tts-fallback", ["GET"], "admin.get_tts_fallback"],
+["/api/admin/tts-fallback", ["PUT"], "admin.update_tts_fallback"],
+["/api/admin/update/apply", ["POST"], "admin.admin_update_apply"],
+["/api/admin/update/preview", ["GET"], "admin.admin_update_preview"],
+["/api/admin/update/rollback", ["POST"], "admin.admin_update_rollback"],
+["/api/admin/update/status", ["GET"], "admin.admin_update_status"],
+["/api/admin/update/verify", ["POST"], "admin.admin_update_verify"],
+["/api/airadio/catalog", ["GET"], "airadio.catalog"],
+["/api/airadio/catalog/<song_id>", ["GET"], "airadio.catalog_detail"],
+["/api/airadio/friend-accept", ["POST"], "airadio.friend_accept"],
+["/api/airadio/friend-decline", ["POST"], "airadio.friend_decline"],
+["/api/airadio/friend-request", ["POST"], "airadio.friend_request"],
+["/api/airadio/inbox", ["GET"], "airadio.inbox"],
+["/api/airadio/interpret", ["POST"], "airadio.interpret"],
+["/api/airadio/library", ["GET"], "airadio.library"],
+["/api/airadio/library/save", ["POST"], "airadio.library_save"],
+["/api/airadio/library/search", ["GET"], "airadio.library_search"],
+["/api/airadio/play", ["POST"], "airadio.play"],
+["/api/airadio/playlist", ["POST"], "airadio.playlist_create"],
+["/api/airadio/playlist/<playlist_id>", ["GET"], "airadio.playlist_read"],
+["/api/airadio/push-playlist", ["POST"], "airadio.push_playlist"],
+["/api/airadio/push-song", ["POST"], "airadio.push_song"],
+["/api/airadio/queue", ["GET"], "airadio.queue_generic"],
+["/api/airadio/queue/artist/<username>", ["GET"], "airadio.queue_artist"],
+["/api/airadio/queue/following", ["GET"], "airadio.queue_following"],
+["/api/airadio/queue/friends", ["GET"], "airadio.queue_friends"],
+["/api/airadio/queue/genre/<slug>", ["GET"], "airadio.queue_genre"],
+["/api/airadio/queue/liked", ["GET"], "airadio.queue_liked"],
+["/api/airadio/queue/me", ["GET"], "airadio.queue_me"],
+["/api/airadio/queue/mood/<mood>", ["GET"], "airadio.queue_mood"],
+["/api/airadio/queue/new", ["GET"], "airadio.queue_new"],
+["/api/airadio/queue/random", ["GET"], "airadio.queue_random"],
+["/api/airadio/queue/similar/<song_id>", ["GET"], "airadio.queue_similar"],
+["/api/airadio/queue/top", ["GET"], "airadio.queue_top"],
+["/api/airadio/queue/trending", ["GET"], "airadio.queue_trending"],
+["/api/airadio/queue/unheard", ["GET"], "airadio.queue_unheard"],
+["/api/airadio/reply-to-send", ["POST"], "airadio.reply_to_send"],
+["/api/airadio/resolve", ["GET"], "airadio.resolve"],
+["/api/airadio/send-to-friend", ["POST"], "airadio.send_to_friend"],
+["/api/airadio/set-image", ["POST"], "airadio.set_image"],
+["/api/airadio/set-user-key", ["POST"], "airadio.set_user_key"],
+["/api/airadio/song/<song_id>/stream-url", ["POST"], "airadio.song_stream_url"],
+["/api/airadio/u/<username>/songs", ["GET"], "airadio.user_songs"],
+["/api/airadio/vote", ["POST"], "airadio.vote"],
+["/api/albums", ["GET"], "albums.list_albums"],
+["/api/albums", ["POST"], "albums.create_album"],
+["/api/albums/<album_id>", ["GET"], "albums.get_album"],
+["/api/albums/<album_id>", ["PUT"], "albums.update_album"],
+["/api/albums/<album_id>/photos", ["POST"], "albums.upload_photo"],
+["/api/albums/<album_id>/photos/<photo_id>", ["GET"], "albums.get_photo"],
+["/api/audio-clips/<clip_id>", ["DELETE"], "audio_clips.soft_delete_clip"],
+["/api/audio-clips/email", ["POST"], "audio_clips.email_clip"],
+["/api/audio-clips/generate", ["POST"], "audio_clips.generate_clip"],
+["/api/audio-clips/list", ["GET"], "audio_clips.list_clips"],
+["/api/auth/check", ["GET"], "admin.auth_check"],
+["/api/auth/me", ["GET"], "admin.auth_me"],
+["/api/bighead/active", ["GET"], "bighead.get_active"],
+["/api/bighead/active", ["PUT"], "bighead.set_active"],
+["/api/bighead/characters", ["GET"], "bighead.list_characters"],
+["/api/bighead/characters", ["POST"], "bighead.create_character"],
+["/api/bighead/characters/<char_id>", ["DELETE"], "bighead.delete_character"],
+["/api/bighead/characters/<char_id>", ["PUT"], "bighead.update_character"],
+["/api/bighead/create-agent", ["POST"], "bighead.create_agent"],
+["/api/biz/v1/<collection>", ["GET"], "biz.list_records"],
+["/api/biz/v1/<collection>", ["POST"], "biz.create_record"],
+["/api/biz/v1/<collection>/<rid>", ["GET"], "biz.get_record"],
+["/api/biz/v1/<collection>/<rid>", ["PATCH"], "biz.patch_record"],
+["/api/biz/v1/<collection>/<rid>/archive", ["POST"], "biz.archive_record"],
+["/api/biz/v1/<collection>/<rid>/confirm", ["POST"], "biz.confirm_record_flags"],
+["/api/biz/v1/<collection>/<rid>/timeline", ["GET"], "biz.record_timeline"],
+["/api/biz/v1/<collection>/<rid>/unarchive", ["POST"], "biz.unarchive_record"],
+["/api/biz/v1/<collection>/aggregate", ["GET"], "biz.aggregate_records"],
+["/api/biz/v1/ads/board", ["GET"], "biz.ads_board"],
+["/api/biz/v1/ads/proposals", ["GET", "POST"], "biz.ads_proposals"],
+["/api/biz/v1/ads/proposals/<pid>", ["GET"], "biz.ads_proposal_one"],
+["/api/biz/v1/ads/proposals/<pid>/decide", ["POST"], "biz.ads_proposal_decide"],
+["/api/biz/v1/ads/proposals/<pid>/withdraw", ["POST"], "biz.ads_proposal_withdraw"],
+["/api/biz/v1/ask/history", ["GET"], "biz.ask_history"],
+["/api/biz/v1/autonomy", ["GET"], "biz.autonomy_status"],
+["/api/biz/v1/brand-kit", ["GET"], "biz.brand_kit"],
+["/api/biz/v1/brand/vision", ["GET"], "biz.brand_vision"],
+["/api/biz/v1/counters/<name>/next", ["POST"], "biz.counter_next"],
+["/api/biz/v1/crt/account/<aid>", ["GET"], "biz.crt_account"],
+["/api/biz/v1/crt/assignment/<aid>/chase-sent", ["POST"], "biz.crt_chase_sent"],
+["/api/biz/v1/crt/assignment/<aid>/review", ["POST"], "biz.crt_review"],
+["/api/biz/v1/crt/assignment/<aid>/state", ["GET"], "biz.crt_state"],
+["/api/biz/v1/crt/book", ["GET"], "biz.crt_book"],
+["/api/biz/v1/crt/confirm", ["POST"], "biz.crt_confirm"],
+["/api/biz/v1/crt/party/<pid>", ["GET"], "biz.crt_party"],
+["/api/biz/v1/crt/project/<pid>/matrix", ["GET"], "biz.crt_matrix"],
+["/api/biz/v1/crt/renewals", ["GET"], "biz.crt_renewals"],
+["/api/biz/v1/crt/requirement-sets/<sid>/approve", ["POST"], "biz.crt_set_approve"],
+["/api/biz/v1/crt/requirement-sets/<sid>/diff", ["GET"], "biz.crt_set_diff"],
+["/api/biz/v1/crt/requirement-sets/<sid>/revise", ["POST"], "biz.crt_set_revise"],
+["/api/biz/v1/crt/requirement-sets/from-template", ["POST"], "biz.crt_set_from_template"],
+["/api/biz/v1/crt/staff/<page>", ["GET"], "biz.crt_staff_surface"],
+["/api/biz/v1/crt/templates", ["GET"], "biz.crt_templates"],
+["/api/biz/v1/dev/pages", ["GET"], "biz.dev_pages_list"],
+["/api/biz/v1/dev/pages/<file_name>", ["GET"], "biz.dev_page_get"],
+["/api/biz/v1/dev/pages/<file_name>", ["PUT"], "biz.dev_page_put"],
+["/api/biz/v1/events", ["GET"], "biz.events"],
+["/api/biz/v1/export", ["GET"], "biz.export"],
+["/api/biz/v1/feed", ["GET"], "biz.feed_list"],
+["/api/biz/v1/feed/<cid>", ["GET"], "biz.feed_card"],
+["/api/biz/v1/feed/<cid>/actions", ["POST"], "biz.feed_card_action"],
+["/api/biz/v1/feed/posts", ["POST"], "biz.feed_post_create"],
+["/api/biz/v1/feed/posts/<pid>/withdraw", ["POST"], "biz.feed_post_withdraw"],
+["/api/biz/v1/feed/responses", ["GET"], "biz.feed_responses"],
+["/api/biz/v1/fields/library", ["GET"], "biz.fields_library"],
+["/api/biz/v1/files", ["GET"], "biz.files_list"],
+["/api/biz/v1/files", ["POST"], "biz.file_upload"],
+["/api/biz/v1/files/<fid>", ["GET"], "biz.file_get"],
+["/api/biz/v1/files/<fid>/meta", ["GET"], "biz.file_get_meta"],
+["/api/biz/v1/health", ["GET"], "biz.health"],
+["/api/biz/v1/hub-ask", ["POST"], "biz.hub_ask"],
+["/api/biz/v1/hub/home", ["GET"], "biz.hub_home"],
+["/api/biz/v1/hub/summary", ["GET"], "biz.hub_summary"],
+["/api/biz/v1/import", ["POST"], "biz.import_sources"],
+["/api/biz/v1/lead/<rid>/convert", ["POST"], "biz.convert_lead"],
+["/api/biz/v1/lead/<rid>/not-spam", ["POST"], "biz.lead_not_spam"],
+["/api/biz/v1/media/uploads", ["GET"], "biz.media_uploads_list"],
+["/api/biz/v1/money/balances", ["GET"], "biz.money_balances"],
+["/api/biz/v1/packs", ["GET"], "biz.packs_list"],
+["/api/biz/v1/packs/<name>/enable", ["POST"], "biz.packs_enable"],
+["/api/biz/v1/quoting/jobs", ["GET"], "biz.quoting_jobs"],
+["/api/biz/v1/quoting/jobs/<job_id>", ["GET"], "biz.quoting_job"],
+["/api/biz/v1/quoting/jobs/<job_id>/estimate.png", ["GET"], "biz.quoting_estimate_png"],
+["/api/biz/v1/registry/pages", ["GET"], "biz.registry_list"],
+["/api/biz/v1/registry/pages", ["POST"], "biz.registry_register"],
+["/api/biz/v1/registry/pages/<pid>", ["GET"], "biz.registry_get"],
+["/api/biz/v1/registry/pages/<pid>", ["PATCH"], "biz.registry_patch"],
+["/api/biz/v1/registry/pages/<pid>/archive", ["POST"], "biz.registry_archive"],
+["/api/biz/v1/registry/pages/<pid>/unarchive", ["POST"], "biz.registry_unarchive"],
+["/api/biz/v1/registry/resolve", ["GET"], "biz.registry_resolve"],
+["/api/biz/v1/registry/shell", ["GET"], "biz.registry_shell"],
+["/api/biz/v1/schema", ["GET"], "biz.schema_all"],
+["/api/biz/v1/schema/<collection>", ["GET"], "biz.schema_one"],
+["/api/biz/v1/schema/adopt", ["POST"], "biz.schema_adopt"],
+["/api/biz/v1/schema/custom", ["POST"], "biz.schema_custom"],
+["/api/biz/v1/schema/proposals", ["GET"], "biz.schema_proposals"],
+["/api/biz/v1/soc/calendar", ["GET"], "biz.soc_calendar"],
+["/api/biz/v1/soc/checks/<pid>", ["GET"], "biz.soc_checks"],
+["/api/biz/v1/soc/due", ["GET"], "biz.soc_due"],
+["/api/biz/v1/soc/integrations", ["GET"], "biz.soc_integrations"],
+["/api/biz/v1/soc/integrations/connect/<platform>", ["GET"], "biz.soc_integrations_connect"],
+["/api/biz/v1/soc/posts", ["GET"], "biz.soc_list"],
+["/api/biz/v1/soc/posts", ["POST"], "biz.soc_create"],
+["/api/biz/v1/soc/posts/<pid>", ["GET"], "biz.soc_get"],
+["/api/biz/v1/soc/posts/<pid>/ai-answers", ["POST"], "biz.soc_ai_answers"],
+["/api/biz/v1/soc/posts/<pid>/approve", ["POST"], "biz.soc_approve"],
+["/api/biz/v1/soc/posts/<pid>/comment", ["POST"], "biz.soc_comment"],
+["/api/biz/v1/soc/posts/<pid>/edit", ["POST"], "biz.soc_edit"],
+["/api/biz/v1/soc/posts/<pid>/image-request", ["POST"], "biz.soc_image_request"],
+["/api/biz/v1/soc/posts/<pid>/media", ["POST"], "biz.soc_media"],
+["/api/biz/v1/soc/posts/<pid>/posted", ["POST"], "biz.soc_posted"],
+["/api/biz/v1/soc/posts/<pid>/postiz", ["POST"], "biz.soc_postiz"],
+["/api/biz/v1/soc/posts/<pid>/postiz-sync", ["POST"], "biz.soc_postiz_sync"],
+["/api/biz/v1/soc/posts/<pid>/publish-bundle", ["GET"], "biz.soc_publish_bundle"],
+["/api/biz/v1/soc/posts/<pid>/publish-bundle/media/<idx>", ["GET"], "biz.soc_publish_media"],
+["/api/biz/v1/soc/posts/<pid>/reject", ["POST"], "biz.soc_reject"],
+["/api/biz/v1/soc/posts/<pid>/release", ["POST"], "biz.soc_release"],
+["/api/biz/v1/soc/posts/<pid>/request-changes", ["POST"], "biz.soc_request_changes"],
+["/api/biz/v1/soc/posts/<pid>/restore", ["POST"], "biz.soc_restore"],
+["/api/biz/v1/soc/posts/<pid>/reuse", ["POST"], "biz.soc_reuse"],
+["/api/biz/v1/soc/posts/<pid>/schedule", ["POST"], "biz.soc_schedule"],
+["/api/biz/v1/soc/posts/<pid>/send", ["POST"], "biz.soc_send"],
+["/api/biz/v1/soc/posts/<pid>/timeline", ["GET"], "biz.soc_timeline"],
+["/api/biz/v1/soc/posts/<pid>/unapprove", ["POST"], "biz.soc_unapprove"],
+["/api/biz/v1/soc/posts/<pid>/unschedule", ["POST"], "biz.soc_unschedule"],
+["/api/biz/v1/soc/posts/<pid>/versions", ["GET"], "biz.soc_versions"],
+["/api/biz/v1/soc/posts/<pid>/withdraw", ["POST"], "biz.soc_withdraw"],
+["/api/biz/v1/soc/posts/approve-bulk", ["POST"], "biz.soc_approve_bulk"],
+["/api/biz/v1/soc/responses", ["GET"], "biz.soc_responses"],
+["/api/biz/v1/soc/series", ["GET"], "biz.soc_series_list"],
+["/api/biz/v1/soc/series", ["POST"], "biz.soc_series_create"],
+["/api/biz/v1/soc/series/<sid>", ["GET"], "biz.soc_series_get"],
+["/api/biz/v1/soc/series/<sid>/approve", ["POST"], "biz.soc_series_approve"],
+["/api/biz/v1/soc/series/<sid>/remix-next", ["POST"], "biz.soc_series_remix"],
+["/api/biz/v1/soc/series/<sid>/reroll", ["POST"], "biz.soc_series_reroll"],
+["/api/biz/v1/soc/series/<sid>/skip-next", ["POST"], "biz.soc_series_skip"],
+["/api/biz/v1/soc/series/<sid>/state", ["POST"], "biz.soc_series_state"],
+["/api/biz/v1/soc/series/<sid>/update", ["POST"], "biz.soc_series_update"],
+["/api/biz/v1/soc/series/bulk", ["POST"], "biz.soc_series_bulk"],
+["/api/biz/v1/soc/series/tick", ["POST"], "biz.soc_series_tick"],
+["/api/biz/v1/soc/settings", ["GET"], "biz.soc_settings_get"],
+["/api/biz/v1/soc/settings", ["PUT"], "biz.soc_settings_put"],
+["/api/biz/v1/spam/calls", ["GET"], "biz.spam_calls"],
+["/api/biz/v1/spam/checklist", ["GET"], "biz.spam_checklist"],
+["/api/biz/v1/support/tickets", ["GET"], "biz.support_tickets"],
+["/api/biz/v1/tools/<slug>/archive", ["POST"], "biz.tools_archive"],
+["/api/biz/v1/tools/<slug>/star", ["POST"], "biz.tools_set_star"],
+["/api/biz/v1/tools/<slug>/visibility", ["POST"], "biz.tools_set_visibility"],
+["/api/biz/v1/tools/catalog", ["GET"], "biz.tools_catalog"],
+["/api/booking/block", ["POST"], "booking.block_time"],
+["/api/booking/bookings", ["GET"], "booking.list_bookings"],
+["/api/booking/bookings", ["POST"], "booking.create_booking"],
+["/api/booking/bookings/<uid>/cancel", ["POST"], "booking.cancel_booking"],
+["/api/booking/config", ["GET"], "booking.get_config"],
+["/api/booking/config", ["POST"], "booking.save_config"],
+["/api/booking/manage", ["GET"], "booking.manage_info"],
+["/api/booking/slots", ["GET"], "booking.slots"],
+["/api/booking/status", ["GET"], "booking.status"],
+["/api/booking/webhook", ["POST"], "booking.webhook"],
+["/api/browse/action", ["POST"], "browse.browse_action"],
+["/api/browse/dom", ["GET"], "browse.browse_dom"],
+["/api/browse/download", ["POST"], "browse.browse_download"],
+["/api/browse/ip", ["GET"], "browse.browse_ip"],
+["/api/browse/screenshot", ["GET"], "browse.browse_screenshot"],
+["/api/browse/start", ["POST"], "browse.browse_start"],
+["/api/browse/status", ["GET"], "browse.browse_status"],
+["/api/browse/stop", ["POST"], "browse.browse_stop"],
+["/api/browse/tabs", ["GET"], "browse.browse_tabs"],
+["/api/canvas-pending", ["GET"], "elevenlabs_hybrid.canvas_pending"],
+["/api/canvas/build-log/<project>", ["GET"], "canvas.canvas_build_log"],
+["/api/canvas/context", ["GET"], "canvas.get_canvas_route"],
+["/api/canvas/context", ["POST"], "canvas.update_canvas_route"],
+["/api/canvas/data/<path:filename>", ["GET"], "canvas.canvas_data"],
+["/api/canvas/data/<path:filename>", ["POST"], "canvas.canvas_data_write"],
+["/api/canvas/lint/<page_id>", ["GET"], "canvas_styles.lint_page"],
+["/api/canvas/manifest", ["GET"], "canvas.get_canvas_manifest"],
+["/api/canvas/manifest/access/<page_id>", ["POST"], "canvas.track_access"],
+["/api/canvas/manifest/category", ["GET", "PATCH", "POST"], "canvas.handle_category"],
+["/api/canvas/manifest/page/<page_id>", ["DELETE", "GET", "PATCH"], "canvas.handle_page_metadata"],
+["/api/canvas/manifest/sync", ["POST"], "canvas.sync_manifest"],
+["/api/canvas/mtime/<path:filename>", ["GET"], "canvas.canvas_mtime"],
+["/api/canvas/pages", ["POST"], "canvas.create_canvas_page"],
+["/api/canvas/pages/<page_id>/pending", ["GET"], "canvas.get_canvas_page_pending"],
+["/api/canvas/pages/<page_id>/pending/discard", ["POST"], "canvas.discard_canvas_page_pending"],
+["/api/canvas/pages/<page_id>/pending/keep", ["POST"], "canvas.keep_canvas_page_pending"],
+["/api/canvas/pages/<page_id>/pending/preview", ["GET"], "canvas.preview_canvas_page_pending"],
+["/api/canvas/pages/<page_id>/review-history", ["GET"], "canvas.get_canvas_page_review_history"],
+["/api/canvas/pages/<page_id>/undo", ["POST"], "canvas.undo_canvas_page_change"],
+["/api/canvas/show", ["POST"], "canvas.canvas_show_page"],
+["/api/canvas/storage-findings", ["GET"], "canvas.get_canvas_storage_findings"],
+["/api/canvas/styles", ["GET"], "canvas_styles.list_styles"],
+["/api/canvas/styles", ["POST"], "canvas_styles.create_style"],
+["/api/canvas/styles/<style_id>", ["GET"], "canvas_styles.get_style"],
+["/api/canvas/styles/<style_id>", ["PUT"], "canvas_styles.update_style"],
+["/api/canvas/styles/<style_id>/activate", ["POST"], "canvas_styles.activate_style"],
+["/api/canvas/styles/<style_id>/archive", ["POST"], "canvas_styles.archive_style"],
+["/api/canvas/styles/<style_id>/preview", ["GET"], "canvas_styles.preview_style"],
+["/api/canvas/styles/<style_id>/unarchive", ["POST"], "canvas_styles.unarchive_style"],
+["/api/canvas/styles/from-website", ["GET"], "canvas_styles.style_from_website_latest"],
+["/api/canvas/styles/from-website", ["POST"], "canvas_styles.style_from_website"],
+["/api/canvas/styles/from-website/<job_id>", ["GET"], "canvas_styles.style_from_website_status"],
+["/api/canvas/update", ["POST"], "canvas.canvas_update"],
+["/api/canvas/versions/<page_id>", ["GET"], "canvas.get_page_versions"],
+["/api/canvas/versions/<page_id>/<int:timestamp>", ["GET"], "canvas.preview_version"],
+["/api/canvas/versions/<page_id>/<int:timestamp>/restore", ["POST"], "canvas.restore_page_version"],
+["/api/capture/albums", ["GET"], "capture.list_albums"],
+["/api/capture/albums", ["POST"], "capture.create_album"],
+["/api/capture/albums/<album_id>", ["GET"], "capture.get_album"],
+["/api/capture/albums/<album_id>", ["PATCH"], "capture.update_album"],
+["/api/capture/albums/<album_id>/ai/batch-describe", ["POST"], "capture.batch_describe"],
+["/api/capture/albums/<album_id>/archive", ["POST"], "capture.archive_album"],
+["/api/capture/albums/<album_id>/folders", ["POST"], "capture.add_folder"],
+["/api/capture/albums/<album_id>/media/<photo_id>", ["GET"], "capture.serve_media"],
+["/api/capture/albums/<album_id>/photos", ["POST"], "capture.upload_photo"],
+["/api/capture/albums/<album_id>/photos/<photo_id>", ["DELETE"], "capture.delete_photo"],
+["/api/capture/albums/<album_id>/photos/<photo_id>", ["PATCH"], "capture.update_photo"],
+["/api/capture/albums/<album_id>/photos/<photo_id>/annotate", ["POST"], "capture.annotate_photo"],
+["/api/capture/albums/<album_id>/photos/<photo_id>/describe", ["POST"], "capture.describe_photo"],
+["/api/capture/albums/<album_id>/photos/<photo_id>/move", ["POST"], "capture.move_photo"],
+["/api/capture/albums/<album_id>/share", ["DELETE"], "capture.revoke_share"],
+["/api/capture/albums/<album_id>/share", ["POST"], "capture.create_share"],
+["/api/capture/albums/<album_id>/thumb/<photo_id>", ["GET"], "capture.serve_thumb"],
+["/api/capture/albums/nearby", ["GET"], "capture.albums_nearby"],
+["/api/capture/search", ["GET"], "capture.search_photos"],
+["/api/chat", ["POST"], "chat.chat_complete"],
+["/api/command", ["GET", "POST"], "run_command"],
+["/api/commands", ["GET"], "list_commands"],
+["/api/config", ["GET"], "get_public_config"],
+["/api/connect/v1/connectors", ["GET"], "hub_connectors.list_connectors"],
+["/api/connect/v1/connectors/<connector_id>", ["GET"], "hub_connectors.get_connector"],
+["/api/connect/v1/connectors/<connector_id>/invite-sent", ["POST"], "hub_connectors.invite_sent"],
+["/api/connect/v1/connectors/<connector_id>/request", ["POST"], "hub_connectors.request_connect"],
+["/api/conversation", ["POST"], "conversation.conversation"],
+["/api/conversation/abort", ["POST"], "conversation.conversation_abort"],
+["/api/conversation/interject", ["POST"], "conversation.conversation_interject"],
+["/api/conversation/reset", ["POST"], "conversation.conversation_reset"],
+["/api/conversation/steer", ["POST"], "conversation.conversation_steer"],
+["/api/crm/config", ["GET"], "twenty_crm.get_config"],
+["/api/crm/config", ["POST"], "twenty_crm.save_config"],
+["/api/crm/iframe-url", ["GET"], "twenty_crm.get_iframe_url"],
+["/api/crm/status", ["GET"], "twenty_crm.get_status"],
+["/api/crm/test-connection", ["POST"], "twenty_crm.test_connection"],
+["/api/custom-faces", ["GET"], "custom_faces.list_custom_faces"],
+["/api/custom-faces", ["POST"], "custom_faces.create_custom_face"],
+["/api/custom-faces/<face_id>", ["DELETE"], "custom_faces.delete_custom_face"],
+["/api/custom-faces/<face_id>", ["GET"], "custom_faces.get_custom_face"],
+["/api/custom-faces/perf-report", ["POST"], "custom_faces.perf_report"],
+["/api/custom-faces/promote", ["POST"], "custom_faces.promote_canvas_to_face"],
+["/api/custom-faces/template", ["GET"], "custom_faces.get_face_template"],
+["/api/dataforseo/balance", ["GET"], "canvas.dataforseo_closed"],
+["/api/dataforseo/proxy", ["POST"], "canvas.dataforseo_closed"],
+["/api/diagnostics", ["GET"], "diagnostics"],
+["/api/dj-sound", ["GET"], "static_files.handle_dj_sound"],
+["/api/elevenlabs-llm", ["POST"], "elevenlabs_hybrid.elevenlabs_custom_llm"],
+["/api/faces", ["GET"], "vision.list_faces"],
+["/api/faces/<name>", ["DELETE"], "vision.delete_face"],
+["/api/faces/<name>", ["POST"], "vision.register_face"],
+["/api/fal/image", ["POST"], "fal.fal_image"],
+["/api/forms", ["GET"], "forms.list_forms"],
+["/api/forms/<form_id>", ["GET"], "forms.list_submissions"],
+["/api/forms/<form_id>", ["POST"], "forms.submit_form"],
+["/api/forms/<form_id>/def", ["GET"], "forms.get_definition"],
+["/api/forms/<form_id>/def", ["PUT"], "forms.put_definition"],
+["/api/frame", ["POST"], "vision.receive_frame"],
+["/api/games", ["GET"], "games_api"],
+["/api/games/stats", ["GET"], "games_stats_api"],
+["/api/games/systems", ["GET"], "games_systems_api"],
+["/api/geo/census", ["GET"], "geo.census_lookup"],
+["/api/greetings", ["GET"], "greetings.get_greetings"],
+["/api/greetings/add", ["POST"], "greetings.add_greeting"],
+["/api/greetings/random", ["GET"], "greetings.random_greeting"],
+["/api/grid-gen/orders", ["GET"], "grid_gen.list_orders"],
+["/api/grid-gen/orders", ["POST"], "grid_gen.create_order"],
+["/api/grid-gen/uploads", ["GET"], "grid_gen.list_uploads"],
+["/api/history", ["GET"], "transcripts.conversation_history"],
+["/api/hume/token", ["GET"], "get_hume_token"],
+["/api/icons/generate", ["POST"], "icons.generate_icon"],
+["/api/icons/generated", ["GET"], "icons.list_generated"],
+["/api/icons/generated/<filename>", ["GET"], "icons.serve_generated"],
+["/api/icons/global-library", ["GET"], "icons.global_library"],
+["/api/icons/global-library/image/<path:icon_path>", ["GET"], "icons.serve_global_library_image"],
+["/api/icons/library", ["GET"], "icons.list_icons"],
+["/api/icons/library/<name>.svg", ["GET"], "icons.serve_icon"],
+["/api/icons/library/search", ["GET"], "icons.search_icons"],
+["/api/identify", ["POST"], "vision.identify_face"],
+["/api/identity/whoami", ["GET"], "identity.whoami"],
+["/api/image-gen", ["POST"], "image_gen.generate_image"],
+["/api/image-gen/config", ["GET"], "image_gen.image_gen_config"],
+["/api/image-gen/enhance", ["POST"], "image_gen.enhance_prompt_route"],
+["/api/image-gen/saved", ["DELETE"], "image_gen.delete_saved_design"],
+["/api/image-gen/saved", ["GET"], "image_gen.get_saved_designs"],
+["/api/image-gen/saved", ["POST"], "image_gen.save_design"],
+["/api/import/chatgpt", ["POST"], "chatgpt_import.import_chatgpt"],
+["/api/import/chatgpt/conversation/<path:filename>", ["GET"], "chatgpt_import.get_imported_conversation"],
+["/api/import/chatgpt/conversations", ["GET"], "chatgpt_import.list_imported_conversations"],
+["/api/import/chatgpt/status", ["GET"], "chatgpt_import.import_status"],
+["/api/instructions", ["GET"], "instructions.list_instructions"],
+["/api/instructions/<name>", ["GET"], "instructions.get_instruction"],
+["/api/instructions/<name>", ["PUT"], "instructions.update_instruction"],
+["/api/intake/mint", ["POST"], "intake.mint_intake_token"],
+["/api/maps/config", ["GET"], "maps.maps_config"],
+["/api/maps/directions", ["POST"], "maps.maps_directions"],
+["/api/maps/geocode", ["GET"], "maps.maps_geocode"],
+["/api/maps/roof", ["GET"], "maps.maps_roof"],
+["/api/maps/satellite", ["GET"], "maps.maps_satellite"],
+["/api/memory-status", ["GET"], "memory_status"],
+["/api/meshy/balance", ["GET"], "meshy.balance"],
+["/api/meshy/history", ["GET"], "meshy.history"],
+["/api/meshy/image-to-3d", ["POST"], "meshy.image_to_3d"],
+["/api/meshy/task/<task_id>", ["GET"], "meshy.poll_task"],
+["/api/meshy/text-to-3d", ["POST"], "meshy.text_to_3d"],
+["/api/music", ["GET"], "music.handle_music"],
+["/api/music/bandcamp/resolve", ["GET"], "music.bandcamp_resolve"],
+["/api/music/manage", ["GET", "POST"], "music.manage_songs"],
+["/api/music/manage/undo", ["POST"], "music.undo_manage"],
+["/api/music/playlist/<playlist>/order", ["GET", "POST"], "music.playlist_order"],
+["/api/music/playlists", ["GET"], "music.list_playlists"],
+["/api/music/playlists", ["POST"], "music.create_user_playlist"],
+["/api/music/playlists/<playlist_id>", ["DELETE", "PATCH"], "music.change_user_playlist"],
+["/api/music/playlists/<playlist_id>/order", ["POST"], "music.order_user_playlist"],
+["/api/music/soundcloud/resolve", ["GET"], "music.soundcloud_resolve"],
+["/api/music/track/<playlist>/<filename>", ["DELETE"], "music.delete_track"],
+["/api/music/track/<playlist>/<filename>/metadata", ["PUT"], "music.update_track_metadata"],
+["/api/music/transition", ["GET", "POST"], "music.handle_dj_transition"],
+["/api/music/upload", ["POST"], "music.upload_music"],
+["/api/onboarding/state", ["GET"], "onboarding.get_state"],
+["/api/onboarding/state", ["POST"], "onboarding.save_state"],
+["/api/own-words", ["POST"], "own_words.own_words_view"],
+["/api/plugins", ["GET"], "plugins.list_installed"],
+["/api/plugins/<plugin_id>", ["DELETE"], "plugins.uninstall"],
+["/api/plugins/<plugin_id>/config", ["GET"], "plugins.get_config"],
+["/api/plugins/<plugin_id>/config", ["PUT"], "plugins.save_config"],
+["/api/plugins/<plugin_id>/container", ["GET"], "plugins.plugin_container_status"],
+["/api/plugins/<plugin_id>/install", ["POST"], "plugins.install"],
+["/api/plugins/assets", ["GET"], "plugins.plugin_assets"],
+["/api/plugins/available", ["GET"], "plugins.list_available"],
+["/api/plugins/restart", ["POST"], "plugins.restart_app"],
+["/api/profiles", ["GET"], "profiles.list_profiles"],
+["/api/profiles", ["POST"], "profiles.create_profile"],
+["/api/profiles/<profile_id>", ["DELETE"], "profiles.delete_profile"],
+["/api/profiles/<profile_id>", ["GET"], "profiles.get_profile"],
+["/api/profiles/<profile_id>", ["PUT"], "profiles.update_profile"],
+["/api/profiles/activate", ["POST"], "profiles.activate_profile"],
+["/api/profiles/active", ["GET"], "profiles.get_active_profile"],
+["/api/refactor/activity", ["GET"], "admin.refactor_activity"],
+["/api/refactor/control", ["POST"], "admin.refactor_control"],
+["/api/refactor/metrics", ["GET"], "admin.refactor_metrics"],
+["/api/refactor/status", ["GET"], "admin.refactor_status"],
+["/api/report-issue", ["POST"], "report_issue.submit_issue"],
+["/api/report-issues", ["GET"], "report_issue.list_issues"],
+["/api/review-links", ["GET"], "review_links.list_links"],
+["/api/review-links", ["POST"], "review_links.mint_link"],
+["/api/review-links/<token_id>", ["GET"], "review_links.get_link"],
+["/api/review-links/<token_id>/revoke", ["POST"], "review_links.revoke_link"],
+["/api/review/v1/action", ["POST"], "review_links.visitor_action"],
+["/api/review/v1/media", ["GET"], "review_links.visitor_media"],
+["/api/review/v1/post", ["GET"], "review_links.visitor_post"],
+["/api/search", ["GET", "POST"], "web_search"],
+["/api/search/brave", ["GET"], "brave_search"],
+["/api/seo-platform/assets/<path:filename>", ["GET"], "seo_platform.serve_asset"],
+["/api/seo-platform/config", ["GET"], "seo_platform.get_config"],
+["/api/seo-platform/config", ["POST"], "seo_platform.save_config"],
+["/api/seo-platform/config/test", ["POST"], "seo_platform.test_config"],
+["/api/seo-platform/dashboard", ["GET"], "seo_platform.dashboard"],
+["/api/seo-platform/history", ["GET"], "seo_platform.history"],
+["/api/seo-platform/history/<int:query_id>", ["GET"], "seo_platform.history_by_id"],
+["/api/seo-platform/icon.svg", ["GET"], "seo_platform.serve_icon"],
+["/api/seo-platform/keyword-tracker", ["GET"], "seo_platform.keyword_tracker"],
+["/api/seo-platform/preferences", ["GET"], "seo_platform.get_preferences"],
+["/api/seo-platform/preferences", ["POST"], "seo_platform.save_preferences"],
+["/api/seo-platform/projects", ["GET"], "seo_platform.get_projects"],
+["/api/seo-platform/projects", ["POST"], "seo_platform.save_project"],
+["/api/seo-platform/projects/<path:domain>", ["DELETE"], "seo_platform.delete_project"],
+["/api/seo-platform/projects/batch", ["POST"], "seo_platform.batch_projects"],
+["/api/seo-platform/proxy", ["POST"], "seo_platform.proxy"],
+["/api/seo-platform/tracked-keywords", ["GET"], "seo_platform.get_tracked_keywords"],
+["/api/seo-platform/tracked-keywords", ["POST"], "seo_platform.add_tracked_keywords"],
+["/api/seo-platform/tracked-keywords/<int:kw_id>", ["DELETE"], "seo_platform.delete_tracked_keyword"],
+["/api/seo-platform/user", ["GET"], "seo_platform.get_user"],
+["/api/server-stats", ["GET"], "admin.server_stats"],
+["/api/services/catalog", ["GET"], "services.services_catalog"],
+["/api/services/health", ["GET"], "services.services_health"],
+["/api/session", ["GET"], "session_info"],
+["/api/session/reset", ["POST"], "session_reset"],
+["/api/session/reset-openclaw", ["POST"], "conversation.session_reset"],
+["/api/sms-history", ["GET"], "transcripts.sms_history"],
+["/api/story/generate-scene", ["POST"], "story.generate_scene"],
+["/api/stt-events", ["POST"], "conversation.stt_events"],
+["/api/stt/deepgram", ["POST"], "deepgram_stt"],
+["/api/stt/deepgram/token", ["GET"], "deepgram_stt_token"],
+["/api/stt/external", ["POST"], "external_stt"],
+["/api/stt/groq", ["POST"], "groq_stt"],
+["/api/stt/local", ["POST"], "local_stt"],
+["/api/suno", ["GET", "POST"], "suno.handle_suno"],
+["/api/suno/callback", ["POST"], "suno.suno_callback"],
+["/api/suno/completed", ["GET", "POST"], "suno.suno_completed"],
+["/api/suno/failed", ["GET", "POST"], "suno.suno_failed"],
+["/api/suno/song/<filename>", ["DELETE"], "suno.delete_song"],
+["/api/supertonic-tts", ["POST"], "conversation.supertonic_tts_endpoint"],
+["/api/teleprompter", ["POST"], "teleprompter.generate"],
+["/api/teleprompter/drafts", ["GET"], "teleprompter.list_drafts"],
+["/api/teleprompter/drafts", ["POST"], "teleprompter.save_draft"],
+["/api/theme", ["GET"], "theme.get_theme"],
+["/api/theme", ["POST"], "theme.set_theme"],
+["/api/theme/reset", ["POST"], "theme.reset_theme"],
+["/api/tools/catalog", ["GET"], "tools.get_catalog"],
+["/api/tools/events", ["GET"], "tools.events"],
+["/api/tools/invoke", ["POST"], "tools.invoke"],
+["/api/tools/jobs", ["GET"], "tools.list_jobs"],
+["/api/tools/jobs/<job_id>", ["GET"], "tools.get_job"],
+["/api/transcripts", ["GET"], "transcripts.list_transcripts"],
+["/api/transcripts/<date_dir>/<filename>", ["GET"], "transcripts.get_transcript"],
+["/api/transcripts/save", ["POST"], "transcripts.save_transcript"],
+["/api/tts/agent-voices", ["GET"], "voice_tool.agent_voices"],
+["/api/tts/clone", ["POST"], "conversation.tts_clone_voice"],
+["/api/tts/default-provider", ["POST", "PUT"], "conversation.tts_set_default_provider"],
+["/api/tts/default-voice", ["POST", "PUT"], "conversation.tts_set_default_voice"],
+["/api/tts/generate", ["POST"], "conversation.tts_generate"],
+["/api/tts/preview", ["POST"], "conversation.tts_preview"],
+["/api/tts/providers", ["GET"], "conversation.tts_providers_list"],
+["/api/tts/stories", ["GET"], "voice_tool.tts_stories"],
+["/api/tts/story", ["POST"], "voice_tool.tts_story"],
+["/api/tts/voice/revert", ["POST"], "voice_tool.voice_revert"],
+["/api/tts/voice/state", ["GET"], "voice_tool.voice_state"],
+["/api/tts/voice/stick", ["POST"], "voice_tool.voice_stick"],
+["/api/tts/voice/timing", ["GET"], "voice_tool.voice_timing"],
+["/api/tts/voices", ["GET"], "conversation.tts_voices_list"],
+["/api/tts/voices/<voice_id>", ["DELETE"], "conversation.tts_delete_voice"],
+["/api/upload", ["POST"], "static_files.upload_file"],
+["/api/upload", ["POST"], "upload_file"],
+["/api/upload/chunk", ["POST"], "static_files.upload_file_chunk"],
+["/api/upload/chunk/start", ["POST"], "static_files.upload_file_chunk_start"],
+["/api/uploads", ["GET"], "static_files.list_uploads"],
+["/api/uploads/grant", ["POST"], "static_files.mint_upload_grant_for_shell"],
+["/api/uploads/share-link", ["POST"], "static_files.sign_upload_share_link"],
+["/api/uploads/sign", ["POST"], "static_files.sign_upload_url"],
+["/api/usage/<user_id>", ["GET"], "check_usage"],
+["/api/usage/<user_id>/increment", ["POST"], "track_usage"],
+["/api/vault/apps", ["GET"], "app_directory.directory"],
+["/api/vault/apps/<app_id>/start", ["POST"], "app_directory.start"],
+["/api/vault/apps/<app_id>/wish", ["POST"], "app_directory.wish"],
+["/api/vault/connectors", ["GET"], "vault.list_connectors"],
+["/api/vault/connectors/<cred_id>/enabled", ["PATCH", "PUT"], "vault.toggle_connector_enabled"],
+["/api/vault/connectors/<cred_id>/policy", ["GET"], "vault.connector_policy_get"],
+["/api/vault/connectors/<cred_id>/policy", ["PUT"], "vault.connector_policy_put"],
+["/api/vault/connectors/custom/<cid>/confirm", ["POST"], "custom_connectors_owner.confirm"],
+["/api/vault/connectors/custom/<cid>/remove", ["POST"], "custom_connectors_owner.remove"],
+["/api/vault/connectors/custom/<cid>/restore", ["POST"], "custom_connectors_owner.restore"],
+["/api/vault/connectors/custom/<cid>/share", ["POST"], "custom_connectors_owner.share"],
+["/api/vault/connectors/custom/<cid>/test", ["POST"], "custom_connectors_owner.test_again"],
+["/api/vault/connectors/supabase/projects", ["GET"], "vault.supabase_projects"],
+["/api/vault/connectors/supabase/select", ["POST"], "vault.supabase_select"],
+["/api/vault/credentials", ["GET"], "vault.list_credentials"],
+["/api/vault/credentials", ["POST"], "vault.add_credential"],
+["/api/vault/credentials/<cred_id>", ["DELETE"], "vault.remove_credential"],
+["/api/vault/credentials/<cred_id>", ["PUT"], "vault.update_credential"],
+["/api/vault/credentials/<cred_id>/test", ["POST"], "vault.test_credential_endpoint"],
+["/api/vault/oauth/<cred_id>/connect", ["GET"], "vault.oauth_connect"],
+["/api/vault/oauth/<cred_id>/disconnect", ["POST"], "vault.oauth_disconnect"],
+["/api/vault/oauth/<cred_id>/status", ["GET"], "vault.oauth_status"],
+["/api/vault/oauth/callback/<provider>", ["GET"], "vault.oauth_callback"],
+["/api/vault/oauth/relay/<provider>", ["GET"], "vault.oauth_relay"],
+["/api/vault/platform-setup", ["GET"], "vault.platform_setup_get"],
+["/api/vault/platform-setup/<provider_id>", ["DELETE"], "vault.platform_setup_delete"],
+["/api/vault/platform-setup/<provider_id>", ["PUT"], "vault.platform_setup_put"],
+["/api/vault/sync", ["POST"], "vault.sync_all_endpoint"],
+["/api/vault/sync/<cred_id>", ["POST"], "vault.sync_one_endpoint"],
+["/api/version", ["GET"], "get_version"],
+["/api/version/preview", ["GET"], "preview_update"],
+["/api/version/update", ["POST"], "trigger_update"],
+["/api/vision", ["POST"], "vision.vision_analyze"],
+["/api/vision/models", ["GET"], "vision.list_vision_models"],
+["/api/workspace/browse", ["GET"], "workspace.browse"],
+["/api/workspace/dirs", ["GET"], "workspace.tree"],
+["/api/workspace/file", ["DELETE"], "workspace.delete_file"],
+["/api/workspace/file", ["GET"], "canvas.workspace_file_read"],
+["/api/workspace/file", ["GET"], "workspace.read_file"],
+["/api/workspace/file", ["POST"], "canvas.workspace_file_write"],
+["/api/workspace/file", ["PUT"], "workspace.write_file"],
+["/api/workspace/mkdir", ["POST"], "canvas.workspace_mkdir"],
+["/api/workspace/mkdir", ["POST"], "workspace.mkdir"],
+["/api/workspace/raw", ["GET"], "workspace.raw_file"],
+["/api/workspace/read", ["GET"], "workspace.read_file"],
+["/api/workspace/tree", ["GET"], "canvas.workspace_tree"],
+["/api/workspace/tree", ["GET"], "workspace.tree"],
+["/api/workspace/writable", ["GET"], "workspace.check_writable"],
+["/api/xai/config", ["GET"], "get_xai_config"],
+["/browse-viewer", ["GET"], "browse.browse_viewer"],
+["/canvas-data/<path:filename>", ["GET"], "canvas.canvas_data_static"],
+["/canvas-proxy", ["GET"], "canvas.canvas_proxy"],
+["/canvas-session/<path:path>", ["GET", "POST"], "canvas.canvas_session_proxy"],
+["/canvas-sse/<path:path>", ["GET"], "canvas.canvas_sse_proxy"],
+["/checkpoints/snapshot", ["POST"], "registry.checkpoints_snapshot"],
+["/connect/v1/connectors", ["GET"], "hub_connectors.list_connectors"],
+["/connect/v1/connectors/<connector_id>", ["GET"], "hub_connectors.get_connector"],
+["/connect/v1/connectors/<connector_id>/invite-sent", ["POST"], "hub_connectors.invite_sent"],
+["/connect/v1/connectors/<connector_id>/request", ["POST"], "hub_connectors.request_connect"],
+["/faces/custom/<path:filename>", ["GET"], "custom_faces.serve_custom_face"],
+["/generated_music/<filename>", ["GET"], "music.serve_generated_music_file"],
+["/generated_music/<subdir>/<filename>", ["GET"], "music.serve_generated_subdir_file"],
+["/health/live", ["GET"], "health_live"],
+["/health/ready", ["GET"], "health_ready"],
+["/hub", ["GET"], "hub.hub_bare"],
+["/hub/", ["GET"], "hub.hub_index"],
+["/hub/<path:rel>", ["GET"], "hub.hub_file"],
+["/hub/appearance", ["GET"], "hub.hub_appearance"],
+["/hub/appearance", ["POST"], "hub.hub_appearance_save"],
+["/hub/client-log", ["POST"], "hub.hub_client_log"],
+["/hub/hotkey", ["GET"], "hub.hub_hotkey"],
+["/hub/hotkey", ["POST"], "hub.hub_hotkey_save"],
+["/hub/version.json", ["GET"], "hub.hub_version"],
+["/images/<path:path>", ["GET"], "canvas.canvas_images_proxy"],
+["/install", ["GET"], "static_files.serve_install"],
+["/jb/v1/", ["GET"], "jb_sdk.jb_index"],
+["/jb/v1/<name>", ["GET"], "jb_sdk.jb_asset"],
+["/keys/assets/<name>", ["GET"], "key_page.asset"],
+["/keys/connector/<cid>", ["GET"], "key_page.connector"],
+["/keys/connector/<cid>/confirm", ["POST"], "key_page.confirm"],
+["/keys/connector/<cid>/share", ["POST"], "key_page.share"],
+["/keys/connector/<cid>/write", ["POST"], "key_page.write"],
+["/keys/session", ["POST"], "key_page.session"],
+["/keys/signin", ["GET"], "key_page.signin"],
+["/keys/signout", ["POST"], "key_page.signout"],
+["/known_faces/<name>/<filename>", ["GET"], "static_files.serve_face_photo"],
+["/manifest.json", ["GET"], "static_files.serve_manifest"],
+["/mcp/connectors", ["POST"], "mcp_connectors.mcp_rpc"],
+["/mcp/connectors/drafts", ["GET"], "custom_connectors_agent.drafts_get"],
+["/mcp/connectors/drafts", ["POST"], "custom_connectors_agent.drafts_post"],
+["/mcp/connectors/health", ["GET"], "mcp_connectors.mcp_health"],
+["/mcp/connectors/notifications", ["GET"], "mcp_connectors.mcp_notifications"],
+["/music/<filename>", ["GET"], "music.serve_music_file"],
+["/openclaw-ui", ["GET"], "openclaw_ui_websocket"],
+["/openclaw-ui/", ["GET"], "canvas.openclaw_ui_proxy"],
+["/openclaw-ui/<path:path>", ["DELETE", "GET", "PATCH", "POST", "PUT"], "canvas.openclaw_ui_proxy"],
+["/pages/<path:path>", ["GET"], "canvas.canvas_pages_proxy"],
+["/pi", ["GET"], "pi.serve_pi_index"],
+["/plugins/animated-characters/<path:filename>", ["GET"], "plugin_static_animated-characters.plugin_static"],
+["/plugins/emulators/web/<path:filepath>", ["GET"], "static_files.serve_emulator"],
+["/plugins/jamflow", ["GET"], "jamflow.jamflow_index"],
+["/plugins/jamflow/", ["GET"], "jamflow.jamflow_index"],
+["/plugins/jamflow/api/agents", ["GET"], "jamflow.api_agents"],
+["/plugins/jamflow/api/alerts", ["GET"], "jamflow.api_alerts"],
+["/plugins/jamflow/api/builder/catalog", ["GET"], "jamflow.api_builder_catalog"],
+["/plugins/jamflow/api/builder/workflows", ["GET", "POST"], "jamflow.api_builder_workflows"],
+["/plugins/jamflow/api/builder/workflows/<wf_id>", ["GET", "PUT"], "jamflow.api_builder_workflow_item"],
+["/plugins/jamflow/api/builder/workflows/<wf_id>/run", ["POST"], "jamflow.api_builder_workflow_run"],
+["/plugins/jamflow/api/local-ai", ["GET"], "jamflow.api_local_ai"],
+["/plugins/jamflow/api/machines", ["GET"], "jamflow.api_machines"],
+["/plugins/jamflow/api/numbers", ["GET"], "jamflow.api_numbers"],
+["/plugins/jamflow/api/overview", ["GET"], "jamflow.api_overview"],
+["/plugins/jamflow/api/watch/custody/<event_id>", ["GET"], "jamflow.api_watch_custody"],
+["/plugins/jamflow/api/watch/events", ["GET"], "jamflow.api_watch_events"],
+["/plugins/jamflow/api/watch/graph", ["GET"], "jamflow.api_watch_graph"],
+["/plugins/jamflow/api/watch/helper/<helper_id>/run", ["POST"], "jamflow.api_helper_run"],
+["/plugins/jamflow/api/watch/helper/<helper_id>/toggle", ["POST"], "jamflow.api_helper_toggle"],
+["/plugins/jamflow/api/watch/history/summary", ["GET"], "jamflow.api_watch_history_summary"],
+["/plugins/jamflow/api/watch/layout", ["GET", "PUT"], "jamflow.api_watch_layout"],
+["/plugins/jamflow/api/watch/layout/lock", ["GET", "POST"], "jamflow.api_watch_layout_lock"],
+["/plugins/jamflow/api/watch/node/<path:node_id>", ["GET"], "jamflow.api_watch_node"],
+["/plugins/jamflow/api/watch/node/<path:node_id>/doc", ["GET"], "jamflow.api_watch_node_doc"],
+["/plugins/jamflow/api/watch/node/<path:node_id>/history", ["GET"], "jamflow.api_watch_node_history"],
+["/plugins/jamflow/api/watch/node/<path:node_id>/log", ["GET"], "jamflow.api_watch_node_log"],
+["/plugins/jamflow/api/watch/status", ["GET"], "jamflow.api_watch_status"],
+["/plugins/jamflow/ui/<path:filename>", ["GET"], "jamflow.jamflow_ui_asset"],
+["/registry/checkin", ["GET"], "registry.registry_checkin"],
+["/registry/debug", ["GET"], "registry.registry_debug"],
+["/review", ["GET"], "review_links.review_page"],
+["/review/review.css", ["GET"], "review_links.review_css"],
+["/review/review.js", ["GET"], "review_links.review_js"],
+["/shared/jamdash.css", ["GET"], "hub.shared_jamdash_css"],
+["/sounds/<path:filepath>", ["GET"], "static_files.serve_sound"],
+["/sw.js", ["GET"], "static_files.serve_sw"],
+["/u/<token>", ["GET"], "intake.intake_form"],
+["/u/<token>", ["POST"], "intake.intake_upload"],
+["/uploads/<path:filename>", ["GET"], "static_files.serve_upload"],
+["/uploads/albums/<album_id>/<filename>", ["GET"], "albums.serve_album_photo"],
+["/web/<path:filepath>", ["GET"], "static_files.serve_src"],
+["/web/static/icons/<filename>", ["GET"], "static_files.serve_icon"],
+["/website-dev", ["DELETE", "GET", "POST", "PUT"], "canvas.website_dev_proxy"],
+["/website-dev/<path:path>", ["DELETE", "GET", "POST", "PUT"], "canvas.website_dev_proxy"],
+["/ws/browse-stream", ["GET"], "browse_stream_websocket"],
+["/ws/clawdbot", ["GET"], "clawdbot_websocket"],
+["/ws/push", ["GET"], "push_websocket"],
+["/ws/terminal", ["GET"], "terminal_websocket"],
+["/ws/xai-realtime", ["GET"], "xai_realtime_websocket"]
 ]

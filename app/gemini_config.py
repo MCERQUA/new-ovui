@@ -23,7 +23,8 @@ def gemini_api_base() -> str:
 
 
 def check_gemini_request(url: str, payload=None) -> None:
-    """Ask the guard to check a Gemini request; no-op when images is not installed."""
+    """Ask the guard to check a Gemini request. Without the images add-on there is none: then only read
+    pictures and text here; whoever wants to MAKE a picture asks for the guard first (app/pages/icons.py)."""
     offered = services.get('images.check_gemini_request')
     if offered is not None:
         offered(url, payload)
