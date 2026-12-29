@@ -611,3 +611,93 @@ def test_playwright_builder_schedule_card_and_svg_icons(tmp_path: Path, monkeypa
 
     assert console_errors == [], f"Console errors: {console_errors}"
     assert page_errors == [], f"Page errors: {page_errors}"
+
+
+# ── Host 2026-12-29-009: notices on the board page ───────────────────────────
+
+def _seed_two_notices(board, bmod, monkeypatch):
+    monkeypatch.setattr(bmod, "_utc_now", lambda: "2026-12-29T03:00:00Z")
+    assert board._helper_context("reminders").notify(
+        '<b id="notice-bold">bold</b><img src=x onerror="window.__xss=1">'
+    ) is True
+    monkeypatch.setattr(bmod, "_utc_now", lambda: "2026-12-29T04:00:00Z")
+    assert board._helper_context("knowledge-check").notify("A newer notice") is True
+
+
+def test_overview_api_serves_notices_with_helper_name(tmp_path: Path, monkeypatch):
+    bmod, board = _make_board(tmp_path)
+    _seed_two_notices(board, bmod, monkeypatch)
+    client = _make_app(board).test_client()
+    ov = client.get("/plugins/jamflow/api/overview").get_json()
+    assert isinstance(ov.get("notices"), list)
+    assert [n["text"] for n in ov["notices"]] == [
+        '<b id="notice-bold">bold</b><img src=x onerror="window.__xss=1">',
+        "A newer notice",
+    ]
+    assert ov["notices"][0]["helper_name"] == "Reminders and promises"
+    assert ov["notices"][1]["helper_name"] == "Knowledge check"
+
+
+def test_playwright_overview_notice_list_newest_first_as_text_in_reader_timezone(
+    tmp_path: Path, monkeypatch
+):
+    pw = pytest.importorskip("playwright.sync_api")
+    for var in ("AGENT_BRIDGE_URL", "STT_API_URL", "SUPERTONIC_API_URL", "LOCAL_LLM_URL", "OLLAMA_HOST", "VLLM_API_URL"):
+        monkeypatch.delenv(var, raising=False)
+    bmod, board = _make_board(tmp_path)
+    app = _make_app(board)
+    server = make_server("127.0.0.1", 0, app, threaded=True)
+    port = server.server_port
+    th = threading.Thread(target=server.serve_forever, daemon=True)
+    th.start()
+
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+    try:
+        with pw.sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            context = browser.new_context(
+                viewport={"width": 1440, "height": 900}, timezone_id="Europe/Amsterdam"
+            )
+            page = context.new_page()
+            page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+            page.on("pageerror", lambda e: page_errors.append(str(e)))
+
+            page.goto(f"http://127.0.0.1:{port}/plugins/jamflow/", wait_until="networkidle")
+            page.wait_for_selector("#sw-page h2:has-text('Overview')", timeout=8000)
+            # Empty notice list shows nothing at all.
+            assert page.locator("#jf-notices").count() == 0
+            assert page.locator("#sw-page h3", has_text="Notices").count() == 0
+
+            _seed_two_notices(board, bmod, monkeypatch)
+            page.reload(wait_until="networkidle")
+            page.wait_for_selector("#jf-notices li", timeout=8000)
+
+            items = page.locator("#jf-notices li")
+            assert items.count() == 2
+            newest = items.nth(0).inner_text()
+            oldest = items.nth(1).inner_text()
+            assert "A newer notice" in newest
+            assert "Knowledge check" in newest
+            assert "Reminders and promises" in oldest
+            assert '<b id="notice-bold">bold</b><img src=x onerror="window.__xss=1">' in oldest
+            # Text is set as text, never as HTML.
+            assert page.locator("#jf-notices b#notice-bold").count() == 0
+            assert page.locator("#jf-notices img").count() == 0
+            assert page.evaluate("() => window.__xss || null") is None
+
+            expected = page.evaluate(
+                """ts => new Date(ts).toLocaleString(undefined,
+                    {year:'numeric', month:'2-digit', day:'2-digit',
+                     hour:'2-digit', minute:'2-digit', hour12:false})""",
+                "2026-12-29T04:00:00Z",
+            )
+            assert expected in newest
+            assert "05:00" in newest  # Europe/Amsterdam winter is UTC+1
+            browser.close()
+    finally:
+        server.shutdown()
+        time.sleep(0.05)
+
+    assert console_errors == [], f"Console errors: {console_errors}"
+    assert page_errors == [], f"Page errors: {page_errors}"

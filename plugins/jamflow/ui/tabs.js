@@ -38,6 +38,20 @@
     return `${s}s`;
   }
 
+  function fmtNoticeTime(ts) {
+    const raw = String(ts || "");
+    const d = new Date(raw);
+    if (!raw || isNaN(d.getTime())) return raw;
+    try {
+      return d.toLocaleString(undefined, {
+        year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", hour12: false,
+      });
+    } catch (e) {
+      return d.toLocaleString();
+    }
+  }
+
   function stateCls(st) {
     if (st === "ok" || st === "live" || st === "awake" || st === "working") return "s-ok";
     if (st === "warn" || st === "late") return "s-warn";
@@ -87,6 +101,7 @@
     const al = d.alerts || { count: 0, items: [], empty_note: "" };
     const ag = d.agents || {};
     const ai = d.local_ai || {};
+    const notices = Array.isArray(d.notices) ? d.notices.slice().reverse() : [];
     const disk = (m.disks && m.disks[0]) || null;
 
     let html =
@@ -114,6 +129,25 @@
         `<div class="sw-stat ${hlp.failed ? "st-bad" : (hlp.late ? "st-warn" : "st-ok")}"><div class="sl">Helpers Awake</div><div class="sv">${esc((hlp.awake || 0) + (hlp.working || 0))} / ${esc(hlp.total || 0)}</div><div class="sn">${esc(hlp.runs_logged || 0)} run log entries</div></div>` +
         `<div class="sw-stat"><div class="sl">Workflows</div><div class="sv">${esc((d.workflows && d.workflows.count) || 0)}</div><div class="sn">${esc((d.transitions && d.transitions.rows) || 0)} health transitions</div></div>` +
       `</div>`;
+
+    if (notices.length) {
+      html +=
+        `<section class="ov-panel ov-notices" id="jf-notices">` +
+          `<header><div><h3>Notices</h3><p>Messages from helpers for the owner, newest first</p></div></header>` +
+          `<ul class="ov-notices-list">` +
+          notices.map((n) => {
+            const who = n.helper_name || n.helper || "";
+            return `<li>` +
+              `<span class="ov-notice-meta">` +
+                `<time class="ov-notice-time">${esc(fmtNoticeTime(n.ts))}</time>` +
+                (who ? `<b class="ov-notice-helper">${esc(who)}</b>` : "") +
+              `</span>` +
+              `<span class="ov-notice-text">${esc(n.text)}</span>` +
+            `</li>`;
+          }).join("") +
+          `</ul>` +
+        `</section>`;
+    }
 
     html +=
       `<div class="ov-two">` +
