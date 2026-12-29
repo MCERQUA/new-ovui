@@ -1,0 +1,24 @@
+{
+  "name": "codex",
+  "install": "npm install -g @openai/codex@0.179.0",
+  "launch": ["codex", "--no-daemon", "--no-alt-screen"],
+  "model_flag": "--model",
+  "composer": "^ *›(?: |$)",
+  "ready": [
+    "(?m)^ *› Ask Codex to do anything *\\n─{3,}"
+  ],
+  "busy": [
+    "(?im)^ *[•◦] [^\\n]*\\([^\\n]*• esc (?:twice )?to interrupt\\)",
+    "(?im)^ *(?:← for agents · |tab to queue(?: message)? · )*esc (?:twice )?to interrupt(?: +(?:⚠|INSERT|NORMAL)| *$)"
+  ],
+  "needs_login": [
+    "(?im)^ *(?:> *)?1\\. Sign in with ChatGPT *$",
+    "(?im)^ *Sign in with ChatGPT to use Codex",
+    "(?im)^ *(?:> *)?2\\. Sign in with Device Code *$"
+  ],
+  "submit": "Enter",
+  "interrupt": "Escape",
+  "instructions_file": "AGENTS.md",
+  "skills_dir": "${HOME}/.agents/skills",
+  "env": {}
+}

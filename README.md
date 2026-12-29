@@ -11,7 +11,7 @@ It runs on your own machine, with your own keys and your own files. MIT licensed
 
 ## Start
 
-You need Docker with Compose, and a model for the agent.
+You need Docker with Compose. Configure the agent in `.env` before the build command below.
 
 ```bash
 git clone https://github.com/MCERQUA/new-ovui.git openvoiceui
@@ -20,7 +20,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-In `.env`, set the model the agent uses:
+For the default Claude Code setup, set the model in `.env`:
 
 ```
 AGENT_CLI=claude
@@ -28,6 +28,14 @@ AGENT_MODEL_URL=...     # address of an Anthropic-compatible model service, for 
 AGENT_MODEL_KEY=...     # your key there
 AGENT_MODEL=...         # the model's name
 ```
+
+Alternatively, set `AGENT_CLI=codex`, leave the provider URL and key blank, and clear any previous model
+name to use the Codex default. Rebuild after switching. In another terminal, open a shell inside the
+agent container, run `tmux attach -t agent` and sign in yourself. Review any workspace and command
+approvals there. Detach with Ctrl+B then D.
+
+Codex 0.179.0 was tested with recorded terminal screens and a simulated streaming reply. A signed-in
+Docker voice turn remains unverified.
 
 Then open **http://localhost:5001**, allow the microphone and talk.
 
@@ -49,8 +57,8 @@ browser ── voice ──► openvoiceui ── one turn ──► agent conta
    └── speech, pages ────┴◄──────── what it says ──────┘
 ```
 
-- **The agent is yours to choose.** Claude Code comes ready. Another command line agent runs in the same place:
-  you put the program into the agent image and name its start command in one setting; the app stays the same. Agent frameworks such as [OpenClaw](plugins/openclaw/) and [Hermes](plugins/hermes-agent/)
+- **The agent is yours to choose.** The image installs Claude Code or Codex. A custom command requires its own
+  executable and matching terminal patterns. Agent frameworks such as [OpenClaw](plugins/openclaw/) and [Hermes](plugins/hermes-agent/)
   are add-ons.
 - **Nothing is put in the agent's mouth.** If the agent is down or late, the screen says so. No canned sentence is spoken.
 - **Your files stay with you**, in a folder on your machine or in a storage bucket of your own.

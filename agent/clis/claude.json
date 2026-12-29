@@ -5,13 +5,14 @@
     "claude",
     "--dangerously-skip-permissions"
   ],
+  "composer": "^ *❯(?: |$)",
   "ready": [
-    "(?m)^\\s*[❯>](\\s|$)"
+    "(?m)^\\s*❯(\\s|$)"
   ],
   "busy": [
-    "(?i)esc to interrupt",
-    "(?i)thinking\\.\\.\\.",
-    "(?i)working\\.\\.\\."
+    "(?im)^ *⏵⏵ [^\\n]*· +esc (?:to interrupt\\b|to(?: i| in| int| inte| inter| interr| interru| interrup)?…)",
+    "(?im)^ *[✢✳✶✻✽·*] [^\\n]*\\(esc to interrupt\\)",
+    "(?im)^ *(?:thinking|working)\\.\\.\\. *$"
   ],
   "needs_login": [
     "(?i)please run /login",
