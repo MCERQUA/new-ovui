@@ -250,6 +250,28 @@ async function nothingThere() {
   }
 }
 
+// Timers on a clock of our own: what is measured is the kit's planning, not how busy the test machine is.
+function ownTime() {
+  const real = { set: global.setTimeout, clear: global.clearTimeout };
+  let now = 0, ids = 0;
+  const due = new Map();
+  global.setTimeout = (fn, ms = 0) => { due.set(++ids, { at: now + Math.max(1, ms), fn }); return ids; };
+  global.clearTimeout = id => { due.delete(id); };
+  return {
+    now: () => now,
+    run(ms) {
+      const end = now + ms;
+      for (;;) {
+        const next = [...due].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
+        if (!next) break;
+        due.delete(next[0]); now = next[1].at; next[1].fn();
+      }
+      now = end;
+    },
+    end() { global.setTimeout = real.set; global.clearTimeout = real.clear; },
+  };
+}
+
 const SHEET = { downbeat: 1, beats: Array.from({ length: 40 }, (_, i) => 0.5 + i * 0.25), sections: [{ t0: 0, t1: 4, kind: 'verse' }, { t0: 4, t1: 9, kind: 'hook' }] };
 async function time() {
   check('beat number', SongKit.beatAt(SHEET, 0.49) === -1 && SongKit.beatAt(SHEET, 0.5) === 0 && SongKit.beatAt(SHEET, 1.01) === 2, [SongKit.beatAt(SHEET, 1.01)]);
@@ -259,11 +281,12 @@ async function time() {
   check('section at a time', SongKit.sectionAt(SHEET, 4).kind === 'hook' && SongKit.sectionAt(SHEET, 9.5) === null, 0);
 
   // a clock that runs at 1.5x, then jumps back, then loops
-  let start = performance.now(), from = 0;
+  const T = ownTime();
+  let start = T.now(), from = 0;
   const clock = {
     playing: true, rate: 1.5, loop: null,
     get time() {
-      let t = from + (performance.now() - start) / 1000 * this.rate;
+      let t = from + (T.now() - start) / 1000 * this.rate;
       const l = this.loop;
       if (l && t >= l.b) t = l.a + (t - l.a) % (l.b - l.a);
       return t;
@@ -271,22 +294,23 @@ async function time() {
   };
   const seen = [];
   const stop = SongKit.onBeat(clock, SHEET, b => seen.push({ i: b.index, err: (clock.time - b.time) * 1000, in: b.in }));
-  await sleep(1600);                                   // song time 0 .. 2.4: beats 0 .. 7
+  T.run(1600);                                   // song time 0 .. 2.4: beats 0 .. 7
   const worst = Math.max(...seen.map(s => Math.abs(s.err)));
   console.log(`      beat callback error, worst of ${seen.length}: ${worst.toFixed(1)} ms of song time`);
   check('every beat once, in order', seen.map(s => s.i).join() === [0, 1, 2, 3, 4, 5, 6, 7].join(), seen.map(s => s.i));
   check('a beat is called within 20 ms', worst < 20, worst);
-  seen.length = 0; from = 0.45; start = performance.now();
-  await sleep(250);
+  seen.length = 0; from = 0.45; start = T.now();
+  T.run(250);
   check('a jump back calls the beats again, nothing is burst', seen.map(s => s.i).join() === '0,1', seen.map(s => s.i));
-  seen.length = 0; from = 1.0; start = performance.now(); clock.loop = { a: 1.0, b: 1.5 };
-  await sleep(1000);                                   // 1.5 s of song time in a loop of two beats
+  seen.length = 0; from = 1.0; start = T.now(); clock.loop = { a: 1.0, b: 1.5 };
+  T.run(1000);                                   // 1.5 s of song time in a loop of two beats
   const order = seen.map(s => s.i).join();
   check('in a loop the beats go round', /^2,3,2,3,2,3(,2)?$/.test(order), order);
   seen.length = 0; clock.playing = false;
-  await sleep(200);
+  T.run(200);
   check('paused: silent', seen.length === 0, seen);
   stop();
+  T.end();
 }
 
 async function speed() {
