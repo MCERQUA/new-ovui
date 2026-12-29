@@ -40,6 +40,7 @@ from urllib.parse import urlparse
 from flask import Blueprint, current_app, g, jsonify, request
 
 from app.admin import host_broker as _hb
+from plugins.business.biz.hub import platform_base as _platform_base
 from plugins.social.postiz_proxy import PostizProxy, Refused, Upstream, load_owner_map
 
 logger = logging.getLogger(__name__)
@@ -72,7 +73,6 @@ CONNECTOR_LABELS: dict[str, str] = {
 }
 _TENANT_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,62}$')
 _CONNECTOR_RE = re.compile(r'^[a-z0-9_]{1,32}$')
-_PLATFORM_PORT = 6350
 _PLATFORM_TIMEOUT_S = 3.0
 
 
@@ -197,16 +197,6 @@ def _safe_https_url(raw: str | None) -> str | None:
     if parsed.scheme != 'https' or not parsed.netloc:
         return None
     return val
-
-
-def _platform_base() -> str | None:
-    raw = (os.getenv('BIZ_PLATFORM_API_URL') or '').strip()
-    if raw.lower() in ('off', 'none', '0'):
-        return None
-    if raw:
-        return raw.rstrip('/')
-    gw = _hb.default_gateway()
-    return f'http://{gw}:{_PLATFORM_PORT}' if gw else None
 
 
 def _platform_get(base: str, path: str, tenant: str) -> tuple[int, Any]:

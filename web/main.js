@@ -3608,7 +3608,7 @@ connectAiradio();
             _submitBtn: null,
             _contextPreview: null,
 
-            open() {
+            async open() {
                 if (!this._modal) {
                     this._modal      = document.getElementById('issue-report-modal');
                     this._typeEl     = document.getElementById('irm-type');
@@ -3622,7 +3622,10 @@ connectAiradio();
                 // Reset state
                 if (this._descEl) this._descEl.value = '';
                 if (this._statusEl) { this._statusEl.textContent = ''; this._statusEl.className = 'irm-status'; }
-                if (this._submitBtn) this._submitBtn.disabled = false;
+                const notice = document.getElementById('irm-destination');
+                this._destination = null;
+                if (this._submitBtn) this._submitBtn.disabled = true;
+                if (notice) notice.textContent = 'Checking where reports go…';
 
                 // Auto-populate context preview
                 const ctx = this._gatherContext();
@@ -3636,6 +3639,25 @@ connectAiradio();
 
                 this._modal.style.display = 'flex';
                 setTimeout(() => this._descEl?.focus(), 50);
+
+                // An older shell has no disclosure line. It can still save locally.
+                if (!notice) {
+                    this._destination = '';
+                    if (this._submitBtn) this._submitBtn.disabled = false;
+                    return;
+                }
+                let destination = '';
+                try {
+                    const response = await fetch('/api/report-issue', {cache: 'no-store'});
+                    if (response.ok) destination = (await response.json()).destination || '';
+                } catch {
+                    // Without a disclosure the server will keep the report local.
+                }
+                notice.textContent = destination
+                    ? `Your report and page context will be saved here and sent to ${destination}.`
+                    : 'Your report and page context will stay on this server only.';
+                this._destination = destination;
+                if (this._submitBtn) this._submitBtn.disabled = false;
             },
 
             close() {
@@ -3655,6 +3677,7 @@ connectAiradio();
             },
 
             async submit() {
+                if (this._destination == null) return;
                 const description = this._descEl?.value.trim();
                 if (!description) {
                     if (this._statusEl) { this._statusEl.textContent = 'Please describe the issue.'; this._statusEl.className = 'irm-status error'; }
@@ -3672,6 +3695,7 @@ connectAiradio();
                             type: this._typeEl?.value || 'bug',
                             description,
                             context: this._gatherContext(),
+                            destination: this._destination,
                         }),
                     });
                     // Guard: a non-JSON body (e.g. an HTML error/login page) would
@@ -3688,7 +3712,7 @@ connectAiradio();
                         );
                     }
                     if (data.ok) {
-                        if (this._statusEl) { this._statusEl.textContent = '✓ Report submitted. Thank you!'; this._statusEl.className = 'irm-status success'; }
+                        if (this._statusEl) { this._statusEl.textContent = data.message || 'Report submitted.'; this._statusEl.className = 'irm-status success'; }
                         setTimeout(() => this.close(), 1800);
                     } else {
                         throw new Error(data.error || 'Server error');

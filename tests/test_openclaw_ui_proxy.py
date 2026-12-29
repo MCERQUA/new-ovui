@@ -95,6 +95,7 @@ def app():
 def gw(monkeypatch):
     import app.pages.canvas as canvas
     fake = _FakeGateway()
+    monkeypatch.setenv('CLAWDBOT_GATEWAY_URL', 'ws://openclaw:18789')
     monkeypatch.setattr(canvas, "http_requests", fake)
     return fake
 

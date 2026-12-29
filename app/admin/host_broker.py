@@ -1,5 +1,5 @@
 """
-host_broker.py — client for the host provisioning broker (:5200), SEC-059.
+host_broker.py — client for the host provisioning broker, SEC-059.
 
 In hosted deployments each tenant's OpenVoiceUI runs in a container. Two things it used to do by
 holding the host's docker.sock (root-equivalent on the host):
@@ -16,6 +16,7 @@ The broker runs exactly the commands the container used to run; the container ho
 docker capability at all.
 
 Flags (read per call, so a recreate with a new env_file flips them):
+  PROVISION_SERVICE_URL       explicit service base URL for broker requests
   RESTART_VIA_BROKER=1        use the broker for restarts + the vision queue
   VAULT_RESTART_VIA_DOCKER=1  keep the legacy in-container docker subprocess path
                               (explicit opt-in for installations that mount a socket)
@@ -29,7 +30,6 @@ Nothing here fails silently: an unreachable broker, a 403, a 503 all log at ERRO
 return False / raise BrokerError to the caller, who must report that the action did not
 happen (a credential save that did not restart the agent is not "saved").
 """
-import ipaddress
 import logging
 import os
 import re
@@ -44,7 +44,7 @@ _CLIENTS_DIR = Path(os.getenv("JAMBOT_CLIENTS_DIR", "").strip()
                     or os.getenv("OVU_CLIENTS_ROOT", "").strip()
                     or "/nonexistent-ovu-clients-root")
 TOKEN_NAME = ".sec059-broker-token"
-DEFAULT_PORT = "5200"
+PROVISION_NOT_SETUP = "Provisioning is not set up. Set PROVISION_SERVICE_URL to your provisioning server."
 VISION_LANE_NAME = "vision"
 
 
@@ -109,28 +109,14 @@ def via_broker() -> bool:
 # ---------------------------------------------------------------------------
 # where is the broker, who am I
 # ---------------------------------------------------------------------------
-def default_gateway() -> Optional[str]:
-    """The container's default route gateway, from /proc/net/route, resolved at call
-    time (the per-tenant bridge gateway is where the broker answers; never 172.17.0.1)."""
-    try:
-        with open("/proc/net/route") as f:
-            next(f)
-            for line in f:
-                fields = line.split()
-                if len(fields) > 2 and fields[1] == "00000000":
-                    h = fields[2]
-                    ip = f"{int(h[6:8], 16)}.{int(h[4:6], 16)}.{int(h[2:4], 16)}.{int(h[0:2], 16)}"
-                    ipaddress.ip_address(ip)
-                    return ip
-    except (OSError, ValueError, StopIteration):
-        pass
-    return None
-
-
 def broker_url() -> str:
-    port = os.getenv("PROVISION_SERVICE_PORT", DEFAULT_PORT)
-    host = os.getenv("PROVISION_SERVICE_HOST", "").strip() or default_gateway() or "172.17.0.1"
-    return f"http://{host}:{port}"
+    """Require an explicit base URL or both parts of the legacy address."""
+    url = os.getenv("PROVISION_SERVICE_URL")
+    if url is not None:
+        return url.strip().rstrip("/")
+    host = os.getenv("PROVISION_SERVICE_HOST", "").strip()
+    port = os.getenv("PROVISION_SERVICE_PORT", "").strip()
+    return f"http://{host}:{port}" if host and port else ""
 
 
 _RUNTIME_VAULT_DIR = Path(os.getenv("SEC059_RUNTIME_VAULT_DIR", "/app/runtime/vault"))
@@ -171,7 +157,10 @@ def auth_headers(tenant: str) -> dict:
 # operations
 # ---------------------------------------------------------------------------
 def _post(tenant: str, path: str, body: dict, timeout: float) -> dict:
-    url = f"{broker_url()}{path}"
+    base = broker_url()
+    if not base:
+        raise BrokerError(PROVISION_NOT_SETUP, status=503)
+    url = f"{base}{path}"
     try:
         resp = requests.post(url, json=body, headers=auth_headers(tenant), timeout=timeout)
     except requests.ReadTimeout as exc:

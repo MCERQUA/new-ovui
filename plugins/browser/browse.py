@@ -1,11 +1,11 @@
 """
 plugins/browser/browse.py — OpenVoiceUI ↔ co-browsing service bridge (issue #154, Phase 2).
 
-Thin proxy from OVU to the shared `jambot-browse` container (Phase 1). Three roles:
+Thin proxy from OVU to an optional co-browsing container. Three roles:
 
   1. HTTP proxy for the agent + frontend: /api/browse/start|action|stop|screenshot|dom|status
      — injects THIS tenant (the browser client never picks its own tenant) and
-     this tenant's service key, and forwards to http://jambot-browse:8712.
+     this tenant's service key, and forwards to the configured BROWSE_SERVICE_URL.
   2. Serves the viewer canvas page at /browse-viewer (plugins/browser/pages/browse-viewer.html).
   3. Keeps the per-process "latest browse state" (url/title/dom digest) so the
      conversation route can inject a compact [BROWSE_STATE: …] into the agent's next
@@ -37,9 +37,18 @@ logger = logging.getLogger(__name__)
 
 browse_bp = Blueprint("browse", __name__)
 
-BROWSE_SERVICE_URL = os.getenv("BROWSE_SERVICE_URL", "http://jambot-browse:8712").rstrip("/")
+BROWSE_SERVICE_URL = os.getenv("BROWSE_SERVICE_URL", "").strip().rstrip("/")
 BROWSE_SERVICE_KEY = os.getenv("BROWSE_SERVICE_KEY", "").strip()
 _TIMEOUT = float(os.getenv("BROWSE_PROXY_TIMEOUT_S", "45"))
+
+
+SETUP_MESSAGE = "Co-browsing is not set up. Set BROWSE_SERVICE_URL to your browser service."
+
+
+@browse_bp.before_request
+def _require_service():
+    if not BROWSE_SERVICE_URL and request.path.startswith("/api/browse/"):
+        return jsonify(error=SETUP_MESSAGE), 503
 
 
 def _tenant() -> str:
@@ -59,6 +68,8 @@ def stream_upstream():
 
     The key travels in the X-Browse-Key header, never in the URL: the URL ends up
     in access and proxy logs. Headers is None when no key is configured."""
+    if not BROWSE_SERVICE_URL:
+        return None
     tenant = _tenant()
     ws_base = BROWSE_SERVICE_URL.replace("http://", "ws://", 1).replace("https://", "wss://", 1)
     url = f"{ws_base}/session/stream?{urlencode({'tenant': tenant})}"
@@ -99,7 +110,7 @@ def get_browse_state() -> dict | None:
     only while a session is active. Self-heals: if the service reports no
     session, the marker is cleared.
     """
-    if not _MARKER.exists():
+    if not BROWSE_SERVICE_URL or not _MARKER.exists():
         return None
     try:
         r = requests.get(

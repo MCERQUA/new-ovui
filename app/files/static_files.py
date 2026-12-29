@@ -282,11 +282,14 @@ def _call_skill_runner(path: Path, original_name: str) -> str | None:
     Returns extracted text on success, None if the service is unavailable.
     Falls back gracefully so local extractors can take over.
     """
+    base = os.getenv('SKILL_RUNNER_URL', '').strip().rstrip('/')
+    if not base:
+        return None
     try:
         import requests
         with Anchored(UPLOADS_DIR, path).open('rb') as fh:
             resp = requests.post(
-                'http://skill-runner:8900/extract',
+                f'{base}/extract',
                 files={'file': (original_name, fh)},
                 data={'filename': original_name},
                 timeout=30,

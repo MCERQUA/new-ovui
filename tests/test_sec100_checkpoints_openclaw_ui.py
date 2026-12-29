@@ -171,6 +171,7 @@ def gateway(monkeypatch):
                 return f
             raise AttributeError(name)
 
+    monkeypatch.setenv('CLAWDBOT_GATEWAY_URL', 'ws://openclaw:18789')
     monkeypatch.setattr(canvas, 'http_requests', _Fake())
     return calls
 

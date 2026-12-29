@@ -2,7 +2,7 @@
 SEC-059: container restart + vision queue via the host broker, with requests MOCKED.
 
 Nothing here touches docker, the network, or <clients-root>: the token path is redirected
-with SEC059_TOKEN_FILE, the broker host with PROVISION_SERVICE_HOST, and every HTTP call
+with SEC059_TOKEN_FILE, the broker host with PROVISION_SERVICE_URL, and every HTTP call
 goes through a FakeHTTP installed over app.admin.host_broker.requests.
 """
 import json
@@ -58,7 +58,7 @@ def broker(monkeypatch, tmp_path):
     tok = tmp_path / ".sec059-broker-token"
     tok.write_text(TOKEN + "\n")
     monkeypatch.setenv("SEC059_TOKEN_FILE", str(tok))
-    monkeypatch.setenv("PROVISION_SERVICE_HOST", "10.99.0.1")
+    monkeypatch.setenv("PROVISION_SERVICE_URL", "http://10.99.0.1:5200")
     monkeypatch.setenv("RESTART_VIA_BROKER", "1")
     monkeypatch.delenv("VAULT_RESTART_VIA_DOCKER", raising=False)
     fake = FakeHTTP()
@@ -87,12 +87,17 @@ def test_token_read_per_call_and_absent_token_sends_no_header(broker):
     assert hb.auth_headers(TENANT) == {}                      # the broker will answer 503, loudly
 
 
-def test_broker_url_prefers_env_then_default_route(monkeypatch):
+def test_broker_url_needs_explicit_service_or_complete_legacy_pair(monkeypatch):
+    monkeypatch.delenv("PROVISION_SERVICE_URL", raising=False)
+    monkeypatch.delenv("PROVISION_SERVICE_PORT", raising=False)
     monkeypatch.setenv("PROVISION_SERVICE_HOST", "10.1.2.3")
-    assert hb.broker_url() == "http://10.1.2.3:5200"
-    monkeypatch.delenv("PROVISION_SERVICE_HOST")
-    monkeypatch.setattr(hb, "default_gateway", lambda: "10.40.176.1")
-    assert hb.broker_url() == "http://10.40.176.1:5200"
+    assert not hb.broker_url()
+    monkeypatch.setenv("PROVISION_SERVICE_PORT", "8765")
+    assert hb.broker_url() == "http://10.1.2.3:8765"
+    monkeypatch.setenv("PROVISION_SERVICE_URL", "https://provision.example.org/")
+    assert hb.broker_url() == "https://provision.example.org"
+    monkeypatch.setenv("PROVISION_SERVICE_URL", " ")
+    assert not hb.broker_url()
 
 
 def test_safe_subject_is_filename_safe():
@@ -313,6 +318,7 @@ def test_read_timeout_on_openclaw_restart_is_unknown_not_failure(monkeypatch, ca
     import requests
     from app.admin import host_broker
     from app.keys import vault
+    monkeypatch.setenv("PROVISION_SERVICE_URL", "https://provision.example.org")
     monkeypatch.setattr(host_broker, "tenant_token", lambda t: "x" * 64)
     def boom(*a, **k):
         raise requests.ReadTimeout("read timed out")
@@ -329,6 +335,7 @@ def test_connect_failure_on_openclaw_restart_still_says_did_not_happen(monkeypat
     import requests
     from app.admin import host_broker
     from app.keys import vault
+    monkeypatch.setenv("PROVISION_SERVICE_URL", "https://provision.example.org")
     monkeypatch.setattr(host_broker, "tenant_token", lambda t: "x" * 64)
     def boom(*a, **k):
         raise requests.ConnectionError("refused")

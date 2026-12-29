@@ -72,41 +72,26 @@ _whisper_model = None
 
 
 def get_whisper_model():
-    """LEGACY in-process Whisper. Only used if the shared STT service is absent.
-
-    Prefer the shared jambot-parakeet service (see local_stt below): the model is
-    ~680MB and baking it into every one of 24+ OVU containers would be wasteful
-    on a memory-constrained box. faster-whisper is also NOT installed by default
-    (commented out in requirements.txt), so this path normally raises.
-    """
+    """Load the optional in-process engine when Parakeet is unavailable."""
     global _whisper_model
     if _whisper_model is None:
-        try:
-            from faster_whisper import WhisperModel
-        except ImportError:
-            raise ImportError(
-                "Local STT requires either the shared jambot-parakeet service "
-                "(preferred — set PARAKEET_STT_URL) or faster-whisper installed "
-                "in this container."
-            )
+        from faster_whisper import WhisperModel
         logger.info("Loading Faster-Whisper model (first STT request)...")
         _whisper_model = WhisperModel("tiny", device="cpu", compute_type="float32")
         logger.info("Faster-Whisper model ready.")
     return _whisper_model
 
 
-# Shared on-box STT (NVIDIA Parakeet TDT 0.6B v3) on the jambot-shared network.
-# Free, keyless, audio never leaves the server. See deploy/parakeet-stt/.
-PARAKEET_STT_URL = os.getenv("PARAKEET_STT_URL", "http://jambot-parakeet:8770")
-
-
 def _parakeet_transcribe(audio_bytes, filename="audio.webm", timeout=180):
     """POST to the shared STT service. Returns transcript str, or None if the
     service is unreachable so the caller can fall back rather than fail."""
     import requests
+    url = parakeet_url()
+    if not url:
+        return None
     try:
         r = requests.post(
-            f"{PARAKEET_STT_URL}/transcribe",
+            f"{url}/transcribe",
             files={"audio": (filename, audio_bytes)},
             timeout=timeout,
         )
@@ -267,7 +252,7 @@ app.register_blueprint(vault_bp)
 from app.people.identity_routes import identity_bp
 app.register_blueprint(identity_bp)
 
-from app.admin.services import services_bp
+from app.admin.services import parakeet_url, services_bp
 app.register_blueprint(services_bp)
 
 from app.connect.mcp_connectors import mcp_connectors_bp
@@ -703,21 +688,14 @@ def preview_update():
 
 @app.route("/api/version/update", methods=["POST"])
 def trigger_update():
-    """Update the app to the latest version.
-
-    Tries three strategies in order:
-    1. Intelligent self-update (analyses diffs, detects agent, backs up,
-       verifies) — works for native/Pinokio/dev/Docker installs with .git
-    2. Host update service (JamBot / managed Docker hosting)
-    3. Returns instructions as last resort
-    """
+    """Update a Git checkout or explain how to rebuild an installed image."""
     # Check if already current
     latest = _get_latest_release_info()
     current = _VERSION_INFO.get("commit", "unknown")
     if latest and current != "unknown" and latest["sha"].startswith(current):
         return jsonify({"status": "current", "message": "Already up to date"})
 
-    # Strategy 1: Intelligent self-update if this is a git repo
+    # Only a Git checkout can self-update.
     app_dir = Path(__file__).parent.parent
     if (app_dir / ".git").is_dir():
         result = _self_update()
@@ -750,18 +728,6 @@ def trigger_update():
                 "method": result.get("method", "unknown"),
             }), 500
 
-    # Strategy 2: Host update service (JamBot / managed Docker)
-    client_name = os.environ.get("CLIENT_NAME", "").strip()
-    if client_name:
-        for host in ["host.docker.internal", "172.17.0.1"]:
-            try:
-                r = requests.post(f"http://{host}:5199/update/{client_name}", timeout=5)
-                if r.status_code == 200:
-                    return jsonify({"status": "updating", "message": "Updating — your system will restart in a moment"})
-            except Exception:
-                pass
-
-    # Strategy 3: Manual — shouldn't happen often
     return jsonify({"status": "manual", "message": "Pull the latest version and rebuild to update"})
 
 
@@ -1230,27 +1196,26 @@ def deepgram_stt():
 
 @app.route("/api/stt/local", methods=["POST"])
 def local_stt():
-    """Transcribe audio using local Faster-Whisper with Silero VAD.
-
-    Requires faster-whisper and ffmpeg. Uses the 'tiny' model to keep
-    memory usage low.
-    """
+    """Use the configured speech service, then try in-process Faster-Whisper."""
     if "audio" not in request.files:
         return jsonify({"error": "No audio file provided"}), 400
 
     audio_file = request.files["audio"]
     audio_bytes = audio_file.read()
 
-    # PREFERRED PATH: the shared jambot-parakeet service. One ~680MB model for
-    # the whole fleet instead of a copy per OVU container, and it does its own
-    # ffmpeg normalisation. Falls through to the in-process path below only if
-    # the service is unreachable — a missing shared service degrades, it does
-    # not break voice.
     _text = _parakeet_transcribe(audio_bytes, audio_file.filename or "audio.webm")
     if _text is not None:
         # the length only: what people say in a call or a room does not belong in the server log
         logger.info("Local STT (parakeet): %d characters", len(_text))
         return jsonify({"transcript": _text, "success": True, "engine": "parakeet-tdt-0.6b-v3"})
+
+    try:
+        model = get_whisper_model()
+    except ImportError:
+        return jsonify({"error": "Local speech is not set up. Set PARAKEET_STT_URL or install faster-whisper."}), 503
+    except Exception:
+        logger.exception("Local speech model failed to load")
+        return jsonify({"error": "Speech-to-text failed"}), 500
 
     with tempfile.NamedTemporaryFile(suffix=".webm", delete=False) as tmp:
         tmp.write(audio_bytes)
@@ -1270,7 +1235,7 @@ def local_stt():
             logger.warning(f"FFmpeg conversion failed, transcribing original: {result.stderr.decode()}")
             wav_path = tmp_path
 
-        segments, info = get_whisper_model().transcribe(
+        segments, info = model.transcribe(
             wav_path,
             language="en",
             vad_filter=True,
@@ -2413,10 +2378,20 @@ def xai_realtime_websocket(ws):
 # Game Library API
 # ---------------------------------------------------------------------------
 # Serves game catalog data to canvas pages (same-origin, no CORS needed).
-# Reads /app/runtime/game-catalog.json (mounted from /mnt/game-drive/catalog.json).
-# Falls back to HTTP proxy at host:6360 if file not mounted.
+# Prefer a mounted catalog. Only use HTTP if a server was explicitly configured.
 _GAME_CATALOG_PATH = os.getenv("GAME_CATALOG_PATH", "/app/runtime/game-catalog.json")
-_GAME_SERVER_URL = os.getenv("GAME_SERVER_URL", "http://172.19.0.1:6360")
+
+
+def _game_server(endpoint, params=None):
+    url = os.getenv("GAME_SERVER_URL", "").strip().rstrip("/")
+    if not url:
+        return jsonify({"error": "Game library is not set up. Mount a catalog or set GAME_SERVER_URL."}), 503
+    try:
+        r = requests.get(f"{url}/api/{endpoint}", params=params, timeout=10)
+        return Response(r.content, status=r.status_code, mimetype="application/json")
+    except requests.RequestException:
+        return jsonify({"error": "Game server unreachable"}), 502
+
 
 def _open_trusted_catalog(path):
     """The mounted catalog file (a host bind mount, not agent-writable)."""
@@ -2455,12 +2430,7 @@ def games_api():
                      search in g.get("title", "").lower() or
                      search in g.get("description", "").lower()]
         return jsonify(games)
-    try:
-        import requests as _req
-        r = _req.get(f"{_GAME_SERVER_URL}/api/games", params=dict(request.args), timeout=10)
-        return Response(r.content, status=r.status_code, mimetype="application/json")
-    except Exception as e:
-        return jsonify({"error": f"Game server unreachable: {e}"}), 502
+    return _game_server("games", dict(request.args))
 
 @app.route("/api/games/stats", methods=["GET"])
 def games_stats_api():
@@ -2480,12 +2450,7 @@ def games_stats_api():
         return jsonify({"total": total, "downloaded": downloaded,
                         "pending": pending, "failed": failed,
                         "bySystem": by_system, "byGenre": by_genre})
-    try:
-        import requests as _req
-        r = _req.get(f"{_GAME_SERVER_URL}/api/stats", timeout=10)
-        return Response(r.content, status=r.status_code, mimetype="application/json")
-    except Exception as e:
-        return jsonify({"error": f"Game server unreachable: {e}"}), 502
+    return _game_server("stats")
 
 @app.route("/api/games/systems", methods=["GET"])
 def games_systems_api():
@@ -2493,12 +2458,7 @@ def games_systems_api():
     if catalog is not None:
         systems = sorted(set(g.get("system", "") for g in catalog if g.get("system")))
         return jsonify(systems)
-    try:
-        import requests as _req
-        r = _req.get(f"{_GAME_SERVER_URL}/api/systems", timeout=10)
-        return Response(r.content, status=r.status_code, mimetype="application/json")
-    except Exception as e:
-        return jsonify({"error": f"Game server unreachable: {e}"}), 502
+    return _game_server("systems")
 
 
 # ---------------------------------------------------------------------------

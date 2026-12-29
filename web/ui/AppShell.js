@@ -574,6 +574,7 @@ return `
                     <span class="irm-context-label">Auto-attached:</span>
                     <span class="irm-context-value" id="irm-context-preview"></span>
                 </div>
+                <div class="irm-status" id="irm-destination" aria-live="polite"></div>
             </div>
             <div class="irm-footer">
                 <span class="irm-status" id="irm-status"></span>

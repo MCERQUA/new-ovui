@@ -1931,7 +1931,20 @@ def website_dev_proxy(path=''):
 # (cookies, service-worker scope, site-data wipes, isolation/CSP policy) on the
 # tenant origin, and (3) never register a service worker other than the Control
 # UI's own ./sw.js, whose scope then stays inside /openclaw-ui/.
-_OPENCLAW_UI_UPSTREAM = 'http://openclaw:18789'
+def _openclaw_ui_origin():
+    """Use the optional gateway service configured by the OpenClaw Compose add-on."""
+    from urllib.parse import urlsplit
+    try:
+        url = urlsplit(os.getenv('CLAWDBOT_GATEWAY_URL', '').strip())
+        scheme = {'ws': 'http', 'wss': 'https'}.get(url.scheme)
+        if scheme and url.hostname and url.username is None and not url.query and not url.fragment and url.path in ('', '/'):
+            return f'{scheme}://{url.netloc}'
+    except ValueError:
+        pass
+    return ''
+
+
+
 _OPENCLAW_UI_PREFIX = '/openclaw-ui/'
 
 # Response headers relayed from the gateway. Everything else is dropped, so a
@@ -1984,12 +1997,15 @@ def _openclaw_ui_target(path: str) -> str | None:
     if any(seg in ('.', '..') for seg in path.split('/')):
         return None
 
-    target = _OPENCLAW_UI_UPSTREAM + _OPENCLAW_UI_PREFIX + quote(path, safe=_OPENCLAW_UI_PATH_SAFE)
+    origin = _openclaw_ui_origin()
+    if not origin:
+        return None
+    target = origin + _OPENCLAW_UI_PREFIX + quote(path, safe=_OPENCLAW_UI_PATH_SAFE)
 
     # Belt and braces: the URL as an HTTP client will normalise it must still
     # sit under the prefix on the gateway host.
     parts = urlsplit(target)
-    if parts.netloc != urlsplit(_OPENCLAW_UI_UPSTREAM).netloc or parts.query or parts.fragment:
+    if parts.netloc != urlsplit(origin).netloc or parts.query or parts.fragment:
         return None
     norm = posixpath.normpath(unquote(parts.path))
     if not (norm + '/').startswith(_OPENCLAW_UI_PREFIX):
@@ -2044,13 +2060,15 @@ def openclaw_ui_proxy(path=''):
     operator-scope part (gateway RPC) is the /openclaw-ui WebSocket in
     server.py, which is admin-gated; this HTTP path takes the normal auth gate.
     The gateway runs agent-controllable code (see the block comment above
-    _OPENCLAW_UI_UPSTREAM), so the proxy is also confined to the prefix, relays
+    the configured gateway), so the proxy is also confined to the prefix, relays
     only allowlisted headers, and never follows upstream redirects.
     """
     from app.plugins.plugins import get_hook
     if get_hook('admin_gateway_rpc') is None:
         return 'this add-on is not installed', 404
 
+    if not _openclaw_ui_origin():
+        return 'OpenClaw UI is not set up. Set CLAWDBOT_GATEWAY_URL.', 503
     target_url = _openclaw_ui_target(path)
     if target_url is None:
         logger.warning('OpenClaw UI proxy: refused path %r', path[:200] if isinstance(path, str) else path)

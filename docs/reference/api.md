@@ -1374,7 +1374,11 @@ Control the refactor automation: pause, resume, or skip a task.
 
 ## Report Issue
 
-User-submitted bug and feedback reports. Reports are saved locally and optionally forwarded to the public feedback service.
+User-submitted bug and feedback reports. Reports stay on this server by default. To offer forwarding, set `ISSUE_REPORT_URL` to the complete HTTP or HTTPS endpoint.
+
+### GET /api/report-issue
+
+Returns the origin to show before sending the report and its page context, for example `{"destination":"https://feedback.example.org"}`. An empty destination means local storage only.
 
 ### POST /api/report-issue
 
@@ -1387,8 +1391,9 @@ Save an issue report.
 | `type` | string | no | Issue type (max 50 chars, default: `other`) |
 | `description` | string | yes | Description (max 2000 chars) |
 | `context` | object | no | Additional context |
+| `destination` | string | no | Origin displayed by the form. Omitted or changed origins keep reports local. |
 
-**Response:** `{ "ok": true, "saved": "2026-03-29_14-30-00_bug.json" }`
+The response contains `ok`, the `saved` filename and a `message` describing delivery. If local storage fails, the server returns HTTP 500 without forwarding.
 
 ### GET /api/report-issues
 

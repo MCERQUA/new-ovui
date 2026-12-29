@@ -9,11 +9,10 @@ anything happened there, and a verdict the tile can colour without doing arithme
 Two kinds of section:
   * local: read from this tenant's own business.db (the jail cell): customers, jobs, money,
     team, inventory. Counts are computed by the server over every record (never a page of rows).
-  * read-through: leads, SEO and ads live in the platform service (:6350, the same one JamDash's
-    fixture keys point at). The container calls it on its own bridge gateway; that service binds
-    the caller to its tenant by source address and refuses any other tenant (403). We send the
-    store's own tenant, never anything from the request. If it cannot be reached, the section is
-    verdict unknown with a plain reason: never a guessed or cached-forever number.
+  * read-through: set BIZ_PLATFORM_API_URL to read leads, SEO and ads from a trusted platform
+    service. It must bind the calling installation to its own tenant and refuse requests for
+    other tenants. We send the store's own tenant. When disconnected, each section shows
+    an unknown verdict and the reason.
 
 ads (added 2026-11-30): the platform ads store (/api/ads/v1, filled only by the host's read-only collector for the
 tenants in the host's ads registry). state empty = no ad account feeds this business (never zeros); the 30-day sums
@@ -56,7 +55,6 @@ ADS_STALE_DAYS = 2            # the collector runs daily; older than this = warn
 ADS_READ_LIMIT = 5000         # /api/ads/v1 MAX_READ_LIMIT
 OVERDUE_BAD_DAYS = 30
 
-PLATFORM_PORT = 6350
 PLATFORM_TIMEOUT_S = 3.0
 PLATFORM_CACHE_S = 30.0
 _cache_lock = threading.Lock()
@@ -295,19 +293,9 @@ LOCAL = (('customers', _customers), ('jobs', _jobs), ('money', _money), ('team',
 
 # ── read-through sections (the platform service) ─────────────────────────────
 def platform_base():
-    """Where the platform service answers for this container, or None when it is switched off.
-
-    BIZ_PLATFORM_API_URL overrides (tests, a non-docker install); 'off' disables. Otherwise the
-    container's own default-route gateway (read at call time, never a fixed bridge address).
-    """
-    raw = os.getenv('BIZ_PLATFORM_API_URL', '').strip()
-    if raw.lower() in ('off', 'none', '0'):
-        return None
-    if raw:
-        return raw.rstrip('/')
-    from app.admin.host_broker import default_gateway
-    gw = default_gateway()
-    return f'http://{gw}:{PLATFORM_PORT}' if gw else None
+    """Read the configured platform address, or stay disconnected."""
+    raw = os.getenv('BIZ_PLATFORM_API_URL', '').strip().rstrip('/')
+    return None if raw.lower() in ('', 'off', 'none', '0') else raw
 
 
 class Unreachable(Exception):
@@ -387,7 +375,7 @@ _DOMAIN_LIKE_RE = re.compile(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9
 
 
 def _site_section(base, tenant, seo_domains):
-    """Per-tenant Website section from :6350/api/websites/available + SEO domains.
+    """Per-tenant Website section from /api/websites/available + SEO domains.
 
     Always honest (zero fake green):
       * Published domain(s) in catalog -> state=live, verdict=ok (explicitly notes uptime is not polled)

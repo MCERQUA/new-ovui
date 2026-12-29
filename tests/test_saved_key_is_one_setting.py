@@ -139,6 +139,7 @@ def cut_off(app, monkeypatch, tmp_path):
     token = tmp_path / 'broker-token'
     monkeypatch.setenv('SEC059_TOKEN_FILE', str(token))
     monkeypatch.setenv('PROVISION_SERVICE_HOST', '10.99.0.1')
+    monkeypatch.setenv('PROVISION_SERVICE_PORT', '5200')
     monkeypatch.setattr(vault, '_schedule_container_restart', restarts.append)
 
     class Broker:
