@@ -125,3 +125,11 @@ Brand rights remain with the respective owners. To add a mark, check the provide
 add the path under the directory ID and register its color in `DIRECTORY_MARKS` in `ConnectorsMenu.js`.
 Keep the default initial if the match or permission is uncertain.
 Run `node tests/js/connectors-plus-menu.test.js` to check coverage.
+
+## Housecall Pro offline replay
+
+Run `python3 -m pytest -q tests/test_housecall_replay.py` to replay synthetic
+Get Jobs pages. The reader in `app/connect/housecall_replay.py` lists scheduled
+and in-progress visits by local start date. It checks company and page coverage
+and returns only job ID, start time with offset and status. It makes no network
+requests. Live account access and directory readiness remain unchanged.
