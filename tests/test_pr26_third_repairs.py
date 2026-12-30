@@ -271,3 +271,30 @@ def test_optional_missing_plugin_consumer_is_silent_when_delivered_elsewhere(tmp
     entry = vault.read_vault("acme")["credentials"]["demo"]
     assert "not_delivered" not in entry
     assert "DEMO_KEY=made-up-value" in (clients / "acme" / "compose" / ".env").read_text()
+
+
+@pytest.mark.parametrize("installed, expected", [(True, ["my-addon"]), (False, [])])
+def test_installed_addon_the_helper_does_not_know_is_told_though_the_app_got_the_key(
+        tmp_path, monkeypatch, installed, expected):
+    from app.plugins import plugins
+
+    monkeypatch.setattr(plugins, "_registry", {})
+    consumers = {"openvoiceui": {"type": "env_file"}, "my-addon": {"type": "env_file"}}
+    vault, clients = _vault_paths(tmp_path, monkeypatch, [{
+        "id": "demo",
+        "name": "Demo",
+        "type": "api_key",
+        "env_var": "DEMO_KEY",
+        "consumers": consumers,
+    }])
+    named = [{"id": "demo", "extend": True, "consumers": {"my-addon": {"type": "env_file"}}, "_plugin_id": "my-addon"}]
+    monkeypatch.setattr(vault, "get_plugin_credentials", lambda *a, **k: named if installed else [])
+    monkeypatch.setattr(vault, "_sync_to_plugin_via_provision_service", lambda *a, **k: None)
+    (clients / "acme" / "compose" / ".env").write_text("A=1\n")
+    vault.ensure_vault("acme")
+
+    vault.set_credential("acme", "demo", value="made-up-value-123")
+
+    assert "DEMO_KEY=" in (clients / "acme" / "compose" / ".env").read_text()
+    entry = vault.read_vault("acme")["credentials"]["demo"]
+    assert sorted(entry.get("not_delivered", {})) == expected

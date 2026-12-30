@@ -1884,7 +1884,8 @@ def sync_credential(username: str, cred_id: str,
                         logger.info(
                             f"Synced {cred_id} → {plugin_id}-{username} via provision service"
                         )
-                    elif pushed is not None:
+                    elif pushed is not None or _named_by_installed_plugin(consumer_name):
+                        # No, or: not known, though an installed plugin names it (installed and broken).
                         missed[plugin_id] = names
                     else:
                         optional_missing.append(plugin_id)
