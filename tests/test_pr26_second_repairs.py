@@ -278,12 +278,15 @@ def test_extension_without_base_does_not_create_provider_keys(tmp_path, monkeypa
     assert {"minimax", "anthropic", "zai", "huggingface", "kimi", "dataforseo"} <= creds
 
 
-def test_bundled_active_addon_does_not_make_404_look_delivered(tmp_path, monkeypatch):
-    from app.plugins import plugins
+def test_bundled_404_is_silent_only_when_no_active_plugin_asks_for_the_key(tmp_path, monkeypatch):
+    from app.plugins import hooks, plugins
 
+    # Half one: the active bundled add-on does not declare demo_plug, so hermes
+    # is an optional default consumer; silence is right for this 404.
     manifest = json.loads((REPO / "plugins" / "hermes-agent" / "plugin.json").read_text())
     manifest = {**manifest, "_status": "active"}
     monkeypatch.setattr(plugins, "_registry", {manifest["id"]: manifest})
+    monkeypatch.setattr(hooks, "get_key_destinations", lambda: [])
     vault, _clients = _vault_paths(tmp_path, monkeypatch, [{
         "id": "demo_plug",
         "name": "Demo plug",
@@ -297,3 +300,30 @@ def test_bundled_active_addon_does_not_make_404_look_delivered(tmp_path, monkeyp
     entry = vault.read_vault("acme")["credentials"]["demo_plug"]
     assert "not_delivered" not in entry
     assert vault.not_active_answer("acme", "demo_plug") is None
+
+    # Half two: when an active bundled plugin itself defines the key and is its
+    # only env_file consumer, a 404 with no other delivery must say not delivered.
+    second = tmp_path / "active-plugin-asks"
+    second.mkdir()
+    active = {
+        "id": "demo-addon",
+        "name": "Demo add-on",
+        "_status": "active",
+        "credentials": [{
+            "id": "demo",
+            "name": "Demo",
+            "type": "api_key",
+            "env_var": "DEMO_KEY",
+            "consumers": {"demo-addon": {"type": "env_file"}},
+        }],
+    }
+    monkeypatch.setattr(plugins, "_registry", {active["id"]: active})
+    vault, _clients = _vault_paths(second, monkeypatch, [])
+    monkeypatch.setattr(vault, "_sync_to_plugin_via_provision_service", lambda *a: None)
+    vault.ensure_vault("acme")
+    vault.set_credential("acme", "demo", value="made-up-value")
+    entry = vault.read_vault("acme")["credentials"]["demo"]
+    assert "demo-addon" in entry.get("not_delivered", {})
+    answer = vault.not_active_answer("acme", "demo")
+    assert answer and answer["active"] is False
+    assert answer["not_delivered"] == ["demo-addon"]

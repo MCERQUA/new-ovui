@@ -314,7 +314,8 @@ def update_credential(cred_id):
     """
     from app.keys.vault import (
         set_credential, get_catalog_credential, get_merged_catalog,
-        saves_as_one_setting, set_model_selection, ensure_vault, save_state, read_vault, NOT_ONE_SETTING
+        saves_as_one_setting, set_model_selection, ensure_vault, save_state, read_vault,
+        read_key_destination_snapshot, NOT_ONE_SETTING
     )
     username = _get_username()
     ensure_vault(username)
@@ -372,14 +373,16 @@ def update_credential(cred_id):
             fields = check['fields']
             validation = check['record']
 
+    destinations = read_key_destination_snapshot()
     to_restart = set_credential(username, cred_id, value=value, fields=fields,
-                                validation=validation)
+                                validation=validation, destinations=destinations)
     extra = {}
     if check is not None:
         extra = {'verdict': check['verdict'], 'verdict_message': check['message'],
                  'note': check.get('note', '')}
 
-    pending = save_state(cred_id, read_vault(username).get('credentials', {}).get(cred_id), to_restart)
+    pending = save_state(cred_id, read_vault(username).get('credentials', {}).get(cred_id), to_restart,
+                         destinations=destinations)
     if pending:
         return jsonify({'ok': True, **extra, **pending, 'restarting': sorted(to_restart),
                         'eta_seconds': 15 if to_restart else 0})

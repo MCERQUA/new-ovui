@@ -757,24 +757,31 @@ def get_merged_catalog() -> list[dict]:
     platform = [copy.deepcopy(c) for c in get_platform_catalog()]
     by_id = {c['id']: c for c in platform}
 
-    for pcred in get_plugin_credentials():
+    plugin_credentials = get_plugin_credentials()
+    bases = [p for p in plugin_credentials if not p.get('extend')]
+    extensions = [p for p in plugin_credentials if p.get('extend')]
+
+    for pcred in bases:
         cred_id = pcred['id']
         source = pcred.get('_plugin_name', pcred.get('_plugin_id', 'plugin'))
-        if pcred.get('extend'):
-            existing = by_id.get(cred_id)
-            if existing is None:
-                # An extension without its base credential has nothing to extend.
-                continue
-            _merge_consumers(existing, pcred.get('consumers', {}), cred_id, source)
-            # Track which plugin added this consumer
-            existing.setdefault('_extended_by', []).append(source)
-        elif cred_id not in by_id:
+        if cred_id not in by_id:
             # New credential from plugin (already a fresh copy)
             by_id[cred_id] = pcred
             platform.append(pcred)
         else:
             # Same ID, not extend — keep true additions, reject conflicts
             _merge_consumers(by_id[cred_id], pcred.get('consumers', {}), cred_id, source)
+
+    for pcred in extensions:
+        cred_id = pcred['id']
+        source = pcred.get('_plugin_name', pcred.get('_plugin_id', 'plugin'))
+        existing = by_id.get(cred_id)
+        if existing is None:
+            # An extension without its base credential has nothing to extend.
+            continue
+        _merge_consumers(existing, pcred.get('consumers', {}), cred_id, source)
+        # Track which plugin added this consumer
+        existing.setdefault('_extended_by', []).append(source)
 
     return platform
 
@@ -849,7 +856,8 @@ def get_credential_fields(username: str, cred_id: str) -> Optional[dict]:
 
 def set_credential(username: str, cred_id: str, value: str = None,
                    fields: dict = None, source: str = 'user',
-                   validation: dict = None, meta: dict = None) -> set[str]:
+                   validation: dict = None, meta: dict = None,
+                   destinations: 'Optional[KeyDestinationSnapshot]' = None) -> set[str]:
     """
     Set a credential value in the vault, then sync to consumers and schedule
     a restart of affected containers so the new env values take effect.
@@ -873,6 +881,7 @@ def set_credential(username: str, cred_id: str, value: str = None,
     if not saves_as_one_setting(cred_id, value, fields):
         raise NotOneSetting(NOT_ONE_SETTING)
     cat = next((c for c in get_merged_catalog() if c['id'] == cred_id), None)
+    snapshot = destinations if destinations is not None else read_key_destination_snapshot()
     with _vault_lock(username):
         vault = read_vault(username)
         creds = vault.setdefault('credentials', {})
@@ -881,7 +890,7 @@ def set_credential(username: str, cred_id: str, value: str = None,
         if cat and source != 'platform':
             new_vars = _env_vars_for_credential(cat, value or '', fields or {})
             _take_back(vault, cred_id, entry, new_vars)
-            _note_before(username, cat, entry, new_vars)
+            _note_before(username, cat, entry, new_vars, destinations=snapshot)
         entry['updated'] = _now_iso()
         entry['source'] = source
         entry.pop('host_told', None)     # that was about the save before this one
@@ -907,7 +916,7 @@ def set_credential(username: str, cred_id: str, value: str = None,
 
     # Sync to consumers — this writes env vars to the per-client env files
     # and returns the set of containers that need to be restarted.
-    to_restart = sync_credential(username, cred_id)
+    to_restart = sync_credential(username, cred_id, destinations=snapshot)
     _tell_host_if_not_delivered(username, cred_id)
 
     # Schedule debounced restart so rapid successive writes collapse.
@@ -965,13 +974,99 @@ _CORE_ENV_FILES = {'openvoiceui': '.env'}
 _CORE_PLACES = {'openvoiceui': 'the app'}
 
 
-def _key_destinations() -> list:
-    """Key destination providers registered by installed add-ons."""
+class KeyDestinationSnapshot:
+    """One validated read of the registered key destinations for a save."""
+
+    __slots__ = ('readable', 'destinations', 'approved', 'env_files', 'places',
+                 'consumer_services', 'container_consumers', 'refused_names')
+
+    def __init__(self, readable, destinations, approved, env_files, places,
+                 consumer_services, container_consumers, refused_names):
+        self.readable = readable
+        self.destinations = destinations
+        self.approved = approved
+        self.env_files = env_files
+        self.places = places
+        self.consumer_services = consumer_services
+        self.container_consumers = container_consumers
+        self.refused_names = refused_names
+
+
+def _valid_key_destination(destination) -> Optional[dict]:
+    """A registered destination shape that can be used, else None."""
+    if not isinstance(destination, dict):
+        return None
+    dest_id = destination.get('id')
+    if not isinstance(dest_id, str) or not dest_id.strip():
+        return None
+    for field in ('label', 'env_file', 'service', 'container_name'):
+        if field in destination:
+            value = destination.get(field)
+            if not isinstance(value, str) or not value.strip():
+                return None
+    env_file = destination.get('env_file')
+    if env_file is not None and ('/' in env_file or '..' in env_file or env_file in ('.', '..')):
+        return None
+    if 'model_config' in destination and not isinstance(destination.get('model_config'), dict):
+        return None
+    return dict(destination)
+
+
+def read_key_destination_snapshot() -> KeyDestinationSnapshot:
+    """Read and validate key destinations once; keep 'unreadable' distinct from 'empty'."""
+    destinations = []
     try:
         from app.plugins.hooks import get_key_destinations
-        return list(get_key_destinations())
+        for raw in get_key_destinations():
+            valid = _valid_key_destination(raw)
+            if valid is not None:
+                destinations.append(valid)
+        readable = True
     except Exception:
-        return []
+        destinations = []
+        readable = False
+
+    approved_services = set(_RESTART_SERVICES)
+    approved = []
+    env_files = dict(_CORE_ENV_FILES)
+    places = dict(_CORE_PLACES)
+    consumer_services = {'openvoiceui': 'openvoiceui'}
+    container_consumers = {'openvoiceui': 'openvoiceui'}
+    refused_names = set()
+
+    for destination in destinations:
+        dest_id = destination['id']
+        service = _destination_service(destination)
+        names = []
+        for field in ('id', 'service', 'container_name'):
+            value = destination.get(field)
+            if isinstance(value, str) and value.strip():
+                name = value.strip()
+                if name not in names:
+                    names.append(name)
+        if service in approved_services:
+            approved.append((destination, service))
+            env_file = destination.get('env_file')
+            label = destination.get('label')
+            label = label if isinstance(label, str) and label.strip() else dest_id
+            if isinstance(env_file, str) and env_file:
+                env_files.setdefault(dest_id, env_file)
+            places.setdefault(dest_id, label)
+            consumer_services.setdefault(dest_id, service)
+            container_consumers.setdefault(service, dest_id)
+        else:
+            for name in names:
+                refused_names.add(name)
+
+    return KeyDestinationSnapshot(
+        readable, tuple(destinations), tuple(approved), env_files, places,
+        consumer_services, container_consumers, frozenset(refused_names),
+    )
+
+
+def _key_destinations() -> list:
+    """Key destination providers registered by installed add-ons."""
+    return list(read_key_destination_snapshot().destinations)
 
 
 def _destination_service(destination: dict) -> Optional[str]:
@@ -983,83 +1078,53 @@ def _destination_service(destination: dict) -> Optional[str]:
     return None
 
 
-def _approved_key_destinations() -> list:
+def _approved_key_destinations(snapshot: Optional[KeyDestinationSnapshot] = None) -> list:
     """Registered destinations whose named service is in the operator's list."""
-    approved = set(_RESTART_SERVICES)
-    out = []
-    for destination in _key_destinations():
-        if not isinstance(destination, dict):
-            continue
-        service = _destination_service(destination)
-        if service in approved:
-            out.append((destination, service))
-    return out
+    parsed = snapshot if snapshot is not None else read_key_destination_snapshot()
+    return list(parsed.approved)
 
 
-def _registered_key_destination_ids() -> set:
+def _registered_key_destination_ids(snapshot: Optional[KeyDestinationSnapshot] = None) -> set:
     """Every destination id an add-on registered, approved or refused."""
-    ids = set()
-    for destination in _key_destinations():
-        if not isinstance(destination, dict):
-            continue
-        dest_id = destination.get('id')
-        if isinstance(dest_id, str) and dest_id:
-            ids.add(dest_id)
-    return ids
+    parsed = snapshot if snapshot is not None else read_key_destination_snapshot()
+    return {d['id'] for d in parsed.destinations if isinstance(d.get('id'), str) and d.get('id')}
 
 
-def _env_file_map() -> dict:
-    """Consumer id -> env file name, from core plus approved key destinations."""
-    files = dict(_CORE_ENV_FILES)
-    for destination, _service in _approved_key_destinations():
-        dest_id, env_file = destination.get('id'), destination.get('env_file')
-        if isinstance(dest_id, str) and dest_id and isinstance(env_file, str) and env_file:
-            files.setdefault(dest_id, env_file)
-    return files
+def _env_file_map(snapshot: Optional[KeyDestinationSnapshot] = None) -> dict:
+    """Consumer name -> env file name, from core plus approved key destinations."""
+    parsed = snapshot if snapshot is not None else read_key_destination_snapshot()
+    return dict(parsed.env_files)
 
 
-def _places_map() -> dict:
-    """Consumer id -> the name people see, from core plus approved key destinations."""
-    places = dict(_CORE_PLACES)
-    for destination, _service in _approved_key_destinations():
-        dest_id = destination.get('id')
-        if isinstance(dest_id, str) and dest_id:
-            label = destination.get('label')
-            places.setdefault(dest_id, label if isinstance(label, str) and label.strip() else dest_id)
-    return places
+def _places_map(snapshot: Optional[KeyDestinationSnapshot] = None) -> dict:
+    """Consumer name -> the name people see, from core plus approved key destinations."""
+    parsed = snapshot if snapshot is not None else read_key_destination_snapshot()
+    return dict(parsed.places)
 
 
-def _consumer_service_map() -> dict:
-    """Consumer id -> the approved service name used for its container."""
-    services = {'openvoiceui': 'openvoiceui'}
-    for destination, service in _approved_key_destinations():
-        dest_id = destination.get('id')
-        if isinstance(dest_id, str) and dest_id:
-            services.setdefault(dest_id, service)
-    return services
+def _consumer_service_map(snapshot: Optional[KeyDestinationSnapshot] = None) -> dict:
+    """Consumer name -> the approved service name used for its container."""
+    parsed = snapshot if snapshot is not None else read_key_destination_snapshot()
+    return dict(parsed.consumer_services)
 
 
-def _container_consumer_map() -> dict:
+def _container_consumer_map(snapshot: Optional[KeyDestinationSnapshot] = None) -> dict:
     """Container service prefix -> consumer id, from core plus approved key destinations."""
-    names = {'openvoiceui': 'openvoiceui'}
-    for destination, service in _approved_key_destinations():
-        dest_id = destination.get('id')
-        if isinstance(dest_id, str) and dest_id:
-            names.setdefault(service, dest_id)
-    return names
+    parsed = snapshot if snapshot is not None else read_key_destination_snapshot()
+    return dict(parsed.container_consumers)
 
 
-def _consumer_of_container(container_name: str) -> str:
+def _consumer_of_container(container_name: str, snapshot: Optional[KeyDestinationSnapshot] = None) -> str:
     """Which consumer id a container name belongs to."""
-    names = _container_consumer_map()
+    names = _container_consumer_map(snapshot)
     for prefix in sorted(names, key=len, reverse=True):
         if container_name == prefix or container_name.startswith(prefix + '-'):
             return names[prefix]
     return container_name.split('-', 1)[0]
 
 
-def _env_path(username: str, consumer: str) -> Path:
-    return _CLIENTS_DIR / username / 'compose' / _env_file_map()[consumer]
+def _env_path(username: str, consumer: str, snapshot: Optional[KeyDestinationSnapshot] = None) -> Path:
+    return _CLIENTS_DIR / username / 'compose' / _env_file_map(snapshot)[consumer]
 
 
 def _safe_is_dir(path: Path) -> bool:
@@ -1093,7 +1158,8 @@ def _env_lines(path: Path) -> Optional[dict]:
     return {name.strip(): raw for name, raw in pairs}
 
 
-def _note_before(username: str, cat: dict, entry: dict, new_vars: dict):
+def _note_before(username: str, cat: dict, entry: dict, new_vars: dict,
+                 destinations: Optional[KeyDestinationSnapshot] = None):
     """Before a save: note what each env file says under the names this save is about to write."""
     theirs = entry.get('source') != 'platform'
     old = _env_vars_for_credential(cat, entry.get('value', ''), entry.get('fields') or {})
@@ -1101,10 +1167,11 @@ def _note_before(username: str, cat: dict, entry: dict, new_vars: dict):
         entry.setdefault('platform_saved', {k: entry[k] for k in ('value', 'fields') if k in entry})
     if not _has_saved(entry):
         entry.setdefault('sent_to', [])
-    env_files = _env_file_map()
+    snapshot = destinations if destinations is not None else read_key_destination_snapshot()
+    env_files = snapshot.env_files
     for consumer in (c for c in cat.get('consumers', {}) if c in env_files):
         records = entry.setdefault('env_undo', {}).setdefault(consumer, {})
-        lines = _env_lines(_env_path(username, consumer))
+        lines = _env_lines(_CLIENTS_DIR / username / 'compose' / env_files[consumer])
         for name, new in new_vars.items():
             had = theirs and name in old
             if not (theirs and name in records):      # what the platform wrote is noted afresh
@@ -1717,7 +1784,8 @@ def owner_logins(username: str, status: Optional[list] = None) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 
-def sync_credential(username: str, cred_id: str) -> set[str]:
+def sync_credential(username: str, cred_id: str,
+                    destinations: Optional[KeyDestinationSnapshot] = None) -> set[str]:
     """Push a credential to all its declared consumers. Returns set of
     container names that should be restarted for the new values to apply."""
     catalog = get_merged_catalog()
@@ -1749,13 +1817,14 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
         logger.debug(f"No env vars to sync for {cred_id}")
         return set()
 
+    snapshot = destinations if destinations is not None else read_key_destination_snapshot()
     containers_to_restart: set[str] = set()
     missed: dict = {}           # consumer this value did not reach -> env names and their vault field
     wrote: dict = {}            # env file consumer -> names it now says as saved
     sent: list = []             # add-ons that took it
+    optional_missing: list = [] # env_file consumers the helper said are not installed here
     names = _env_names(cat_entry, env_vars)
-    env_files = _env_file_map()
-    registered_destinations = _registered_key_destination_ids()
+    env_files = snapshot.env_files
     for consumer_name, consumer_cfg in cat_entry.get('consumers', {}).items():
         try:
             if consumer_name in env_files:
@@ -1773,14 +1842,22 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
                 else:
                     wrote[consumer_name] = {k: _sha(val) for k, val in env_vars.items()}
                 if written:
-                    service = _consumer_service_map().get(consumer_name, consumer_name)
+                    service = snapshot.consumer_services.get(consumer_name, consumer_name)
                     containers_to_restart.add(f'{service}-{username}')
                     logger.info(f"Synced {cred_id} → {env_path.name} ({len(env_vars)} var(s))")
             else:
-                if consumer_name in registered_destinations:
-                    # A registered destination the operator's list refused. It is an env-file
-                    # destination, not a provisioning plugin: report it and never call the
-                    # provisioning helper (which would restart an unapproved service).
+                if not snapshot.readable:
+                    # The destination list could not be read: do not guess that this is a
+                    # plugin and never call the provisioning helper. Say not delivered.
+                    if consumer_cfg.get('type') != 'oauth_token':
+                        missed[consumer_name] = names
+                        logger.info("Key %s not delivered to %s: destinations unreadable", cred_id, consumer_name)
+                    continue
+                if consumer_name in snapshot.refused_names:
+                    # A registered destination the operator's list refused, under its id,
+                    # its service or its container name. It is an env-file destination, not
+                    # a provisioning plugin: report it and never call the provisioning helper
+                    # (which would restart an unapproved service).
                     missed[consumer_name] = names
                     logger.info("Key %s not delivered to refused destination %s", cred_id, consumer_name)
                     continue
@@ -1807,10 +1884,10 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
                         logger.info(
                             f"Synced {cred_id} → {plugin_id}-{username} via provision service"
                         )
-                    # None: the service knows no such plugin for this account. That is "not installed" only when
-                    # no installed plugin names it; else it is installed and broken.
-                    elif pushed is not None or _named_by_installed_plugin(consumer_name):
+                    elif pushed is not None:
                         missed[plugin_id] = names
+                    else:
+                        optional_missing.append(plugin_id)
                 elif consumer_type == 'oauth_token':
                     pass  # OAuth tokens are read directly, no push needed
                 else:
@@ -1819,6 +1896,12 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
             logger.error(f"Sync {cred_id} → {consumer_name} failed: {exc}")
             if consumer_name in env_files or consumer_cfg.get('type') == 'env_file':
                 missed[consumer_name] = names
+
+    # A 404 / no provision service helper answer is silence only for an optional
+    # default consumer that is unused while no active plugin asks for this key.
+    if optional_missing and not wrote and not sent and _active_plugin_asks_for_key(cred_id):
+        for plugin_id in optional_missing:
+            missed[plugin_id] = names
 
     _note_delivery(username, cred_id, saved, missed, wrote, sent)
     return containers_to_restart
@@ -1832,6 +1915,14 @@ NOT_ACTIVE = 'Saved. It is not active yet. Please ask whoever looks after your a
 def _named_by_installed_plugin(consumer: str) -> bool:
     """Only plugins in the runtime folder count as delivered-to; bundled defaults do not."""
     return any(consumer in (c.get('consumers') or {}) for c in get_plugin_credentials(include_bundled=False))
+
+
+def _active_plugin_asks_for_key(cred_id: str) -> bool:
+    """True when an installed add-on (runtime folder or active bundled plugin) declares this key."""
+    try:
+        return any(c.get('id') == cred_id for c in get_plugin_credentials(include_bundled=True))
+    except Exception:
+        return False
 
 
 def _env_names(cat_entry: dict, env_vars: dict) -> dict:
@@ -1904,7 +1995,8 @@ def mark_delivered(username: str, cred_id: str, consumers: list, saved: str) -> 
         return sorted(left)
 
 
-def not_active(entry: dict, restarting=()) -> Optional[dict]:
+def not_active(entry: dict, restarting=(),
+               destinations: Optional[KeyDestinationSnapshot] = None) -> Optional[dict]:
     """What to answer and show while a saved value has not reached every consumer that needs it, else None.
     `restarting`: containers this same save restarts, for a value that arrived in part."""
     missed = (entry or {}).get('not_delivered')
@@ -1912,8 +2004,9 @@ def not_active(entry: dict, restarting=()) -> Optional[dict]:
         return None
     told = bool(entry.get('host_told'))
     message = NOT_ACTIVE_TOLD if told else NOT_ACTIVE
-    places = _places_map()
-    came = sorted({_consumer_of_container(name) for name in restarting} - set(missed))
+    snapshot = destinations if destinations is not None else read_key_destination_snapshot()
+    places = _places_map(snapshot)
+    came = sorted({_consumer_of_container(name, snapshot) for name in restarting} - set(missed))
     if came:
         first = ' and '.join(places.get(c, c) for c in came)
         rest = ' and '.join(sorted(places.get(c, 'one of your add-ons') for c in missed))
@@ -1940,7 +2033,8 @@ def _paste_again(names: list) -> str:
             'without a quote mark at the start.')
 
 
-def save_state(cred_id: str, vault_entry: dict, restarting=(), catalog: Optional[list] = None) -> Optional[dict]:
+def save_state(cred_id: str, vault_entry: dict, restarting=(), catalog: Optional[list] = None,
+               destinations: Optional[KeyDestinationSnapshot] = None) -> Optional[dict]:
     """The one answer to "is what was saved here in use?": None when nothing speaks against it, else what to say.
 
     A sign-in (oauth2) is used through the connector proxy. Every other value reaches a program only through the
@@ -1950,7 +2044,7 @@ def save_state(cred_id: str, vault_entry: dict, restarting=(), catalog: Optional
         cat = next((c for c in (get_merged_catalog() if catalog is None else catalog) if c['id'] == cred_id), None)
         if not cat or (cat.get('type') != 'oauth2' and not cat.get('consumers')):
             return {'saved': True, 'active': False, 'not_delivered': [], 'told_host': False, 'message': STORED_ONLY}
-    pending = not_active(entry, restarting)
+    pending = not_active(entry, restarting, destinations=destinations)
     refused = _refused_fields(cat, entry) if pending and cat else []
     if refused:
         pending['message'] = _paste_again(refused)
@@ -1959,12 +2053,14 @@ def save_state(cred_id: str, vault_entry: dict, restarting=(), catalog: Optional
 
 def not_active_answer(username: str, cred_id: str = None) -> Optional[dict]:
     """save_state for one saved key, or not_active for all of them together."""
+    snapshot = read_key_destination_snapshot()
     creds = read_vault(username).get('credentials', {})
     if cred_id:
-        return save_state(cred_id, creds.get(cred_id))
+        return save_state(cred_id, creds.get(cred_id), destinations=snapshot)
     marked = {i: e for i, e in creds.items() if e.get('not_delivered')}
     pending = not_active({'not_delivered': {c for e in marked.values() for c in e['not_delivered']},
-                          'host_told': all(e.get('host_told') for e in marked.values())})
+                          'host_told': all(e.get('host_told') for e in marked.values())},
+                         destinations=snapshot)
     if not pending:
         return None
     refused = {c['id']: names for c in get_merged_catalog()
