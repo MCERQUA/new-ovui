@@ -4,7 +4,7 @@
 
 **Use:** [voice](features/voice-stt-flow.md) · [pages](features/canvas-system.md) · [desktop](features/desktop-interface.md) ·
 [faces](features/faces.md) · [music](features/music-system.md) · [images](features/image-generation.md) ·
-[connectors](features/one-click-connectors.md) · [admin page](features/admin-dashboard.md)
+[connectors](features/one-click-connectors.md) · [coverage and gaps](features/connector-coverage.md) · [admin page](features/admin-dashboard.md)
 
 **Make it yours:** [profiles](customization/profiles.md) · [themes](customization/themes.md) · [voices](customization/tts-providers.md)
 
