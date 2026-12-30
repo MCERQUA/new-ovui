@@ -14,5 +14,8 @@
     "setup": "register_business_hooks",
     "bind_app": "bind_business_app"
   },
-  "schemas_dir": "schemas"
+  "schemas_dir": "schemas",
+  "requires_plugins": [
+    "social"
+  ]
 }

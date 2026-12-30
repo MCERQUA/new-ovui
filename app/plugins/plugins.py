@@ -218,13 +218,44 @@ def _load_plugin_module(plugin_id: str, plugin_dir: Path, module_ref: str, suffi
     return importlib.import_module(module_ref)
 
 
+def _available_plugin_ids(plugin_dirs) -> set:
+    """Ids of every plugin folder present during this scan (used for requires_plugins)."""
+    available = set()
+    for plugin_dir in plugin_dirs:
+        manifest_path = plugin_dir / "plugin.json"
+        if not manifest_path.is_file():
+            continue
+        try:
+            manifest = json.loads(manifest_path.read_text())
+        except Exception:
+            continue
+        available.add(str(manifest.get("id", plugin_dir.name)))
+    return available
+
+
+def _missing_requirements(manifest: dict, available: set) -> list:
+    """Required plugin ids that are not present in this scan."""
+    required = manifest.get("requires_plugins")
+    if not isinstance(required, list):
+        return []
+    missing = []
+    for req in required:
+        if isinstance(req, str) and req and req not in available and req not in missing:
+            missing.append(req)
+    return missing
+
+
 def _bootstrap_bundled_hooks() -> None:
     """Lazily register stateless hooks from bundled plugins (no Flask app binding)."""
     global _hooks_bootstrapped, _current_plugin_id
     if _hooks_bootstrapped:
         return
     _hooks_bootstrapped = True
-    for root in _scan_plugin_dirs(include_bundled=True):
+    roots = list(_scan_plugin_dirs(include_bundled=True))
+    all_dirs = [plugin_dir for root in roots if root.is_dir()
+                for plugin_dir in sorted(root.iterdir()) if plugin_dir.is_dir()]
+    available = _available_plugin_ids(all_dirs)
+    for root in roots:
         for plugin_dir in sorted(root.iterdir()):
             if not plugin_dir.is_dir():
                 continue
@@ -235,6 +266,11 @@ def _bootstrap_bundled_hooks() -> None:
             previous_plugin = _current_plugin_id
             try:
                 manifest = json.loads(manifest_path.read_text())
+                plugin_id = manifest.get("id", plugin_dir.name)
+                missing = _missing_requirements(manifest, available)
+                if missing:
+                    logger.info("Plugin %s is switched off: it needs %s", plugin_id, ", ".join(missing))
+                    continue
                 hook_cfg = manifest.get("app_hooks")
                 if not isinstance(hook_cfg, dict):
                     continue
@@ -269,7 +305,11 @@ def load_app_hooks(app) -> int:
     seen_ids: set[str] = set()
     failed: Dict[str, str] = {}
     hook_failures = app.extensions.setdefault("plugin_hook_failures", {})
-    for root in _scan_plugin_dirs(include_bundled=True):
+    roots = list(_scan_plugin_dirs(include_bundled=True))
+    all_dirs = [plugin_dir for root in roots if root.is_dir()
+                for plugin_dir in sorted(root.iterdir()) if plugin_dir.is_dir()]
+    available = _available_plugin_ids(all_dirs)
+    for root in roots:
         for plugin_dir in sorted(root.iterdir()):
             if not plugin_dir.is_dir():
                 continue
@@ -282,6 +322,10 @@ def load_app_hooks(app) -> int:
                 manifest = json.loads(manifest_path.read_text())
                 plugin_id = manifest.get("id", plugin_dir.name)
                 if plugin_id in seen_ids:
+                    continue
+                missing = _missing_requirements(manifest, available)
+                if missing:
+                    logger.info("Plugin %s is switched off: it needs %s", plugin_id, ", ".join(missing))
                     continue
                 hook_cfg = manifest.get("app_hooks")
                 if not isinstance(hook_cfg, dict):
@@ -1025,6 +1069,9 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
         if root.is_dir():
             plugin_entries.extend(sorted(root.iterdir()))
 
+    available_plugin_ids = _available_plugin_ids(
+        [d for d in plugin_entries if d.is_dir()]
+    )
     for plugin_dir in plugin_entries:
         if not plugin_dir.is_dir():
             continue
@@ -1038,6 +1085,11 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
             if plugin_id in seen_plugin_ids:
                 continue
             seen_plugin_ids.add(plugin_id)
+            missing = _missing_requirements(manifest, available_plugin_ids)
+            if missing:
+                logger.warning("Plugin %s is switched off: it needs %s",
+                               plugin_id, ", ".join(missing))
+                continue
             manifest["_path"] = str(plugin_dir)
             manifest["_status"] = "active"
 

@@ -16,5 +16,8 @@
       "title": "Post Feed",
       "icon": "document"
     }
+  ],
+  "requires_plugins": [
+    "business"
   ]
 }
