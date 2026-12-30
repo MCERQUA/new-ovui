@@ -1,4 +1,4 @@
-// find-app.test.js: "Search 360 apps" in the connectors menu
+// find-app.test.js: "Browse connectors" in the connectors menu
 //
 //   node tests/js/find-app.test.js
 //
@@ -96,15 +96,38 @@ async function run() {
   await t.ctrl.refresh({ silent: true });
   t.ctrl.openMenu();
   await settle();
-  check('the menu has one search field at "Add a connector"', /Add a connector<\/div><button type="button" class="cm-find-field" data-cm-find="1">.*Search 360 apps/s.test(t.els['cm-popover'].innerHTML), t.els['cm-popover'].innerHTML.slice(0, 600));
+  check('the menu has one search field at "Add a connector"', /Add a connector<\/div><button type="button" class="cm-find-field" data-cm-find="1">.*Browse connectors/s.test(t.els['cm-popover'].innerHTML), t.els['cm-popover'].innerHTML.slice(0, 600));
   check('the list is not loaded until the search is opened', !t.calls.some((c) => c.url === '/api/vault/apps'));
   t.ctrl._handlePopoverClick(click({ 'data-cm-find': '1' }));
   await settle();
   check('pressing it opens the search with the cursor in the field', t.ctrl.finderOpen && t.els['cm-find-input'].focused === true && !t.ctrl.menuOpen);
   check('now it is loaded, once, with the owner\'s session', t.calls.filter((c) => c.url === '/api/vault/apps').length === 1 &&
     t.calls.find((c) => c.url === '/api/vault/apps').headers.Authorization === 'Bearer session');
-  check('empty: a short row of what contractors and agencies use', /Often used/.test(body(t)) && /Housecall Pro/.test(body(t)) && /Jobber/.test(body(t)) &&
-    (body(t).match(/data-cf-app=/g) || []).length === 8);
+  const ids = () => Array.from(body(t).matchAll(/data-cf-app="([^"]+)"/g), m => m[1]);
+  const seen = ids();
+  check('first page contains 24 cards', seen.length === 24);
+  for (let i = 24; i < directory.apps.length; i += 24) {
+    t.ctrl._cfClick(click({ 'data-cf-page': '1' }));
+    seen.push(...ids());
+  }
+  check('every app appears once in directory order', JSON.stringify(seen) === JSON.stringify(directory.apps.map(a => a.id)));
+  check('end of directory', /data-cf-page="1" disabled/.test(body(t)));
+  t.ctrl._cfClick(click({ 'data-cf-page': '-1' }));
+  check('previous page', ids().length === 24);
+  t.ctrl.findType(directory.apps.at(-1).name);
+  check('search reaches last app', ids().includes(directory.apps.at(-1).id));
+  const filter = (field, value) => t.els['cm-finder'].onchange({ target: { getAttribute: () => field, value } });
+  t.ctrl.findType('');
+  filter('availability', 'ready');
+  check('only verified key routes', ids().join() === directory.apps.filter(a => a.state === 'ready').map(a => a.id).join());
+  filter('group', app('Stripe').cat);
+  check('filters intersect', ids().includes('stripe') && !ids().includes('github'));
+  filter('availability', 'connected');
+  check('no false account state', !ids().length && /Clear filters/.test(body(t)));
+  t.ctrl._cfClick(click({ 'data-cf-reset': '1' }));
+  check('clear restores initial page', ids().length === 24);
+  check('only a confirmed row is connected', finder.actionFor(app('Stripe'), {connected:true}, true) === 'connected');
+  check('unverified app is unavailable', finder.actionFor(app('Figma'), null, true) === 'unavailable');
   t.ctrl.closeFinder();
   t.ctrl.openFinder();
   await settle();
@@ -112,11 +135,9 @@ async function run() {
 
   t.ctrl.findType('google');
   const all = names('google').length;
-  check('at most 8 rows and a "Show more"', all > 8 && (body(t).match(/data-cf-app=/g) || []).length === 8 && /data-cf-more/.test(body(t)), String(all));
-  t.ctrl._cfClick(click({ 'data-cf-more': '1' }));
-  check('"Show more" adds the next ones', (body(t).match(/data-cf-app=/g) || []).length === Math.min(16, all));
+  check('search starts on first page', all > 8 && ids().length === Math.min(24, all));
   t.ctrl.findType('invoices');
-  check('a new word starts at 8 again', (body(t).match(/data-cf-app=/g) || []).length === 8);
+  check('a new word starts at page one', ids().length === Math.min(24, names('invoices').length));
 
   let none = setup([{ id: 'quickbooks', name: 'QuickBooks', category: 'Accounting', connected: false, platform_configured: true }], { canCreate: false });
   await none.ctrl.refresh({ silent: true });
@@ -146,7 +167,7 @@ async function run() {
   const builtin = { id: 'quickbooks', name: 'QuickBooks', category: 'Accounting', connected: false, platform_configured: true };
   t = await open([builtin]);
   t.ctrl.findType('quickbooks');
-  check('an app the list already offers says so on its row', /data-cf-app="quickbooks".*?cm-find-state mine">In your list/s.test(body(t)), body(t));
+  check('an app the list already offers says so on its row', /data-cf-app="quickbooks".*?cm-find-state signin">Sign in/s.test(body(t)), body(t));
   t.ctrl._cfClick(click({ 'data-cf-app': 'quickbooks' }));
   check('... and only offers to open that row', /data-cf-open="quickbooks"/.test(body(t)) && !/data-cf-wish/.test(body(t)));
   t.ctrl._cfClick(click({ 'data-cf-open': 'quickbooks' }));
@@ -246,14 +267,13 @@ async function run() {
     return Object.assign(f, { box, press: (selector) => control(selector).focus() });
   };
   let f = await focusBox();
-  const many = 'send';
-  check('(a search that still has more after one "Show more")', names(many).length > 16, String(names(many).length));
+  const many = '';
   f.ctrl.findType(many);
-  f.press('[data-cf-more="1"]');
+  f.press('[data-cf-page="1"]');
   const before = f.doc.activeElement;
-  f.ctrl._cfClick(click({ 'data-cf-more': '1' }));
-  check('after "Show more" the focus is on the new "Show more"', f.doc.activeElement !== before && f.doc.activeElement &&
-    f.doc.activeElement.getAttribute('data-cf-more') === '1' && f.doc.activeElement.how.preventScroll === true);
+  f.ctrl._cfClick(click({ 'data-cf-page': '1' }));
+  check('next page preserves keyboard focus', f.doc.activeElement !== before && f.doc.activeElement &&
+    f.doc.activeElement.getAttribute('data-cf-page') === '1' && f.doc.activeElement.how.preventScroll === true);
   f.ctrl.findType('jobber');
   f.ctrl._cfClick(click({ 'data-cf-app': 'jobber' }));
   f.press('[data-cf-wish="jobber"]');

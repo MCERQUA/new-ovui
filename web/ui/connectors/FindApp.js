@@ -1,11 +1,4 @@
-/**
- * FindApp: "Search 360 apps", on top of ConnectorsMenu.
- *
- * The list (config/app-directory.json) comes from GET /api/vault/apps and only when the search is first
- * opened. Each app has one state, and the list never says "connected": for an app that is already in the
- * connectors list it only offers to open that row, where the real check speaks.
- * Every text from the list goes through escapeHtml. Nothing is kept in the browser.
- */
+/** Browse the app directory. Only the connector model can confirm an account. */
 (function (root) {
     'use strict';
 
@@ -13,8 +6,8 @@
     const { escapeHtml: esc, safeExternalUrl } = create;
 
     const API = '/api/vault/apps';
-    const ROWS = 8;
-    const PROMPT = 'Search 360 apps';
+    const ROWS = 24;
+    const PROMPT = 'Browse connectors';
     const LOAD_FAILED = 'The list could not be loaded just now.';
 
     // state -> [short word on a row, heading, what it means]
@@ -119,14 +112,36 @@
         try { return new URL(url).hostname; } catch (_) { return ''; }
     };
 
-    function rowHtml(app, state) {
-        return '<li><button type="button" class="cm-find-row" data-cf-app="' + esc(app.id) + '">' +
-            '<span class="cm-mini-logo" aria-hidden="true">' + esc(String(app.name || '?').charAt(0).toUpperCase()) + '</span>' +
-            '<span class="cm-find-text"><span class="cm-find-name">' + esc(app.name) + '</span><span class="cm-find-line">' + esc(app.does) + '</span></span>' +
-            '<span class="cm-find-state ' + esc(state) + '">' + esc((STATES[state] || STATES.unchecked)[0]) + '</span></button></li>';
+    const LABEL = { connected: 'Connected', signin: 'Sign in', key: 'Needs a key', unavailable: 'Not available yet' };
+
+    function actionFor(app, row, canCreate) {
+        if (row && row.connected) return 'connected';
+        if (row && !row.live && !row.custom && row.platform_configured) return 'signin';
+        if (app.state === 'ready' && (row ? row.custom && row.custom.state !== "login" && row.custom.key_storage_ready : canCreate)) return 'key';
+        return 'unavailable';
     }
 
-    const CONTROLS = ['back', 'retry', 'more', 'app', 'start', 'wish', 'ask', 'ask-typed', 'open'];
+    function rowHtml(app, action, icon) {
+        const tile = icon || '<span class="cm-letter" aria-hidden="true">' +
+            esc(String(app.name || '?').charAt(0).toUpperCase()) + '</span>';
+        return '<li><button type="button" class="cm-find-row" data-cf-app="' + esc(app.id) + '">' +
+            tile + '<span class="cm-find-name">' + esc(app.name) + '</span>' +
+            '<span class="cm-find-line">' + esc(app.does) + '</span>' +
+            '<span class="cm-find-state ' + esc(action) + '">' + (LABEL[action] || LABEL.unavailable) + '</span></button></li>';
+    }
+
+    function options(values, current) {
+        return values.map(([value, label]) => '<option value="' + esc(value) + '"' +
+            (value === current ? ' selected' : '') + '>' + esc(label) + '</option>').join('');
+    }
+
+    function matches(action, filter) {
+        if (!filter) return true;
+        if (filter === 'ready') return action === 'key' || action === 'signin';
+        return action === filter;
+    }
+
+    const CONTROLS = ['back', 'retry', 'page', 'filter', 'app', 'start', 'wish', 'ask', 'ask-typed', 'open'];
 
     /** A selector that finds this control again after the body is written anew. */
     function again(el) {
@@ -196,7 +211,7 @@
                 if (!doc) return;
                 this.closeMenu();
                 const directory = this._cf && this._cf.directory;
-                this._cf = { directory, query: '', shown: ROWS, app: null, busy: false, error: '', loading: false, failed: false };
+                this._cf = { directory, query: '', page: 0, group: '', availability: '', app: null, busy: false, error: '', loading: false, failed: false };
                 this.finderOpen = true;
                 let box = doc.getElementById('cm-finder');
                 if (!box) {
@@ -215,6 +230,13 @@
                 box.onclick = (e) => {
                     if (e.target === box) this.closeFinder();
                     else this._cfClick(e);
+                };
+                box.onchange = (e) => {
+                    const field = e.target.getAttribute('data-cf-filter');
+                    if (field === 'group' || field === 'availability') {
+                        this._cf[field] = e.target.value;
+                        this.findType(this._cf.query);
+                    }
                 };
                 box.onkeydown = (e) => this._cfKey(e);
                 const input = doc.getElementById('cm-find-input');
@@ -264,8 +286,10 @@
             },
 
             findType(value) {
-                Object.assign(this._cf, { query: value, shown: ROWS, app: null, error: '' });
+                Object.assign(this._cf, { query: value, page: 0, app: null, error: '' });
                 this._cfDraw();
+                const body = doc.getElementById('cm-finder-body');
+                if (body) body.scrollTop = 0;
             },
 
             _cfApp(id) {
@@ -283,19 +307,35 @@
                     return detailHtml(app, { row: rowFor(app, connectors), canCreate: this.canCreate, busy: f.busy, error: f.error,
                         wished: (f.directory.wished || []).indexOf(app.id) !== -1 });
                 }
-                const rows = (apps) => '<ul class="cm-find-list">' + apps.map((a) => rowHtml(a, rowFor(a, connectors) ? 'mine' : a.state)).join('') + '</ul>';
-                if (!norm(f.query)) {
-                    return '<div class="cm-section-label">Often used</div>' + rows((f.directory.often || []).map((id) => this._cfApp(id)).filter(Boolean)) +
-                        '<p class="cc-small">Type a name, or what you need: invoices, texting, calendar.</p>';
-                }
-                const hits = search(index, f.query);
+                const apps = f.directory.apps;
+                const groups = [...new Set(apps.map(a => a.cat).filter(Boolean))].sort();
+                const controls = '<div class="cm-filters">' +
+                    '<select aria-label="Category" data-cf-filter="group">' +
+                    options([['', 'All categories'], ...groups.map(g => [g, g])], f.group) + '</select>' +
+                    '<select aria-label="Availability" data-cf-filter="availability">' +
+                    options([['', 'All apps'], ['ready', 'Ready to connect'], ['connected', LABEL.connected],
+                        ['unavailable', LABEL.unavailable]], f.availability) + '</select></div>';
+                const results = norm(f.query) ? search(index, f.query) : apps;
+                const hits = results.filter(a => !f.group || a.cat === f.group)
+                    .map(a => ({ app: a, action: actionFor(a, rowFor(a, connectors), this.canCreate) }))
+                    .filter(item => matches(item.action, f.availability));
                 if (!hits.length) {
-                    return '<div class="cm-notice" role="status">Nothing in the list fits that.</div>' +
-                        (this.canCreate ? '<button type="button" class="cm-btn cc-btn cc-wide primary" data-cf-ask-typed="1">Let your agent find out</button>' : '');
+                    return controls + '<div class="cm-notice" role="status">Nothing in the list fits that.</div>' +
+                        (f.group || f.availability ? '<button type="button" class="cm-btn" data-cf-reset="1">Clear filters</button>' : '') +
+                        (this.canCreate && !results.length && norm(f.query)
+                            ? '<button type="button" class="cm-btn cc-btn cc-wide primary" data-cf-ask-typed="1">Let your agent find out</button>' : '');
                 }
-                const left = hits.length - f.shown;
-                return '<p class="cm-find-count" role="status">' + hits.length + (hits.length === 1 ? ' app' : ' apps') + '</p>' + rows(hits.slice(0, f.shown)) +
-                    (left > 0 ? '<button type="button" class="cm-btn cc-btn cc-wide" data-cf-more="1">Show more</button>' : '');
+                const pages = Math.ceil(hits.length / ROWS);
+                f.page = Math.min(f.page, pages - 1);
+                const start = f.page * ROWS;
+                const page = hits.slice(start, start + ROWS);
+                const button = (delta, word, disabled) => '<button type="button" class="cm-btn" data-cf-page="' +
+                    delta + '"' + (disabled ? ' disabled' : '') + '>' + word + '</button>';
+                return controls + '<div class="cm-pages"><span role="status">' + (start + 1) + '–' +
+                    (start + page.length) + ' of ' + hits.length + (hits.length === 1 ? ' app' : ' apps') + '</span>' +
+                    (pages > 1 ? button(-1, 'Previous', !f.page) + button(1, 'Next', f.page === pages - 1) : '') +
+                    '</div><ul class="cm-find-list">' + page.map(item =>
+                        rowHtml(item.app, item.action, this._cfIcon && this._cfIcon(item.app))).join('') + '</ul>';
             },
 
             /** The body only: the field keeps what is typed and where the cursor is. */
@@ -396,9 +436,14 @@
                 if (hit('cf-close') !== null) this.closeFinder();
                 else if (hit('cf-back') !== null) this._cfBack();
                 else if (hit('cf-retry') !== null) this._cfLoad();
-                else if (hit('cf-more') !== null) {
-                    this._cf.shown += ROWS;
+                else if (hit('cf-reset') !== null) {
+                    this._cf.group = this._cf.availability = '';
+                    this.findType(this._cf.query);
+                    doc.getElementById('cm-find-input').focus();
+                } else if ((v = hit('cf-page')) !== null) {
+                    this._cf.page = Math.max(0, this._cf.page + (v === '1' ? 1 : -1));
                     this._cfDraw();
+                    doc.getElementById('cm-finder-body').scrollTop = 0;
                 } else if ((v = hit('cf-app')) !== null) this._cfShow(v);
                 else if ((v = hit('cf-start')) !== null) this.findStart(v);
                 else if ((v = hit('cf-wish')) !== null) this.findWish(v);
@@ -427,7 +472,7 @@
                     e.preventDefault();
                     if (norm(this._cf.query) && rows.length) this._cfShow(rows[0].getAttribute('data-cf-app'));
                 } else if (e.key === 'Tab') {
-                    const all = Array.from(box.querySelectorAll('input, button, a[href]')).filter((el) => !el.disabled);
+                    const all = Array.from(box.querySelectorAll('input, select, button, a[href]')).filter((el) => !el.disabled);
                     const edge = e.shiftKey ? all[0] : all[all.length - 1];
                     if (all.length && doc.activeElement === edge) {
                         e.preventDefault();
@@ -444,7 +489,7 @@
         return ctrl;
     }
 
-    const exported = { extend, search, indexOf, rowFor, detailHtml, rowHtml, norm, distance };
+    const exported = { extend, search, indexOf, rowFor, detailHtml, actionFor, rowHtml, norm, distance };
     if (typeof module !== 'undefined' && module.exports) module.exports = exported;
     if (root) root.FindAppLib = exported;
 })(typeof window !== 'undefined' ? window : null);
