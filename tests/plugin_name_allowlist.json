@@ -65,8 +65,8 @@
    "reason": "default gateway config name and desktop shortcut rule; frozen baseline, lower as it moves into the plugin"
   },
   "openrouter": {
-   "max": 9,
-   "reason": "app directory entry, connector recipe and UI strings; frozen baseline, lower as mentions move into the plugin"
+   "max": 6,
+   "reason": "connector domain list, CSP origin, prompt rule and UI strings; frozen baseline, lower as mentions move into the plugin"
   },
   "skill-runner": {
    "max": 6,
