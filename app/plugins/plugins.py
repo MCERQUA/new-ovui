@@ -28,6 +28,7 @@ import os
 import re
 import shutil
 import tempfile
+import threading
 import zipfile
 from io import BytesIO
 from pathlib import Path
@@ -102,6 +103,7 @@ _hooks_bootstrapped: bool = False
 _plugins_loaded_roots: Optional[tuple] = None
 _loaded_registry_id: Optional[int] = None
 _ORDER_END = 10 ** 12
+_url_map_lock = threading.RLock()
 
 
 def _next_hook_order() -> int:
@@ -404,6 +406,73 @@ def _restore_runtime_registrations(snap: dict) -> None:
     _startup_hook_order_seq = snap["startup_hook_order_seq"]
 
 
+_FLASK_STATE_ATTRS = (
+    "view_functions",
+    "before_request_funcs",
+    "after_request_funcs",
+    "teardown_request_funcs",
+    "url_value_preprocessors",
+    "url_default_functions",
+    "template_context_processors",
+    "error_handler_spec",
+    "teardown_appcontext_funcs",
+    "shell_context_processors",
+    "url_build_error_handlers",
+    "blueprints",
+)
+
+
+def _clone_flask_state(value):
+    """Copy Flask state containers while keeping callables blueprints as objects."""
+    if isinstance(value, dict):
+        if hasattr(value, "default_factory"):
+            try:
+                cloned = type(value)(value.default_factory)
+            except TypeError:
+                cloned = {}
+        else:
+            cloned = {}
+        for key, item in value.items():
+            cloned[key] = _clone_flask_state(item)
+        return cloned
+    if isinstance(value, list):
+        return [_clone_flask_state(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_clone_flask_state(item) for item in value)
+    if isinstance(value, set):
+        return {_clone_flask_state(item) for item in value}
+    return value
+
+
+def _snapshot_flask_state(app) -> dict:
+    return {
+        name: _clone_flask_state(getattr(app, name))
+        for name in _FLASK_STATE_ATTRS
+        if hasattr(app, name)
+    }
+
+
+def _restore_flask_state(app, snapshot: dict) -> None:
+    for name, saved in snapshot.items():
+        current = getattr(app, name, None)
+        restored = _clone_flask_state(saved)
+        if isinstance(current, dict) and isinstance(restored, dict):
+            current.clear()
+            current.update(restored)
+        elif isinstance(current, list) and isinstance(restored, list):
+            current[:] = restored
+        else:
+            setattr(app, name, restored)
+
+
+def _snapshot_url_rules(app) -> dict:
+    """Keep the exact rule objects in every endpoint bucket before a plugin runs."""
+    return {
+        endpoint: list(bucket)
+        for endpoint, bucket in app.url_map._rules_by_endpoint.items()
+    }
+
+
 def _mark_url_map_changed(app) -> None:
     """Rebuild Werkzeug's matcher after direct _rules_by_endpoint edits.
 
@@ -414,36 +483,110 @@ def _mark_url_map_changed(app) -> None:
     before Flask's request guard could say 404.
     """
     try:
-        url_map = app.url_map
-        rules = [rule for bucket in url_map._rules_by_endpoint.values()
-                 for rule in bucket]
-        matcher = type(url_map._matcher)(url_map.merge_slashes)
-        for rule in rules:
-            matcher.add(rule)
-        url_map._matcher = matcher
-        url_map._remap = True
-        url_map.update()
+        with _url_map_lock:
+            url_map = app.url_map
+            rules = [rule for bucket in url_map._rules_by_endpoint.values()
+                     for rule in bucket]
+            matcher = type(url_map._matcher)(url_map.merge_slashes)
+            for rule in rules:
+                matcher.add(rule)
+            # Sort the new matcher while it is still private; only a fully
+            # sorted matcher may be published to readers.
+            matcher_update = getattr(matcher, "update", None)
+            if callable(matcher_update):
+                matcher_update()
+            remap_lock = getattr(url_map, "_remap_lock", None)
+            if remap_lock is not None:
+                remap_lock.acquire()
+            try:
+                url_map._matcher = matcher
+                for bucket in url_map._rules_by_endpoint.values():
+                    try:
+                        bucket.sort(key=lambda rule: rule.build_compare_key())
+                    except (AttributeError, TypeError):
+                        pass
+                url_map._remap = False
+            finally:
+                if remap_lock is not None:
+                    remap_lock.release()
+            # Map.update() is kept as the public change notification, but the
+            # matcher is already sorted and _remap is false, so it is a no-op.
+            url_map.update()
     except Exception:
         logger.exception("Could not rebuild URL matcher after plugin route change")
 
 
-def _rollback_plugin_routes(app, plugin_id: str, route_rule_ids_before) -> None:
-    if route_rule_ids_before is None:
+def _rollback_plugin_routes(app, plugin_id: str, route_snapshot) -> None:
+    if route_snapshot is None:
         return
-    added_rules = [rule for rule in app.url_map.iter_rules()
-                   if id(rule) not in route_rule_ids_before]
-    if added_rules:
-        record_plugin_endpoints(app, plugin_id, added_rules)
-    owned = (app.extensions.get("_plugin_endpoint_rules") or {}).pop(plugin_id, {}) or {}
-    disabled_eps = app.extensions.setdefault("_disabled_plugin_endpoints", set())
-    changed = False
-    for endpoint in owned:
-        if endpoint in app.url_map._rules_by_endpoint:
-            app.url_map._rules_by_endpoint[endpoint] = []
-            disabled_eps.add(endpoint)
-            changed = True
-    if changed:
-        _mark_url_map_changed(app)
+    with _url_map_lock:
+        if isinstance(route_snapshot, dict):
+            old_buckets = route_snapshot
+            old_rule_ids = {
+                id(rule)
+                for bucket in old_buckets.values()
+                for rule in bucket
+            }
+            current_buckets = app.url_map._rules_by_endpoint
+            added_rules = [
+                rule
+                for bucket in current_buckets.values()
+                for rule in bucket
+                if id(rule) not in old_rule_ids
+            ]
+            disabled_eps = app.extensions.setdefault("_disabled_plugin_endpoints", set())
+            changed = bool(added_rules)
+            for rule in added_rules:
+                if rule.endpoint not in old_buckets:
+                    disabled_eps.add(rule.endpoint)
+            # Endpoints that did not exist before are removed; endpoints that
+            # existed before get their exact old rule objects back.
+            for endpoint, bucket in list(current_buckets.items()):
+                if endpoint in old_buckets:
+                    continue
+                if bucket:
+                    current_buckets[endpoint] = []
+                    changed = True
+            for endpoint, old_rules in old_buckets.items():
+                current = current_buckets.get(endpoint)
+                if current is None:
+                    current_buckets[endpoint] = list(old_rules)
+                    changed = True
+                    continue
+                if (len(current) != len(old_rules)
+                        or any(a is not b for a, b in zip(current, old_rules))):
+                    current[:] = list(old_rules)
+                    changed = True
+            if added_rules:
+                record_plugin_endpoints(app, plugin_id, added_rules)
+            app.extensions.get("_plugin_endpoint_rules", {}).pop(plugin_id, None)
+            if changed:
+                _mark_url_map_changed(app)
+            return
+
+        # Backwards-compatible path: route_snapshot is a set of rule ids.
+        route_rule_ids_before = route_snapshot
+        added_rules = [rule for rule in app.url_map.iter_rules()
+                       if id(rule) not in route_rule_ids_before]
+        if added_rules:
+            record_plugin_endpoints(app, plugin_id, added_rules)
+        owned = (app.extensions.get("_plugin_endpoint_rules") or {}).pop(plugin_id, {}) or {}
+        disabled_eps = app.extensions.setdefault("_disabled_plugin_endpoints", set())
+        changed = False
+        for endpoint in owned:
+            if endpoint in app.url_map._rules_by_endpoint:
+                bucket = app.url_map._rules_by_endpoint[endpoint]
+                kept = [rule for rule in bucket if id(rule) in route_rule_ids_before]
+                if kept:
+                    if len(kept) != len(bucket):
+                        bucket[:] = kept
+                        changed = True
+                else:
+                    bucket[:] = []
+                    disabled_eps.add(endpoint)
+                    changed = True
+        if changed:
+            _mark_url_map_changed(app)
 
 
 def _switch_off_plugin_runtime(app, plugin_id: str) -> dict:
@@ -1539,6 +1682,8 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
 
         previous_plugin = _current_plugin_id
         route_rule_ids_before = None
+        route_rule_snapshot = None
+        flask_snapshot = None
         added_pages = []
         reg_snapshot = None
         manifest = {}
@@ -1558,7 +1703,13 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
             manifest["_status"] = "active"
             _current_plugin_id = plugin_id
             reg_snapshot = _snapshot_runtime_registrations()
-            route_rule_ids_before = {id(rule) for rule in app.url_map.iter_rules()}
+            route_rule_snapshot = _snapshot_url_rules(app)
+            route_rule_ids_before = {
+                id(rule)
+                for bucket in route_rule_snapshot.values()
+                for rule in bucket
+            }
+            flask_snapshot = _snapshot_flask_state(app)
             page_names = set()
             for page_entry in manifest.get("pages", []):
                 page_file = page_entry.get("file") if isinstance(page_entry, dict) else page_entry
@@ -1726,8 +1877,10 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
             message = f"{type(e).__name__}: {e}"
             if reg_snapshot is not None:
                 _restore_runtime_registrations(reg_snapshot)
-            if route_rule_ids_before is not None:
-                _rollback_plugin_routes(app, plugin_id, route_rule_ids_before)
+            if flask_snapshot is not None:
+                _restore_flask_state(app, flask_snapshot)
+            if route_rule_snapshot is not None:
+                _rollback_plugin_routes(app, plugin_id, route_rule_snapshot)
             for page_name in added_pages:
                 try:
                     from app.pages.canvas import remove_page_from_manifest
