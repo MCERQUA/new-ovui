@@ -108,9 +108,12 @@ def test_only_a_real_picture_is_passed_on(client, ctype):
 
 
 def test_every_paid_lookup_has_a_limit_per_day():
-    from app.safety.rate_limits import ENDPOINT_RATE_LIMITS
+    from pathlib import Path
+    import json
+    manifest = json.loads((Path(__file__).resolve().parents[1] / 'plugins' / 'maps' / 'plugin.json').read_text())
+    limits = manifest.get('rate_limits') or {}
     paid = {'maps.maps_' + n for n in ('directions', 'geocode', 'roof', 'satellite')}
-    assert all('/day' in ENDPOINT_RATE_LIMITS.get(p, '') for p in paid)
+    assert all('/day' in limits.get(p, '') for p in paid)
     app = Flask(__name__)
     app.register_blueprint(maps.maps_bp)
     assert paid <= set(app.view_functions)

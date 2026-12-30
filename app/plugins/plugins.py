@@ -1122,6 +1122,12 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
                             app.register_blueprint(bp)
                         logger.info(f"[Plugin:{plugin_id}] Registered blueprint: {bp_name}")
 
+            # ── Apply rate limits the plugin declares for its own endpoints ──
+            rate_limits = manifest.get("rate_limits")
+            if rate_limits:
+                from app.safety.rate_limits import apply_plugin_rate_limits
+                apply_plugin_rate_limits(app, plugin_id, rate_limits)
+
             # ── Register optional WebSocket handlers ──
             if sock is not None:
                 for sock_entry in manifest.get("sockets", []):

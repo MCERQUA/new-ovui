@@ -17,5 +17,10 @@
   "schemas_dir": "schemas",
   "requires_plugins": [
     "social"
-  ]
+  ],
+  "rate_limits": {
+    "biz.soc_due": "60/minute",
+    "biz.soc_posted": "60/minute",
+    "biz.soc_unschedule": "30/minute"
+  }
 }

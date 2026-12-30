@@ -11,5 +11,12 @@
   ],
   "default_pages": [
     "interactive-map.html"
-  ]
+  ],
+  "rate_limits": {
+    "maps.maps_directions": "30/minute;200/day",
+    "maps.maps_geocode": "30/minute;500/day",
+    "maps.maps_roof": "20/minute;200/day",
+    "maps.maps_satellite": "60/minute;500/day",
+    "geo.census_lookup": "30/minute;500/day"
+  }
 }
