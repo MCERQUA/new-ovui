@@ -25,7 +25,7 @@ from app.connect import custom_connectors as cc  # noqa: E402
 
 TEXT = directory.DIRECTORY_PATH.read_text(encoding='utf-8')
 DATA = json.loads(TEXT)
-APPS = DATA['apps']
+APPS = directory.load()['apps']
 READY = [a for a in APPS if a['state'] == 'ready']
 _ALWAYS = {'id', 'name', 'cat', 'does', 'state', 'sites'}
 _MAY = {'also', 'rows', 'note', 'steps', 'link', 'read', 'connect'}

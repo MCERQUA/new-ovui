@@ -4,6 +4,12 @@
   "version": "0.1.0",
   "provides": "gateway",
   "gateway_class": "Gateway",
-  "requires_env": ["OPENROUTER_API_KEY"],
-  "description": "Voice turns answered by any model on OpenRouter (or any OpenAI-compatible /chat/completions endpoint via OPENROUTER_BASE_URL). Opt-in: skipped unless OPENROUTER_API_KEY is set. Model and extra request-body fields (provider routing, reasoning) come from the profile's llm block."
+  "requires_env": [
+    "OPENROUTER_API_KEY"
+  ],
+  "description": "Voice turns answered by any model on OpenRouter (or any OpenAI-compatible /chat/completions endpoint via OPENROUTER_BASE_URL). Opt-in: skipped unless OPENROUTER_API_KEY is set. Model and extra request-body fields (provider routing, reasoning) come from the profile's llm block.",
+  "app_hooks": {
+    "module": "register.py",
+    "setup": "register_openrouter_hooks"
+  }
 }

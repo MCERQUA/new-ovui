@@ -36,8 +36,34 @@ KINDS = ('wish', 'worked')
 
 
 @lru_cache(maxsize=1)
-def load() -> dict:
+def _file_data() -> dict:
     return json.loads(DIRECTORY_PATH.read_text(encoding='utf-8'))
+
+
+def _plugin_app_entries() -> list:
+    """App list entries plugins bring through the app_directory_apps hook."""
+    try:
+        from app.plugins.plugins import get_hook
+        provider = get_hook('app_directory_apps')
+        rows = provider() if callable(provider) else provider
+    except Exception as exc:
+        logger.warning('app_directory: plugin entries not read (%s)', exc.__class__.__name__)
+        return []
+    if not isinstance(rows, (list, tuple)):
+        return []
+    return [dict(row) for row in rows
+            if isinstance(row, dict) and isinstance(row.get('id'), str) and row['id']]
+
+
+def load() -> dict:
+    data = _file_data()
+    apps = list(data['apps'])
+    have = {a['id'] for a in apps}
+    for entry in _plugin_app_entries():
+        if entry['id'] not in have:
+            apps.append(entry)
+            have.add(entry['id'])
+    return {**data, 'apps': apps}
 
 
 def get(app_id: str) -> Optional[dict]:
