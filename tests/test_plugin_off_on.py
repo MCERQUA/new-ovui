@@ -580,6 +580,7 @@ def off_on_result(tmp_path_factory, all_result):
         {"kind": "rules", "label": "rules_baseline"},
         {"kind": "request", "label": "manifest_baseline", "path": "/api/canvas/manifest"},
         {"kind": "request", "label": "instructions_baseline", "path": "/api/instructions"},
+        {"kind": "request", "label": "assets_baseline", "path": "/api/plugins/assets"},
     ]
     sample_routes = {}
     for pid in PLUGIN_IDS:
@@ -594,46 +595,94 @@ def off_on_result(tmp_path_factory, all_result):
         if method not in ("GET", "HEAD"):
             req["json"] = {}
         steps.append(req)
-    for pid in PLUGIN_IDS:
-        steps.append({"kind": "request", "label": f"disable:{pid}",
-                      "path": f"/api/plugins/{pid}/disable", "method": "POST"})
-        steps.append({"kind": "snapshot", "label": f"off:snap:{pid}"})
-        steps.append({"kind": "rules", "label": f"off:rules:{pid}"})
-        steps.append({"kind": "request", "label": f"off:manifest:{pid}", "path": "/api/canvas/manifest"})
-        steps.append({"kind": "request", "label": f"off:instructions:{pid}", "path": "/api/instructions"})
-        steps.append({"kind": "file_exists", "label": f"off:saved:{pid}", "path": str(sentinel)})
-        if pid in sample_routes:
-            method, path = sample_routes[pid]
-            req = {"kind": "request", "label": f"off:route:{pid}", "path": path, "method": method, "timeout": 8}
-            if method not in ("GET", "HEAD"):
-                req["json"] = {}
-            steps.append(req)
-        for name in _own_pages(pid):
-            steps.append({"kind": "request", "label": f"off:page:{pid}:{name}",
-                          "path": f"/pages/{name}", "timeout": 8})
-        steps.append({"kind": "request", "label": f"enable:{pid}",
-                      "path": f"/api/plugins/{pid}/enable", "method": "POST"})
-        steps.append({"kind": "wait", "label": f"on:wait:{pid}", "seconds": 0.3})
-        steps.append({"kind": "snapshot", "label": f"on:snap:{pid}"})
-        steps.append({"kind": "rules", "label": f"on:rules:{pid}"})
-        steps.append({"kind": "request", "label": f"on:manifest:{pid}", "path": "/api/canvas/manifest"})
-        steps.append({"kind": "request", "label": f"on:instructions:{pid}", "path": "/api/instructions"})
-        if pid in sample_routes:
-            method, path = sample_routes[pid]
-            req = {"kind": "request", "label": f"on:route:{pid}", "path": path, "method": method, "timeout": 8}
-            if method not in ("GET", "HEAD"):
-                req["json"] = {}
-            steps.append(req)
-        for name in _own_pages(pid):
-            steps.append({"kind": "request", "label": f"on:page:{pid}:{name}",
-                          "path": f"/pages/{name}", "timeout": 8})
+    # Every plugin goes off, on, off, on.  The second round catches a second
+    # worker or a hook/route that only comes back the first time.
+    for cycle in (1, 2):
+        off_pfx = f"off{cycle}"
+        on_pfx = f"on{cycle}"
+        for pid in PLUGIN_IDS:
+            steps.append({"kind": "request", "label": f"disable:{cycle}:{pid}",
+                          "path": f"/api/plugins/{pid}/disable", "method": "POST"})
+            steps.append({"kind": "snapshot", "label": f"{off_pfx}:snap:{pid}"})
+            steps.append({"kind": "rules", "label": f"{off_pfx}:rules:{pid}"})
+            steps.append({"kind": "request", "label": f"{off_pfx}:manifest:{pid}", "path": "/api/canvas/manifest"})
+            steps.append({"kind": "request", "label": f"{off_pfx}:instructions:{pid}", "path": "/api/instructions"})
+            steps.append({"kind": "request", "label": f"{off_pfx}:assets:{pid}", "path": "/api/plugins/assets"})
+            steps.append({"kind": "file_exists", "label": f"{off_pfx}:saved:{pid}", "path": str(sentinel)})
+            if pid in sample_routes:
+                method, path = sample_routes[pid]
+                req = {"kind": "request", "label": f"{off_pfx}:route:{pid}", "path": path, "method": method, "timeout": 8}
+                if method not in ("GET", "HEAD"):
+                    req["json"] = {}
+                steps.append(req)
+            for name in _own_pages(pid):
+                steps.append({"kind": "request", "label": f"{off_pfx}:page:{pid}:{name}",
+                              "path": f"/pages/{name}", "timeout": 8})
+            steps.append({"kind": "request", "label": f"enable:{cycle}:{pid}",
+                          "path": f"/api/plugins/{pid}/enable", "method": "POST"})
+            steps.append({"kind": "wait", "label": f"{on_pfx}:wait:{pid}", "seconds": 0.3})
+            steps.append({"kind": "snapshot", "label": f"{on_pfx}:snap:{pid}"})
+            steps.append({"kind": "rules", "label": f"{on_pfx}:rules:{pid}"})
+            steps.append({"kind": "request", "label": f"{on_pfx}:manifest:{pid}", "path": "/api/canvas/manifest"})
+            steps.append({"kind": "request", "label": f"{on_pfx}:instructions:{pid}", "path": "/api/instructions"})
+            steps.append({"kind": "request", "label": f"{on_pfx}:assets:{pid}", "path": "/api/plugins/assets"})
+            if pid in sample_routes:
+                method, path = sample_routes[pid]
+                req = {"kind": "request", "label": f"{on_pfx}:route:{pid}", "path": path, "method": method, "timeout": 8}
+                if method not in ("GET", "HEAD"):
+                    req["json"] = {}
+                steps.append(req)
+            for name in _own_pages(pid):
+                steps.append({"kind": "request", "label": f"{on_pfx}:page:{pid}:{name}",
+                              "path": f"/pages/{name}", "timeout": 8})
     folders = [PLUGIN_INFO[pid]["folder"] for pid in PLUGIN_IDS]
     steps.append({"kind": "snapshot", "label": "final"})
     steps.append({"kind": "rules", "label": "rules_final"})
-    result = _run_probe(tmp, folders, steps, timeout=180)
+    steps.append({"kind": "request", "label": "assets_final", "path": "/api/plugins/assets"})
+    result = _run_probe(tmp, folders, steps, timeout=420)
     result["_sentinel"] = str(sentinel)
     result["_sample_routes"] = sample_routes
     return result
+
+
+def _route_key(r):
+    return (r["rule"], r["endpoint"], tuple(r["methods"]), r.get("owner"))
+
+
+def _thread_signature(snap):
+    return sorted(
+        (t.get("name"), t.get("owner"), bool(t.get("daemon")))
+        for t in snap.get("plugin_threads_alive", [])
+        if t.get("owner")
+    )
+
+
+def _hook_signature(snap):
+    hooks = snap.get("hooks") or {}
+    return {
+        "legacy": hooks.get("legacy_order", hooks.get("legacy")),
+        "providers": hooks.get("providers_order", hooks.get("providers")),
+        "startup": hooks.get("startup_order", hooks.get("startup")),
+    }
+
+
+def _asset_urls(resp):
+    data = resp.get("json") if isinstance(resp, dict) else None
+    if not isinstance(data, dict):
+        return None
+    return {
+        "scripts": list(data.get("scripts") or []),
+        "styles": list(data.get("styles") or []),
+    }
+
+
+def _assets_for(urls, pid):
+    if urls is None:
+        return None
+    return {
+        "scripts": [u for u in urls["scripts"] if u.startswith(f"/plugins/{pid}/")],
+        "styles": [u for u in urls["styles"] if u.startswith(f"/plugins/{pid}/")],
+    }
 
 
 def test_switch_off_and_on_again(off_on_result):
@@ -646,103 +695,157 @@ def test_switch_off_and_on_again(off_on_result):
         f.get("id") for f in (instr_base.get("json") or {}).get("files", [])
         if isinstance(f, dict)
     ) if instr_base.get("json") else []
+    assets_base_resp = res["steps"]["assets_baseline"]
+    assets_base = _asset_urls(assets_base_resp)
+    if assets_base_resp.get("status") != 200 or assets_base is None:
+        problems.append(f"assets baseline failed: {assets_base_resp.get('status')} {_json_text(assets_base_resp)[:100]}")
+    base_rules = res["steps"]["rules_baseline"]
+    base_hooks = _hook_signature(baseline)
+    base_threads = _thread_signature(baseline)
+    base_limits = baseline.get("rate_limits")
+    if not isinstance(base_limits, dict) or "error" in base_limits:
+        problems.append(f"rate limits baseline unavailable: {base_limits}")
 
-    for pid in PLUGIN_IDS:
-        dis = res["steps"][f"disable:{pid}"]
-        if dis.get("status") != 200:
-            problems.append(f"{pid}: disable answered {dis.get('status')} ({_json_text(dis)[:100]})")
-            continue
-        ena = res["steps"][f"enable:{pid}"]
-        if ena.get("status") != 200:
-            problems.append(f"{pid}: enable answered {ena.get('status')} ({_json_text(ena)[:100]})")
-            continue
+    for cycle in (1, 2):
+        off_pfx = f"off{cycle}"
+        on_pfx = f"on{cycle}"
+        for pid in PLUGIN_IDS:
+            dis = res["steps"][f"disable:{cycle}:{pid}"]
+            if dis.get("status") != 200:
+                problems.append(f"{pid} cycle {cycle}: disable answered {dis.get('status')} ({_json_text(dis)[:100]})")
+                continue
+            ena = res["steps"][f"enable:{cycle}:{pid}"]
+            if ena.get("status") != 200:
+                problems.append(f"{pid} cycle {cycle}: enable answered {ena.get('status')} ({_json_text(ena)[:100]})")
+                continue
 
-        sig = lambda s: [_hook_owners(s, pid), sorted(
-            [(t.get("name"), t.get("owner")) for t in s.get("plugin_threads_alive", []) if t.get("owner") == pid]
-        )]
-        base_sig = sig(baseline)
-
-        off_snap = res["steps"][f"off:snap:{pid}"]
-        if pid in off_snap.get("loaded", []):
-            problems.append(f"{pid}: still loaded after disable")
-        off_hooks = _hook_owners(off_snap, pid)
-        if any(off_hooks.values()):
-            problems.append(f"{pid}: hooks still registered while off: {off_hooks}")
-        if off_snap.get("plugin_threads_alive"):
-            leftover = [(t.get("name"), t.get("owner")) for t in off_snap["plugin_threads_alive"] if t.get("owner") == pid]
+            off_snap = res["steps"][f"{off_pfx}:snap:{pid}"]
+            if pid in off_snap.get("loaded", []):
+                problems.append(f"{pid} cycle {cycle}: still loaded after disable")
+            off_hooks = _hook_owners(off_snap, pid)
+            if any(off_hooks.values()):
+                problems.append(f"{pid} cycle {cycle}: hooks still registered while off: {off_hooks}")
+            leftover = [
+                (t.get("name"), t.get("owner"))
+                for t in off_snap.get("plugin_threads_alive", [])
+                if t.get("owner") == pid
+            ]
             if leftover:
-                problems.append(f"{pid}: background work still alive while off: {leftover}")
-        off_rules = res["steps"][f"off:rules:{pid}"]
-        if any(r.get("owner") == pid for r in off_rules):
-            problems.append(f"{pid}: routes still registered while off: "
-                            + str([r["rule"] for r in off_rules if r.get("owner") == pid][:4]))
-        if pid in res["_sample_routes"]:
-            route_step = res["steps"][f"off:route:{pid}"]
-            base_status = res["steps"][f"route_baseline:{pid}"].get("status")
-            if base_status != 404 and route_step.get("status") != 404:
-                problems.append(f"{pid}: route still answers while off: {route_step.get('status')} {_json_text(route_step)[:100]}")
-        for name in _own_pages(pid):
-            if name in manifest_base and name in _manifest_filenames(res["steps"][f"off:manifest:{pid}"]):
-                problems.append(f"{pid}: page {name} still in manifest while off")
-        base_instr_files = (instr_base.get("json") or {}).get("files", []) if instr_base.get("json") else []
-        pid_instr_ids = {
-            f.get("id") for f in base_instr_files
-            if isinstance(f, dict) and (f.get("scope") == pid or f.get("framework") == pid)
-        }
-        off_instr = res["steps"][f"off:instructions:{pid}"]
-        off_instr_files = (off_instr.get("json") or {}).get("files", []) if off_instr.get("json") else []
-        off_instr_ids = {f.get("id") for f in off_instr_files if isinstance(f, dict)}
-        if pid_instr_ids and pid_instr_ids & off_instr_ids:
-            problems.append(f"{pid}: instructions still list plugin files while off: "
-                            + str(sorted(pid_instr_ids & off_instr_ids)))
-        if not res["steps"][f"off:saved:{pid}"].get("exists"):
-            problems.append(f"{pid}: saved data disappeared while off")
-        for name in _own_pages(pid):
-            page_step = res["steps"][f"off:page:{pid}:{name}"]
-            if page_step.get("status") == 200:
-                problems.append(f"{pid}: page {name} still served while off")
+                problems.append(f"{pid} cycle {cycle}: background work still alive while off: {leftover}")
+            off_rules = res["steps"][f"{off_pfx}:rules:{pid}"]
+            if any(r.get("owner") == pid for r in off_rules):
+                problems.append(f"{pid} cycle {cycle}: routes still registered while off: "
+                                + str([r["rule"] for r in off_rules if r.get("owner") == pid][:4]))
+            expected_off_rules = sorted(_route_key(r) for r in base_rules if r.get("owner") != pid)
+            actual_off_rules = sorted(_route_key(r) for r in off_rules)
+            if actual_off_rules != expected_off_rules:
+                extra = [r for r in actual_off_rules if r not in expected_off_rules]
+                missing = [r for r in expected_off_rules if r not in actual_off_rules]
+                problems.append(
+                    f"{pid} cycle {cycle}: routes while off differ from baseline without this plugin; "
+                    f"extra={extra[:8]} missing={missing[:8]}"
+                )
+            if pid in res["_sample_routes"]:
+                route_step = res["steps"][f"{off_pfx}:route:{pid}"]
+                base_status = res["steps"][f"route_baseline:{pid}"].get("status")
+                if base_status != 404 and route_step.get("status") != 404:
+                    problems.append(f"{pid} cycle {cycle}: route still answers while off: {route_step.get('status')} {_json_text(route_step)[:100]}")
+            for name in _own_pages(pid):
+                if name in manifest_base and name in _manifest_filenames(res["steps"][f"{off_pfx}:manifest:{pid}"]):
+                    problems.append(f"{pid} cycle {cycle}: page {name} still in manifest while off")
+            base_instr_files = (instr_base.get("json") or {}).get("files", []) if instr_base.get("json") else []
+            pid_instr_ids = {
+                f.get("id") for f in base_instr_files
+                if isinstance(f, dict) and (f.get("scope") == pid or f.get("framework") == pid)
+            }
+            off_instr = res["steps"][f"{off_pfx}:instructions:{pid}"]
+            off_instr_files = (off_instr.get("json") or {}).get("files", []) if off_instr.get("json") else []
+            off_instr_ids = {f.get("id") for f in off_instr_files if isinstance(f, dict)}
+            if pid_instr_ids and pid_instr_ids & off_instr_ids:
+                problems.append(f"{pid} cycle {cycle}: instructions still list plugin files while off: "
+                                + str(sorted(pid_instr_ids & off_instr_ids)))
+            if not res["steps"][f"{off_pfx}:saved:{pid}"].get("exists"):
+                problems.append(f"{pid} cycle {cycle}: saved data disappeared while off")
+            for name in _own_pages(pid):
+                page_step = res["steps"][f"{off_pfx}:page:{pid}:{name}"]
+                if page_step.get("status") == 200:
+                    problems.append(f"{pid} cycle {cycle}: page {name} still served while off")
+            off_assets_resp = res["steps"][f"{off_pfx}:assets:{pid}"]
+            off_assets = _asset_urls(off_assets_resp)
+            if off_assets_resp.get("status") != 200 or off_assets is None:
+                problems.append(f"{pid} cycle {cycle}: assets while off answered {off_assets_resp.get('status')}")
+            else:
+                own_assets = _assets_for(off_assets, pid)
+                if own_assets["scripts"] or own_assets["styles"]:
+                    problems.append(f"{pid} cycle {cycle}: assets still list switched-off plugin: {own_assets}")
+                # No plugin's assets may vanish except this plugin's own.
+                expected_scripts = [u for u in (assets_base or {}).get("scripts", []) if not u.startswith(f"/plugins/{pid}/")]
+                expected_styles = [u for u in (assets_base or {}).get("styles", []) if not u.startswith(f"/plugins/{pid}/")]
+                if off_assets["scripts"] != expected_scripts or off_assets["styles"] != expected_styles:
+                    problems.append(f"{pid} cycle {cycle}: assets for other plugins changed while off")
 
-        on_snap = res["steps"][f"on:snap:{pid}"]
-        if pid not in on_snap.get("loaded", []):
-            problems.append(f"{pid}: not loaded after enable")
-        if sig(on_snap) != base_sig:
-            problems.append(f"{pid}: hooks/background work not restored: {sig(on_snap)} != {base_sig}")
-        on_rules = res["steps"][f"on:rules:{pid}"]
-        base_rules = [r for r in res["steps"]["rules_baseline"] if r.get("owner") == pid]
-        if sorted((r["rule"], r["endpoint"], tuple(r["methods"])) for r in on_rules if r.get("owner") == pid) != \
-                sorted((r["rule"], r["endpoint"], tuple(r["methods"])) for r in base_rules):
-            problems.append(f"{pid}: routes not restored exactly after enable")
-        if pid in res["_sample_routes"]:
-            route_step = res["steps"][f"on:route:{pid}"]
-            base_step = res["steps"][f"route_baseline:{pid}"]
-            if "error" in route_step or route_step.get("status") != base_step.get("status"):
-                problems.append(f"{pid}: route answer changed after enable: {route_step.get('status')} != {base_step.get('status')} {route_step.get('error', '')}")
-        on_manifest = _manifest_filenames(res["steps"][f"on:manifest:{pid}"])
-        for name in _own_pages(pid):
-            if name in manifest_base and name not in on_manifest:
-                problems.append(f"{pid}: page {name} not back in manifest after enable")
-        on_instr = res["steps"][f"on:instructions:{pid}"]
-        on_instr_ids = sorted(
-            f.get("id") for f in (on_instr.get("json") or {}).get("files", [])
-            if isinstance(f, dict)
-        ) if on_instr.get("json") else []
-        if on_instr_ids != instr_ids_base:
-            problems.append(f"{pid}: instructions not restored after enable")
-        for name in _own_pages(pid):
-            page_step = res["steps"][f"on:page:{pid}:{name}"]
-            if page_step.get("status") not in (200, 401, 403):
-                problems.append(f"{pid}: page {name} not back after enable: {page_step.get('status')}")
+            on_snap = res["steps"][f"{on_pfx}:snap:{pid}"]
+            if pid not in on_snap.get("loaded", []):
+                problems.append(f"{pid} cycle {cycle}: not loaded after enable")
+            if _hook_owners(on_snap, pid) != _hook_owners(baseline, pid):
+                problems.append(f"{pid} cycle {cycle}: hooks not restored: {_hook_owners(on_snap, pid)} != {_hook_owners(baseline, pid)}")
+            if _hook_signature(on_snap) != base_hooks:
+                problems.append(f"{pid} cycle {cycle}: hooks or their order changed: {_hook_signature(on_snap)} != {base_hooks}")
+            if _thread_signature(on_snap) != base_threads:
+                problems.append(f"{pid} cycle {cycle}: threads changed: {_thread_signature(on_snap)} != {base_threads}")
+            if _thread_signature(off_snap) != sorted(t for t in base_threads if t[1] != pid):
+                problems.append(f"{pid} cycle {cycle}: other plugins' threads changed while off")
+            on_rules = res["steps"][f"{on_pfx}:rules:{pid}"]
+            if sorted(_route_key(r) for r in on_rules) != sorted(_route_key(r) for r in base_rules):
+                problems.append(f"{pid} cycle {cycle}: routes not restored exactly after enable")
+            if pid in res["_sample_routes"]:
+                route_step = res["steps"][f"{on_pfx}:route:{pid}"]
+                base_step = res["steps"][f"route_baseline:{pid}"]
+                if "error" in route_step or route_step.get("status") != base_step.get("status"):
+                    problems.append(f"{pid} cycle {cycle}: route answer changed after enable: {route_step.get('status')} != {base_step.get('status')} {route_step.get('error', '')}")
+            on_manifest = _manifest_filenames(res["steps"][f"{on_pfx}:manifest:{pid}"])
+            for name in _own_pages(pid):
+                if name in manifest_base and name not in on_manifest:
+                    problems.append(f"{pid} cycle {cycle}: page {name} not back in manifest after enable")
+            on_instr = res["steps"][f"{on_pfx}:instructions:{pid}"]
+            on_instr_ids = sorted(
+                f.get("id") for f in (on_instr.get("json") or {}).get("files", [])
+                if isinstance(f, dict)
+            ) if on_instr.get("json") else []
+            if on_instr_ids != instr_ids_base:
+                problems.append(f"{pid} cycle {cycle}: instructions not restored after enable")
+            for name in _own_pages(pid):
+                page_step = res["steps"][f"{on_pfx}:page:{pid}:{name}"]
+                if page_step.get("status") not in (200, 401, 403):
+                    problems.append(f"{pid} cycle {cycle}: page {name} not back after enable: {page_step.get('status')}")
+            on_assets_resp = res["steps"][f"{on_pfx}:assets:{pid}"]
+            on_assets = _asset_urls(on_assets_resp)
+            if on_assets_resp.get("status") != 200 or on_assets is None:
+                problems.append(f"{pid} cycle {cycle}: assets after enable answered {on_assets_resp.get('status')}")
+            elif assets_base is not None and on_assets != assets_base:
+                problems.append(f"{pid} cycle {cycle}: assets differ after enable: {on_assets} != {assets_base}")
+            if on_snap.get("rate_limits") != base_limits:
+                problems.append(f"{pid} cycle {cycle}: rate limits changed after enable: {on_snap.get('rate_limits')} != {base_limits}")
 
     final_snap = res["steps"]["final"]
-    if sorted(final_snap.get("loaded", [])) != sorted(res["steps"]["baseline"].get("loaded", [])):
+    if sorted(final_snap.get("loaded", [])) != sorted(baseline.get("loaded", [])):
         problems.append("loaded plugins differ after a full off/on round")
-    key = lambda r: (r["rule"], r["endpoint"], tuple(r["methods"]), r.get("owner"))
-    if sorted(key(r) for r in res["steps"]["rules_final"]) != sorted(key(r) for r in res["steps"]["rules_baseline"]):
+    if sorted(_route_key(r) for r in res["steps"]["rules_final"]) != sorted(_route_key(r) for r in base_rules):
         problems.append("routes differ after a full off/on round")
+    if _hook_signature(final_snap) != base_hooks:
+        problems.append("hooks or their order differ after a full off/on round")
+    if _thread_signature(final_snap) != base_threads:
+        problems.append(f"threads differ after a full off/on round: {_thread_signature(final_snap)} != {base_threads}")
+    if final_snap.get("rate_limits") != base_limits:
+        problems.append("rate limits differ after a full off/on round")
+    final_assets_resp = res["steps"]["assets_final"]
+    final_assets = _asset_urls(final_assets_resp)
+    if assets_base is not None and final_assets != assets_base:
+        problems.append(f"assets differ after a full off/on round: {final_assets} != {assets_base}")
     if not Path(res["_sentinel"]).is_file():
         problems.append("saved data sentinel is gone at the end")
 
-    assert problems == [], "off/on:\n  " + "\n  ".join(problems[:60])
+    assert problems == [], "off/on:\n  " + "\n  ".join(problems[:80])
 
 
 # ---------------------------------------------------------------------------

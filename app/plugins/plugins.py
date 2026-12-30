@@ -79,23 +79,77 @@ _hooks: Dict[str, object] = {}
 _hook_providers: Dict[str, List[object]] = {}
 _hook_provider_keys: Dict[str, Dict[str, object]] = {}
 _hook_provider_owners: Dict[int, str] = {}
+_hook_provider_orders: Dict[str, Dict[int, int]] = {}
+_hook_provider_order_seq: int = 0
+_hook_orders: Dict[str, int] = {}
+_hook_order_seq: int = 0
+_startup_hook_orders: Dict[str, int] = {}
+_startup_hook_order_seq: int = 0
 _current_plugin_id: Optional[str] = None
 _startup_hooks: Dict[str, object] = {}
 _startup_hook_owners: Dict[str, str] = {}
 _startup_stops: Dict[str, object] = {}
+_startup_registered_stops: Dict[str, object] = {}
+_startup_returned_stops: Dict[str, object] = {}
+_startup_workers: Dict[str, object] = {}
 _hook_owners: Dict[str, str] = {}
 _disabled_plugins: set = set()
 _disabled_saved: Dict[str, dict] = {}
+_failed_plugins: Dict[str, dict] = {}
 _plugin_pages: Dict[str, set] = {}
 _loaded_modules: Dict[str, object] = {}
 _hooks_bootstrapped: bool = False
 _plugins_loaded_roots: Optional[tuple] = None
 _loaded_registry_id: Optional[int] = None
+_ORDER_END = 10 ** 12
+
+
+def _next_hook_order() -> int:
+    global _hook_order_seq
+    _hook_order_seq += 1
+    return _hook_order_seq
+
+
+def _next_provider_order() -> int:
+    global _hook_provider_order_seq
+    _hook_provider_order_seq += 1
+    return _hook_provider_order_seq
+
+
+def _next_startup_order() -> int:
+    global _startup_hook_order_seq
+    _startup_hook_order_seq += 1
+    return _startup_hook_order_seq
+
+
+def _is_worker_handle(value) -> bool:
+    return callable(getattr(value, "is_alive", None))
+
+
+def _restore_legacy_order() -> None:
+    ordered = sorted(_hooks.items(), key=lambda kv: _hook_orders.get(kv[0], _ORDER_END))
+    _hooks.clear()
+    _hooks.update(ordered)
+
+
+def _restore_provider_order(name: str) -> None:
+    bucket = _hook_providers.get(name)
+    if not bucket:
+        return
+    orders = _hook_provider_orders.get(name) or {}
+    bucket.sort(key=lambda p: orders.get(id(p), _ORDER_END))
+
+
+def _restore_startup_order() -> None:
+    ordered = sorted(_startup_hooks.items(),
+                     key=lambda kv: _startup_hook_orders.get(kv[0], _ORDER_END))
+    _startup_hooks.clear()
+    _startup_hooks.update(ordered)
 
 
 def is_plugin_active(plugin_id: str) -> bool:
     """True if plugin_id is loaded (after load_plugins) or present on disk (before load_plugins)."""
-    if plugin_id in _disabled_plugins:
+    if plugin_id in _disabled_plugins or plugin_id in _failed_plugins:
         return False
     if plugin_id in _registry:
         return True
@@ -107,15 +161,45 @@ def is_plugin_active(plugin_id: str) -> bool:
     )
 
 
+def is_plugin_manifest_active(plugin_id: str, manifest: Optional[dict] = None) -> bool:
+    """True when a plugin's declarations count as active right now.
+
+    A switched-off or failed plugin is inactive. A runtime manifest that has
+    not been through load_plugins yet still counts as active (the app may be
+    read before load, or in a small setup without loaded roots).
+    """
+    if plugin_id in _disabled_plugins or plugin_id in _failed_plugins:
+        return False
+    if plugin_id in _registry:
+        current = _registry.get(plugin_id)
+        if isinstance(current, dict):
+            status = current.get("_status")
+            if status is not None and status != "active":
+                return False
+        return True
+    if isinstance(manifest, dict):
+        # A manifest supplied by the caller (read from disk) is judged by its
+        # own state; being absent from a registry loaded from another tree is
+        # not proof that it is switched off.
+        status = manifest.get("_status")
+        if status is not None and status != "active":
+            return False
+        return True
+    if _plugins_loaded_roots == (BUNDLED_PLUGIN_DIR, PLUGIN_DIR) and _loaded_registry_id == id(_registry):
+        return False
+    return True
+
+
 def get_loaded_plugin_ids() -> frozenset:
     return frozenset(pid for pid in _registry.keys() if pid not in _disabled_plugins)
 
 
 def plugin_page_disabled(filename: str) -> bool:
-    """True when filename is a page of a plugin that is switched off right now."""
-    if not _disabled_plugins:
+    """True when filename is a page of a plugin that is switched off or failed right now."""
+    hidden = set(_disabled_plugins) | set(_failed_plugins)
+    if not hidden:
         return False
-    for pid in _disabled_plugins:
+    for pid in hidden:
         if filename in _plugin_pages.get(pid, ()):
             return True
     return False
@@ -153,6 +237,8 @@ def _install_disable_guard(app) -> None:
 def register_hook(name: str, provider) -> None:
     """Register an optional plugin capability hook consumed by core without direct imports."""
     _hooks[name] = provider
+    if name not in _hook_orders:
+        _hook_orders[name] = _next_hook_order()
     if _current_plugin_id:
         _hook_owners[name] = _current_plugin_id
 
@@ -176,28 +262,32 @@ def register_hook_provider(name: str, provider, key: Optional[str] = None,
     if provider is None:
         return
     bucket = _hook_providers.setdefault(name, [])
+    orders = _hook_provider_orders.setdefault(name, {})
     if key is not None:
         keys = _hook_provider_keys.setdefault(name, {})
         previous = keys.get(key)
         if previous is not None:
+            token = orders.pop(id(previous), None) if previous is not provider else orders.get(id(previous))
             if previous is not provider:
                 _hook_provider_owners.pop(id(previous), None)
             for i, existing in enumerate(bucket):
                 if existing is previous:
                     bucket[i] = provider
-                    _hook_provider_owners[id(provider)] = owner or "<unknown>"
                     break
             else:
                 bucket.append(provider)
-                _hook_provider_owners[id(provider)] = owner or "<unknown>"
+            _hook_provider_owners[id(provider)] = owner or "<unknown>"
+            orders[id(provider)] = token if token is not None else _next_provider_order()
             keys[key] = provider
             return
         keys[key] = provider
         bucket.append(provider)
         _hook_provider_owners[id(provider)] = owner or "<unknown>"
+        orders[id(provider)] = _next_provider_order()
         return
     if not any(existing is provider for existing in bucket):
         bucket.append(provider)
+    orders.setdefault(id(provider), _next_provider_order())
     _hook_provider_owners[id(provider)] = owner or "<unknown>"
 
 
@@ -224,10 +314,27 @@ def get_hook_providers(name: str) -> list:
 def register_startup_hook(name: str, fn, stop=None) -> None:
     """Register a plugin background startup hook called from server entry point."""
     _startup_hooks[name] = fn
+    if name not in _startup_hook_orders:
+        _startup_hook_orders[name] = _next_startup_order()
     if _current_plugin_id:
         _startup_hook_owners[name] = _current_plugin_id
     if stop is not None:
+        _startup_registered_stops[name] = stop
         _startup_stops[name] = stop
+
+
+def _record_startup_result(name: str, result) -> None:
+    """Keep a returned worker thread and/or returned stop callable for switch-off."""
+    if _is_worker_handle(result):
+        _startup_workers[name] = result
+    elif callable(result):
+        _startup_returned_stops[name] = result
+    registered = _startup_registered_stops.get(name)
+    returned = _startup_returned_stops.get(name)
+    if registered is not None:
+        _startup_stops[name] = registered
+    elif returned is not None:
+        _startup_stops[name] = returned
 
 
 def run_startup_hooks() -> None:
@@ -235,27 +342,128 @@ def run_startup_hooks() -> None:
     for name, fn in list(_startup_hooks.items()):
         try:
             result = fn()
-            if callable(result):
-                _startup_stops[name] = result
+            _record_startup_result(name, result)
         except Exception:
             logger.exception("Plugin startup hook %s failed", name)
+
+
+def _snapshot_runtime_registrations() -> dict:
+    return {
+        "hooks": dict(_hooks),
+        "hook_owners": dict(_hook_owners),
+        "hook_orders": dict(_hook_orders),
+        "hook_order_seq": _hook_order_seq,
+        "providers": {k: list(v) for k, v in _hook_providers.items()},
+        "provider_keys": {k: dict(v) for k, v in _hook_provider_keys.items()},
+        "provider_owners": dict(_hook_provider_owners),
+        "provider_orders": {k: dict(v) for k, v in _hook_provider_orders.items()},
+        "provider_order_seq": _hook_provider_order_seq,
+        "startup_hooks": dict(_startup_hooks),
+        "startup_hook_owners": dict(_startup_hook_owners),
+        "startup_stops": dict(_startup_stops),
+        "startup_registered_stops": dict(_startup_registered_stops),
+        "startup_returned_stops": dict(_startup_returned_stops),
+        "startup_workers": dict(_startup_workers),
+        "startup_hook_orders": dict(_startup_hook_orders),
+        "startup_hook_order_seq": _startup_hook_order_seq,
+    }
+
+
+def _restore_runtime_registrations(snap: dict) -> None:
+    global _hook_order_seq, _hook_provider_order_seq, _startup_hook_order_seq
+    _hooks.clear()
+    _hooks.update(snap["hooks"])
+    _hook_owners.clear()
+    _hook_owners.update(snap["hook_owners"])
+    _hook_orders.clear()
+    _hook_orders.update(snap["hook_orders"])
+    _hook_order_seq = snap["hook_order_seq"]
+    _hook_providers.clear()
+    _hook_providers.update({k: list(v) for k, v in snap["providers"].items()})
+    _hook_provider_keys.clear()
+    _hook_provider_keys.update({k: dict(v) for k, v in snap["provider_keys"].items()})
+    _hook_provider_owners.clear()
+    _hook_provider_owners.update(snap["provider_owners"])
+    _hook_provider_orders.clear()
+    _hook_provider_orders.update({k: dict(v) for k, v in snap["provider_orders"].items()})
+    _hook_provider_order_seq = snap["provider_order_seq"]
+    _startup_hooks.clear()
+    _startup_hooks.update(snap["startup_hooks"])
+    _startup_hook_owners.clear()
+    _startup_hook_owners.update(snap["startup_hook_owners"])
+    _startup_stops.clear()
+    _startup_stops.update(snap["startup_stops"])
+    _startup_registered_stops.clear()
+    _startup_registered_stops.update(snap["startup_registered_stops"])
+    _startup_returned_stops.clear()
+    _startup_returned_stops.update(snap["startup_returned_stops"])
+    _startup_workers.clear()
+    _startup_workers.update(snap["startup_workers"])
+    _startup_hook_orders.clear()
+    _startup_hook_orders.update(snap["startup_hook_orders"])
+    _startup_hook_order_seq = snap["startup_hook_order_seq"]
+
+
+def _mark_url_map_changed(app) -> None:
+    """Rebuild Werkzeug's matcher after direct _rules_by_endpoint edits.
+
+    Werkzeug's StateMachineMatcher has no remove(); it only ever adds rules.
+    Clearing a bucket from _rules_by_endpoint therefore hides a rule from
+    iter_rules() but leaves it matchable until the matcher is rebuilt. That
+    is why a switched-off WebSocket rule still answered 400 (WebsocketMismatch)
+    before Flask's request guard could say 404.
+    """
+    try:
+        url_map = app.url_map
+        rules = [rule for bucket in url_map._rules_by_endpoint.values()
+                 for rule in bucket]
+        matcher = type(url_map._matcher)(url_map.merge_slashes)
+        for rule in rules:
+            matcher.add(rule)
+        url_map._matcher = matcher
+        url_map._remap = True
+        url_map.update()
+    except Exception:
+        logger.exception("Could not rebuild URL matcher after plugin route change")
+
+
+def _rollback_plugin_routes(app, plugin_id: str, route_rule_ids_before) -> None:
+    if route_rule_ids_before is None:
+        return
+    added_rules = [rule for rule in app.url_map.iter_rules()
+                   if id(rule) not in route_rule_ids_before]
+    if added_rules:
+        record_plugin_endpoints(app, plugin_id, added_rules)
+    owned = (app.extensions.get("_plugin_endpoint_rules") or {}).pop(plugin_id, {}) or {}
+    disabled_eps = app.extensions.setdefault("_disabled_plugin_endpoints", set())
+    changed = False
+    for endpoint in owned:
+        if endpoint in app.url_map._rules_by_endpoint:
+            app.url_map._rules_by_endpoint[endpoint] = []
+            disabled_eps.add(endpoint)
+            changed = True
+    if changed:
+        _mark_url_map_changed(app)
 
 
 def _switch_off_plugin_runtime(app, plugin_id: str) -> dict:
     saved = {"legacy": {}, "providers": [], "startup": {}, "routes": {}}
     for name, owner in list(_hook_owners.items()):
         if owner == plugin_id and name in _hooks:
-            saved["legacy"][name] = _hooks.pop(name)
+            token = _hook_orders.pop(name, None)
+            saved["legacy"][name] = (_hooks.pop(name), token)
             _hook_owners.pop(name, None)
     for hname, bucket in list(_hook_providers.items()):
         keys = _hook_provider_keys.get(hname, {})
+        orders = _hook_provider_orders.get(hname, {})
         key_by_provider = {id(v): k for k, v in list(keys.items())}
         kept = []
         for provider in bucket:
             owner = _hook_provider_owners.get(id(provider))
             if owner == plugin_id:
                 key = key_by_provider.get(id(provider))
-                saved["providers"].append((hname, provider, key, owner))
+                token = orders.pop(id(provider), None)
+                saved["providers"].append((hname, provider, key, owner, token))
                 if key is not None and keys.get(key) is provider:
                     keys.pop(key, None)
                 _hook_provider_owners.pop(id(provider), None)
@@ -270,16 +478,38 @@ def _switch_off_plugin_runtime(app, plugin_id: str) -> dict:
                     stop()
                 except Exception:
                     logger.exception("Plugin startup hook %s stop failed", name)
-            saved["startup"][name] = (_startup_hooks.pop(name), owner)
+            worker = _startup_workers.get(name)
+            if _is_worker_handle(worker) and worker.is_alive():
+                logger.warning(
+                    "Plugin startup hook %s: worker did not end after stop; still alive while switched off",
+                    name,
+                )
+            saved["startup"][name] = {
+                "fn": _startup_hooks.pop(name),
+                "owner": owner,
+                "stop": stop,
+                "registered_stop": _startup_registered_stops.get(name),
+                "returned_stop": _startup_returned_stops.get(name),
+                "worker": worker,
+                "order": _startup_hook_orders.get(name),
+            }
             _startup_hook_owners.pop(name, None)
             _startup_stops.pop(name, None)
+            _startup_registered_stops.pop(name, None)
+            _startup_returned_stops.pop(name, None)
+            _startup_workers.pop(name, None)
+            _startup_hook_orders.pop(name, None)
     owned_routes = (app.extensions.get("_plugin_endpoint_rules") or {}).get(plugin_id) or {}
     disabled_eps = app.extensions.setdefault("_disabled_plugin_endpoints", set())
+    changed_routes = False
     for endpoint, rules in owned_routes.items():
         if endpoint in app.url_map._rules_by_endpoint:
             saved["routes"][endpoint] = list(app.url_map._rules_by_endpoint[endpoint])
             app.url_map._rules_by_endpoint[endpoint] = []
             disabled_eps.add(endpoint)
+            changed_routes = True
+    if changed_routes:
+        _mark_url_map_changed(app)
     return saved
 
 
@@ -317,31 +547,85 @@ def enable_plugin(app, plugin_id: str) -> Optional[dict]:
         gateway_manager.activate_plugin(plugin_id)
     except Exception:
         logger.exception("[Plugin:%s] Gateway activate failed", plugin_id)
-    for name, provider in (saved.get("legacy") or {}).items():
+    for name, record in (saved.get("legacy") or {}).items():
+        if isinstance(record, tuple) and len(record) == 2:
+            provider, token = record
+        else:
+            provider, token = record, None
         _hooks[name] = provider
         _hook_owners[name] = plugin_id
-    for hname, provider, key, owner in saved.get("providers") or []:
+        if token is not None:
+            _hook_orders[name] = token
+        elif name not in _hook_orders:
+            _hook_orders[name] = _next_hook_order()
+    if saved.get("legacy"):
+        _restore_legacy_order()
+    for record in saved.get("providers") or []:
+        if len(record) == 5:
+            hname, provider, key, owner, token = record
+        else:
+            hname, provider, key, owner = record
+            token = None
         bucket = _hook_providers.setdefault(hname, [])
         keys = _hook_provider_keys.setdefault(hname, {})
+        orders = _hook_provider_orders.setdefault(hname, {})
         if key is not None:
             keys[key] = provider
         if not any(existing is provider for existing in bucket):
             bucket.append(provider)
+        orders[id(provider)] = token if token is not None else _next_provider_order()
         _hook_provider_owners[id(provider)] = owner or plugin_id
+        _restore_provider_order(hname)
     disabled_eps = app.extensions.setdefault("_disabled_plugin_endpoints", set())
+    changed_routes = False
     for endpoint, rules in (saved.get("routes") or {}).items():
         app.url_map._rules_by_endpoint[endpoint] = rules
         disabled_eps.discard(endpoint)
-    for name, (fn, owner) in (saved.get("startup") or {}).items():
+        changed_routes = True
+    if changed_routes:
+        _mark_url_map_changed(app)
+    for name, record in (saved.get("startup") or {}).items():
+        if not isinstance(record, dict):
+            fn, owner = record
+            record = {"fn": fn, "owner": owner}
+        fn = record.get("fn")
+        owner = record.get("owner")
         _startup_hooks[name] = fn
         if owner:
             _startup_hook_owners[name] = owner
+        token = record.get("order")
+        if token is not None:
+            _startup_hook_orders[name] = token
+        elif name not in _startup_hook_orders:
+            _startup_hook_orders[name] = _next_startup_order()
+        registered = record.get("registered_stop")
+        if registered is not None:
+            _startup_registered_stops[name] = registered
+        worker = record.get("worker")
+        if _is_worker_handle(worker) and worker.is_alive():
+            logger.warning(
+                "Plugin startup hook %s did not end before switch-on; still alive, not starting a second worker",
+                name,
+            )
+            _startup_workers[name] = worker
+            if record.get("stop") is not None:
+                _startup_stops[name] = record.get("stop")
+            if record.get("returned_stop") is not None:
+                _startup_returned_stops[name] = record.get("returned_stop")
+            continue
+        _startup_workers.pop(name, None)
+        _startup_returned_stops.pop(name, None)
+        if registered is not None:
+            _startup_stops[name] = registered
+        else:
+            _startup_stops.pop(name, None)
         try:
             result = fn()
-            if callable(result):
-                _startup_stops[name] = result
+            _record_startup_result(name, result)
         except Exception:
             logger.exception("Plugin startup hook %s failed on re-enable", name)
+    if saved.get("startup"):
+        _restore_startup_order()
     logger.info("[Plugin:%s] Switched on", plugin_id)
     return manifest
 
@@ -521,8 +805,12 @@ def load_app_hooks(app) -> int:
 
 
 def get_installed_plugins() -> List[dict]:
-    """Return list of installed plugin manifests with status."""
-    return list(_registry.values())
+    """Return list of installed plugin manifests with status, failed loads included."""
+    out = list(_registry.values())
+    for plugin_id, failed in _failed_plugins.items():
+        if plugin_id not in _registry:
+            out.append(failed)
+    return out
 
 
 def get_plugin(plugin_id: str) -> Optional[dict]:
@@ -1205,6 +1493,7 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
     global _plugins_loaded_roots, _loaded_registry_id, _current_plugin_id
     _disabled_plugins.clear()
     _disabled_saved.clear()
+    _failed_plugins.clear()
     _plugin_pages.clear()
     scan_dirs: List[Path] = []
     seen_roots: set[str] = set()
@@ -1250,6 +1539,10 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
 
         previous_plugin = _current_plugin_id
         route_rule_ids_before = None
+        added_pages = []
+        reg_snapshot = None
+        manifest = {}
+        plugin_id = plugin_dir.name
         try:
             manifest = json.loads(manifest_path.read_text())
             plugin_id = manifest.get("id", plugin_dir.name)
@@ -1264,6 +1557,7 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
             manifest["_path"] = str(plugin_dir)
             manifest["_status"] = "active"
             _current_plugin_id = plugin_id
+            reg_snapshot = _snapshot_runtime_registrations()
             route_rule_ids_before = {id(rule) for rule in app.url_map.iter_rules()}
             page_names = set()
             for page_entry in manifest.get("pages", []):
@@ -1358,6 +1652,7 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
                             _dst = Anchored(CANVAS_PAGES_DIR, dst)
                             content = _dst.read_text(errors='ignore', max_bytes=8 * 1024 * 1024)[:2048] if _dst.is_file() else ''
                             add_page_to_manifest(page_name, title, content=content)
+                            added_pages.append(page_name)
                             logger.info(f"[Plugin:{plugin_id}] Registered {page_name} in manifest")
                         except Exception as e:
                             logger.warning(f"[Plugin:{plugin_id}] Manifest registration failed: {e}")
@@ -1428,6 +1723,33 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
             logger.info(f"[Plugin:{plugin_id}] Loaded successfully (v{manifest.get('version', '?')})")
 
         except Exception as e:
+            message = f"{type(e).__name__}: {e}"
+            if reg_snapshot is not None:
+                _restore_runtime_registrations(reg_snapshot)
+            if route_rule_ids_before is not None:
+                _rollback_plugin_routes(app, plugin_id, route_rule_ids_before)
+            for page_name in added_pages:
+                try:
+                    from app.pages.canvas import remove_page_from_manifest
+                    remove_page_from_manifest(page_name)
+                except Exception as rollback_exc:
+                    logger.warning("[Plugin:%s] Page rollback failed for %s: %s",
+                                   plugin_id, page_name, rollback_exc)
+            _registry.pop(plugin_id, None)
+            try:
+                from app.talk.gateway_manager import gateway_manager
+                gateway_manager.deactivate_plugin(plugin_id)
+            except Exception:
+                logger.exception("[Plugin:%s] Gateway rollback failed", plugin_id)
+            failed_entry = dict(manifest) if isinstance(manifest, dict) else {}
+            failed_entry.update({
+                "id": plugin_id,
+                "name": failed_entry.get("name") or plugin_dir.name,
+                "_status": "failed",
+                "_error": message,
+                "reason": message,
+            })
+            _failed_plugins[plugin_id] = failed_entry
             logger.error(f"Failed to load plugin {plugin_dir.name}: {e}")
         finally:
             _current_plugin_id = previous_plugin

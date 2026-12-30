@@ -42,6 +42,7 @@ import logging
 import os
 import queue
 import sys
+import threading
 import types
 from pathlib import Path
 from typing import Optional
@@ -65,6 +66,10 @@ class GatewayManager:
         self._gateways: dict[str, GatewayBase] = {}
         self._info: dict[str, dict] = {}    # gateway id -> name, description, source for the admin page
         self._paused_plugins: dict[str, list] = {}
+        self._lock = threading.RLock()
+        self._in_flight: dict[str, int] = {}
+        self._switched_off: dict[str, str] = {}  # gateway id -> plugin id
+        self._draining: dict[str, tuple] = {}    # gateway id -> deferred shutdown work
 
     # ------------------------------------------------------------------ #
     # Registration                                                         #
@@ -94,6 +99,46 @@ class GatewayManager:
         gid = gateway_id or DEFAULT_GATEWAY_ID
         return self._gateways.get(gid)
 
+    def _acquire_turn(self, gid: str) -> tuple:
+        """Return (gateway, refusal_message). Counts a running turn when a gateway is found."""
+        with self._lock:
+            gw = self._gateways.get(gid)
+            if gw is not None:
+                self._in_flight[gid] = self._in_flight.get(gid, 0) + 1
+                return gw, None
+            if gid in self._switched_off:
+                plugin_id = self._switched_off[gid]
+                return None, (
+                    f"Gateway '{gid}' is switched off "
+                    f"(plugin '{plugin_id}' is disabled)"
+                )
+            return None, f"Gateway '{gid}' is not installed (no gateway plugin provides it)"
+
+    def _release_turn(self, gid: str) -> None:
+        """Count a finished turn; if this was the last one while off, shut down now."""
+        deferred = None
+        with self._lock:
+            left = self._in_flight.get(gid, 0) - 1
+            if left <= 0:
+                self._in_flight.pop(gid, None)
+                deferred = self._draining.pop(gid, None)
+            else:
+                self._in_flight[gid] = left
+        if deferred is not None:
+            self._shutdown_gateway(*deferred)
+
+    @staticmethod
+    def _shutdown_gateway(gid: str, gateway: GatewayBase, plugin_id: str) -> None:
+        shutdown = getattr(gateway, 'shutdown', None)
+        if callable(shutdown):
+            try:
+                shutdown()
+            except Exception:
+                logger.exception(
+                    "Gateway '%s' shutdown failed while switching off plugin %s",
+                    gid, plugin_id,
+                )
+
     def stream_to_queue(
         self,
         event_queue: queue.Queue,
@@ -109,35 +154,40 @@ class GatewayManager:
 
         gateway_id None means the default (AGENT_GATEWAY, else 'tmux-agent').
         If that gateway is not installed, an error event names it; no other
-        gateway answers in its place.
+        gateway answers in its place. A gateway whose plugin is switched off
+        drains turns already running and refuses a new turn with a clear
+        message.
         """
         gid = gateway_id or DEFAULT_GATEWAY_ID
-        gw = self._gateways.get(gid)
+        gw, refusal = self._acquire_turn(gid)
 
         if gw is None:
-            err = f"Gateway '{gid}' is not installed (no gateway plugin provides it)"
+            err = refusal
             logger.error(err)
             if captured_actions is None:
                 captured_actions = []
             event_queue.put({'type': 'error', 'error': err})
             return
 
-        if not gw.is_configured():
-            err = f"Gateway '{gw.gateway_id}' is not configured (check env vars)"
-            logger.error(err)
-            if captured_actions is None:
-                captured_actions = []
-            event_queue.put({'type': 'error', 'error': err})
-            return
-
-        # Per-turn speaker goes out of band (app/talk/gateways/base.py::get_turn_speaker), never as a
-        # kwarg: gateways that do not take **kwargs keep working unchanged.
-        from app.talk.gateways.base import _TURN_SPEAKER
-        _tok = _TURN_SPEAKER.set(kwargs.pop('speaker', None))
         try:
-            gw.stream_to_queue(event_queue, message, session_key, captured_actions, **kwargs)
+            if not gw.is_configured():
+                err = f"Gateway '{gw.gateway_id}' is not configured (check env vars)"
+                logger.error(err)
+                if captured_actions is None:
+                    captured_actions = []
+                event_queue.put({'type': 'error', 'error': err})
+                return
+
+            # Per-turn speaker goes out of band (app/talk/gateways/base.py::get_turn_speaker), never as a
+            # kwarg: gateways that do not take **kwargs keep working unchanged.
+            from app.talk.gateways.base import _TURN_SPEAKER
+            _tok = _TURN_SPEAKER.set(kwargs.pop('speaker', None))
+            try:
+                gw.stream_to_queue(event_queue, message, session_key, captured_actions, **kwargs)
+            finally:
+                _TURN_SPEAKER.reset(_tok)
         finally:
-            _TURN_SPEAKER.reset(_tok)
+            self._release_turn(gid)
 
     def ask(self, gateway_id: str, message: str, session_key: str) -> str:
         """
@@ -149,30 +199,33 @@ class GatewayManager:
 
         Returns empty string on error (errors are logged).
         """
-        gw = self._gateways.get(gateway_id)
+        gw, refusal = self._acquire_turn(gateway_id)
         if gw is None:
-            logger.error(f"ask(): gateway '{gateway_id}' not registered")
+            logger.error(f"ask(): {refusal}")
             return ''
-        if not gw.is_configured():
-            logger.error(f"ask(): gateway '{gateway_id}' not configured")
-            return ''
-
-        q: queue.Queue = queue.Queue()
-        captured: list = []
-        gw.stream_to_queue(q, message, session_key, captured)
-
-        # Drain queue for text_done or error
-        while True:
-            try:
-                event = q.get(timeout=330)
-            except queue.Empty:
-                logger.warning(f"ask('{gateway_id}'): timeout waiting for response")
+        try:
+            if not gw.is_configured():
+                logger.error(f"ask(): gateway '{gateway_id}' not configured")
                 return ''
-            if event.get('type') == 'text_done':
-                return event.get('response') or ''
-            if event.get('type') == 'error':
-                logger.error(f"ask('{gateway_id}'): gateway error: {event.get('error')}")
-                return ''
+
+            q: queue.Queue = queue.Queue()
+            captured: list = []
+            gw.stream_to_queue(q, message, session_key, captured)
+
+            # Drain queue for text_done or error
+            while True:
+                try:
+                    event = q.get(timeout=330)
+                except queue.Empty:
+                    logger.warning(f"ask('{gateway_id}'): timeout waiting for response")
+                    return ''
+                if event.get('type') == 'text_done':
+                    return event.get('response') or ''
+                if event.get('type') == 'error':
+                    logger.error(f"ask('{gateway_id}'): gateway error: {event.get('error')}")
+                    return ''
+        finally:
+            self._release_turn(gateway_id)
 
     # ------------------------------------------------------------------ #
     # Steer (inject message into active run)                               #
@@ -199,9 +252,17 @@ class GatewayManager:
         Returns True if the message was delivered, False otherwise.
         """
         gid = gateway_id or DEFAULT_GATEWAY_ID
-        gw = self._gateways.get(gid)
+        with self._lock:
+            gw = self._gateways.get(gid)
+            switched_off = gid in self._switched_off
         if gw is None:
-            logger.warning(f"Gateway '{gid}' is not installed (no gateway plugin provides it)")
+            if switched_off:
+                logger.warning(
+                    "Gateway '%s' is switched off (plugin '%s' is disabled)",
+                    gid, self._switched_off.get(gid),
+                )
+            else:
+                logger.warning(f"Gateway '{gid}' is not installed (no gateway plugin provides it)")
             return False
         if not gw.is_configured():
             return False
@@ -270,33 +331,50 @@ class GatewayManager:
     # ------------------------------------------------------------------ #
 
     def deactivate_plugin(self, plugin_id: str) -> None:
-        """Switch off gateways provided by one plugin and stop their background work."""
+        """Switch off gateways provided by one plugin.
+
+        Turns already running are allowed to drain. A new turn is refused while
+        the plugin is off. The gateway's shutdown runs when the last running
+        turn finishes (or at once when none is running).
+        """
         source = f'plugin:{plugin_id}'
         paused = []
-        for gid, info in list(self._info.items()):
-            if info.get('source') != source:
-                continue
-            gateway = self._gateways.pop(gid, None)
-            if gateway is None:
-                continue
-            shutdown = getattr(gateway, 'shutdown', None)
-            if callable(shutdown):
-                try:
-                    shutdown()
-                except Exception:
-                    logger.exception("Gateway '%s' shutdown failed while switching off plugin %s", gid, plugin_id)
-            paused.append((gid, gateway, info))
-            self._info.pop(gid, None)
+        immediate_shutdown = []
+        with self._lock:
+            for gid, info in list(self._info.items()):
+                if info.get('source') != source:
+                    continue
+                gateway = self._gateways.pop(gid, None)
+                if gateway is None:
+                    continue
+                paused.append((gid, gateway, info))
+                self._info.pop(gid, None)
+                self._switched_off[gid] = plugin_id
+                if self._in_flight.get(gid, 0) > 0:
+                    # Let the running turn finish, then shut down on release.
+                    self._draining[gid] = (gid, gateway, plugin_id)
+                else:
+                    immediate_shutdown.append((gid, gateway, plugin_id))
+            if paused:
+                self._paused_plugins[plugin_id] = paused
+        for item in immediate_shutdown:
+            self._shutdown_gateway(*item)
         if paused:
-            self._paused_plugins[plugin_id] = paused
             logger.info("GatewayManager: switched off plugin %s (%d gateway(s))", plugin_id, len(paused))
 
     def activate_plugin(self, plugin_id: str) -> None:
         """Switch back on gateways provided by one plugin that was disabled at runtime."""
-        paused = self._paused_plugins.pop(plugin_id, [])
-        for gid, gateway, info in paused:
-            self._gateways[gid] = gateway
-            self._info[gid] = info
+        with self._lock:
+            paused = self._paused_plugins.pop(plugin_id, [])
+            to_start = []
+            for gid, gateway, info in paused:
+                was_draining = self._draining.pop(gid, None) is not None
+                self._gateways[gid] = gateway
+                self._info[gid] = info
+                self._switched_off.pop(gid, None)
+                if not was_draining:
+                    to_start.append((gid, gateway))
+        for gid, gateway in to_start:
             start = getattr(gateway, 'start_background', None)
             if callable(start):
                 try:

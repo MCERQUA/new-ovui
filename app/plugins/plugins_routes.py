@@ -28,6 +28,7 @@ from app.plugins.plugins import (
     get_container_status,
     get_plugin_config,
     update_plugin_config,
+    is_plugin_active,
 )
 
 logger = logging.getLogger(__name__)
@@ -52,6 +53,8 @@ def list_installed():
                 "type": p.get("type"),
                 "author": p.get("author"),
                 "status": p.get("_status", "active"),
+                "error": p.get("_error") or p.get("error"),
+                "reason": p.get("reason") or p.get("_error") or p.get("error"),
                 "faces": [f.get("id") for f in p.get("faces", [])],
                 "pages": [pg.get("name") for pg in p.get("pages", [])],
                 "install_config": p.get("install_config"),
@@ -100,6 +103,8 @@ def plugin_assets():
     styles = []
     for p in get_installed_plugins():
         pid = p.get("id")
+        if p.get("_status", "active") != "active" or not is_plugin_active(pid):
+            continue
         for face in p.get("faces", []):
             script = face.get("script")
             if script:

@@ -345,15 +345,47 @@ def main():
             return None
         return fn_owner(provider)
 
+    def rate_limits_now():
+        """Return every limit registered on a view, in registration order."""
+        limiter = getattr(app, "limiter", None)
+        if limiter is None:
+            ext = app.extensions.get("limiter")
+            if isinstance(ext, (list, tuple)):
+                ext = ext[0] if ext else None
+            limiter = ext
+        manager = getattr(limiter, "limit_manager", None)
+        if manager is None:
+            return {"error": "no limiter"}
+        out = {}
+        try:
+            decorated = getattr(manager, "_decorated_limits", {}) or {}
+            for name, group in decorated.items():
+                entries = []
+                for item in list(group):
+                    runtime = getattr(item, "limit", item)
+                    limit_obj = getattr(runtime, "limit", None)
+                    entries.append({
+                        "limit": str(limit_obj if limit_obj is not None else runtime),
+                        "override_defaults": bool(getattr(runtime, "override_defaults", False)),
+                        "exempt": getattr(runtime, "exempt_when", None) is not None,
+                    })
+                out[str(name)] = entries
+        except Exception as exc:
+            return {"error": f"{type(exc).__name__}: {exc}"}
+        return out
+
     def take_snapshot():
         hooks = {}
         try:
             legacy = {}
+            legacy_order = []
             for hname, provider in list(plugin_mod._hooks.items()):
                 o = provider_owner(hname, provider)
+                legacy_order.append({"name": hname, "owner": o})
                 if o:
                     legacy[hname] = o
             providers = {}
+            providers_order = {}
             for hname, bucket in list(plugin_mod._hook_providers.items()):
                 entries = []
                 keys = plugin_mod._hook_provider_keys.get(hname, {}) if hasattr(
@@ -366,13 +398,22 @@ def main():
                         "owner": provider_owner(hname, p, hook_name=hname),
                     })
                 providers[hname] = entries
+                providers_order[hname] = [
+                    {"key": e["key"], "owner": e["owner"]} for e in entries
+                ]
             startup = {}
+            startup_order = []
             for hname, fn in list(plugin_mod._startup_hooks.items()):
-                startup[hname] = fn_owner(fn)
+                o = fn_owner(fn)
+                startup[hname] = o
+                startup_order.append({"name": hname, "owner": o})
             hooks = {
                 "legacy": legacy,
+                "legacy_order": legacy_order,
                 "providers": providers,
+                "providers_order": providers_order,
                 "startup": startup,
+                "startup_order": startup_order,
             }
         except Exception as exc:
             hooks = {"snapshot_error": f"{type(exc).__name__}: {exc}"}
@@ -380,6 +421,7 @@ def main():
         return {
             "loaded": sorted(plugin_mod.get_loaded_plugin_ids()),
             "hooks": hooks,
+            "rate_limits": rate_limits_now(),
             "alive_threads": alive,
             "plugin_threads_alive": [t for t in alive if t.get("owner")],
         }
@@ -392,6 +434,12 @@ def main():
                 continue
             view = app.view_functions.get(rule.endpoint)
             owner = fn_owner(view) if view is not None else None
+            if owner is None:
+                owned_eps = app.extensions.get("_plugin_endpoint_rules") or {}
+                for candidate_owner, by_endpoint in owned_eps.items():
+                    if rule.endpoint in (by_endpoint or {}):
+                        owner = candidate_owner
+                        break
             if owner is None:
                 m = re.match(r"^/plugins/([^/]+)/", rule.rule)
                 if m and (m.group(1) in folder_to_id.values() or m.group(1) in folder_to_id):

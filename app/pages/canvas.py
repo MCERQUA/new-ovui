@@ -819,6 +819,31 @@ def add_page_to_manifest(filename: str, title: str, description: str = '', conte
         return _add_page_to_manifest_locked(filename, title, description, content)
 
 
+def remove_page_from_manifest(filename: str) -> bool:
+    """Remove a page entry from the manifest without touching its file.
+
+    Used when a plugin fails halfway through loading and the page it had just
+    added must not stay reachable. Returns True when an entry was removed.
+    """
+    with _manifest_lock:
+        manifest = load_canvas_manifest()
+        page_id = Path(filename).stem
+        entry = manifest.get('pages', {}).pop(page_id, None)
+        if entry is None:
+            return False
+        category = entry.get('category')
+        if category and category in manifest.get('categories', {}):
+            pages = manifest['categories'][category].get('pages', [])
+            if page_id in pages:
+                pages.remove(page_id)
+        for list_name in ('uncategorized', 'recently_viewed'):
+            items = manifest.get(list_name)
+            if isinstance(items, list) and page_id in items:
+                items.remove(page_id)
+        save_canvas_manifest(manifest)
+        return True
+
+
 def _add_page_to_manifest_locked(filename: str, title: str, description: str = '', content: str = '') -> dict:
     """Inner implementation — caller must hold _manifest_lock."""
     manifest = load_canvas_manifest()

@@ -165,6 +165,14 @@ Once loaded, the plugin's components are live:
 - Blueprint routes handle HTTP requests at their registered paths.
 - The plugin shows up in `GET /api/plugins` with status `"active"`.
 
+### Gateway Switch-Off Contract: Drain and Refusal
+
+A gateway plugin can be switched off while turns are running. The contract is:
+
+- **A turn that is already running finishes (it drains).** Switching the plugin off does not cut off a turn in progress. Its events continue to arrive on the queue until it finishes normally, for example with `text_done`. The gateway's `shutdown()` runs only after the last running turn has finished. If no turn is running, `shutdown()` runs at once.
+- **A new turn is refused with a clear message.** While the plugin is off, `stream_to_queue()` does not start a new turn on that gateway. It puts one `error` event on the queue whose message says the gateway is switched off (or its plugin is disabled). It must not say the gateway is "not installed", because the plugin is present and only switched off. `ask()` logs the same reason and returns an empty string; `send_steer()` returns `False`.
+- **Switching the plugin back on accepts new turns again.** If a turn was still draining when the plugin was switched on, it simply finishes; the deferred shutdown is cancelled. Otherwise the gateway's `start_background()` runs again before new turns are accepted.
+
 ### Install from Catalog
 
 Plugins can be installed at runtime from a read-only catalog directory (`/app/plugin-catalog`). The catalog contains plugin directories that are not yet installed. Installing copies the directory from the catalog to the plugins directory. Routes and face scripts require a container restart to become fully active; the plugin is registered with status `"installed_pending_restart"` until then.
