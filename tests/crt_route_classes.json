@@ -440,6 +440,8 @@
  "openclaw_ui_websocket": "no-fs",
  "own_words.own_words_view": "no-fs",
  "pi.serve_pi_index": "fs-fixed",
+ "plugins.disable": "no-fs",
+ "plugins.enable": "no-fs",
  "plugins.get_config": "no-fs",
  "plugins.install": "fs-caller-path",
  "plugins.list_available": "fs-fixed",
