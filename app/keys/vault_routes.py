@@ -288,14 +288,20 @@ def _model_choice() -> dict:
     say nothing true."""
     from app.admin.admin import _active_gateway_id
     from app.admin.services import _GATEWAY_NAMES
-    from app.talk.gateway_manager import DEFAULT_GATEWAY_ID
+    from app.talk.gateway_manager import DEFAULT_GATEWAY_ID, gateway_manager
     active = _active_gateway_id() or DEFAULT_GATEWAY_ID
     destination = next((d for d in _key_destinations()
                         if active in {d.get('id'), d.get('service'), d.get('container_name')}), None)
+    try:
+        gateway_here = gateway_manager.get(active) is not None
+    except Exception:
+        gateway_here = False
+    if active == DEFAULT_GATEWAY_ID and not gateway_here and not destination:
+        # No gateway plugin is installed: do not name the default one as if it were here.
+        return {'framework': None, 'name': None, 'supported': False}
     name = _GATEWAY_NAMES.get(active)
     if not name:
         try:
-            from app.talk.gateway_manager import gateway_manager
             name = (getattr(gateway_manager, '_info', {}) or {}).get(active, {}).get('name')
         except Exception:
             name = None
