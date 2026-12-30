@@ -10,6 +10,7 @@ Architecture:
   - Per-client vault (vault/credentials.json) stores actual values
   - Sync engine pushes credentials to consumers (add-on config files, plugin .env files, etc.)
 """
+import copy
 import fcntl
 import hashlib
 import json
@@ -664,8 +665,12 @@ def get_catalog_credential(cred_id: str) -> Optional[dict]:
 # ---------------------------------------------------------------------------
 # Plugin credentials — merge installed plugins' declared credentials
 # ---------------------------------------------------------------------------
-def get_plugin_credentials() -> list[dict]:
-    """Collect credentials declared by installed plugins: the runtime folder and active bundled add-ons."""
+def get_plugin_credentials(include_bundled: bool = True) -> list[dict]:
+    """Collect credentials declared by installed plugins.
+
+    The runtime folder is always read. Active bundled add-ons are read too when
+    include_bundled is true (the key page and the list of keys need them).
+    """
     result = []
     seen = set()
 
@@ -679,7 +684,8 @@ def get_plugin_credentials() -> list[dict]:
         for cred in manifest.get('credentials', []) or []:
             if not isinstance(cred, dict):
                 continue
-            cred_copy = dict(cred)
+            # Copy nested consumers/configs so merging cannot change a manifest.
+            cred_copy = copy.deepcopy(cred)
             cred_copy['_plugin_id'] = plugin_id
             cred_copy['_plugin_name'] = manifest.get('name', plugin_id)
             result.append(cred_copy)
@@ -700,50 +706,75 @@ def get_plugin_credentials() -> list[dict]:
     except Exception:
         pass
 
-    try:
-        from app.plugins import plugins as plugin_mod
-        for plugin_id, manifest in list(getattr(plugin_mod, '_registry', {}).items()):
-            if not isinstance(manifest, dict):
-                continue
-            status = manifest.get('_status')
-            if status is not None and status != 'active':
-                continue
-            add_manifest(manifest, plugin_id)
-    except Exception:
-        pass
+    if include_bundled:
+        try:
+            from app.plugins import plugins as plugin_mod
+            for plugin_id, manifest in list(getattr(plugin_mod, '_registry', {}).items()):
+                if not isinstance(manifest, dict):
+                    continue
+                status = manifest.get('_status')
+                if status is not None and status != 'active':
+                    continue
+                add_manifest(manifest, plugin_id)
+        except Exception:
+            pass
     return result
 
 
 # ---------------------------------------------------------------------------
 # Merged credential catalog — platform + plugins
 # ---------------------------------------------------------------------------
+def _merge_consumers(existing: dict, additions: dict, cred_id: str, source: str) -> None:
+    """Add consumers an entry did not have; keep the first definition on a conflict."""
+    if not isinstance(additions, dict) or not additions:
+        return
+    target = existing.get('consumers')
+    if not isinstance(target, dict):
+        target = {}
+        existing['consumers'] = target
+    for consumer_name, consumer_cfg in additions.items():
+        if not isinstance(consumer_name, str) or not consumer_name:
+            continue
+        incoming = copy.deepcopy(consumer_cfg)
+        if consumer_name in target:
+            if target[consumer_name] != incoming:
+                logger.warning(
+                    "Conflicting consumer %r for credential %s from %s; keeping the first definition",
+                    consumer_name, cred_id, source,
+                )
+            continue
+        target[consumer_name] = incoming
+
+
 def get_merged_catalog() -> list[dict]:
     """
     Merge platform catalog with plugin credentials.
     Plugin credentials with "extend": true add consumers to existing entries.
     Plugin credentials without extend add new entries.
     """
-    platform = [dict(c) for c in get_platform_catalog()]
+    # Copy nested consumers/configs so merging never changes the platform cache
+    # or an add-on's manifest.
+    platform = [copy.deepcopy(c) for c in get_platform_catalog()]
     by_id = {c['id']: c for c in platform}
 
     for pcred in get_plugin_credentials():
         cred_id = pcred['id']
-        if pcred.get('extend') and cred_id in by_id:
-            # Merge consumers into existing platform credential
-            existing = by_id[cred_id]
-            for consumer_name, consumer_cfg in pcred.get('consumers', {}).items():
-                existing.setdefault('consumers', {})[consumer_name] = consumer_cfg
+        source = pcred.get('_plugin_name', pcred.get('_plugin_id', 'plugin'))
+        if pcred.get('extend'):
+            existing = by_id.get(cred_id)
+            if existing is None:
+                # An extension without its base credential has nothing to extend.
+                continue
+            _merge_consumers(existing, pcred.get('consumers', {}), cred_id, source)
             # Track which plugin added this consumer
-            existing.setdefault('_extended_by', []).append(pcred.get('_plugin_name', ''))
+            existing.setdefault('_extended_by', []).append(source)
         elif cred_id not in by_id:
-            # New credential from plugin
+            # New credential from plugin (already a fresh copy)
             by_id[cred_id] = pcred
             platform.append(pcred)
         else:
-            # Same ID, not extend — merge consumers only
-            existing = by_id[cred_id]
-            for consumer_name, consumer_cfg in pcred.get('consumers', {}).items():
-                existing.setdefault('consumers', {})[consumer_name] = consumer_cfg
+            # Same ID, not extend — keep true additions, reject conflicts
+            _merge_consumers(by_id[cred_id], pcred.get('consumers', {}), cred_id, source)
 
     return platform
 
@@ -963,6 +994,18 @@ def _approved_key_destinations() -> list:
         if service in approved:
             out.append((destination, service))
     return out
+
+
+def _registered_key_destination_ids() -> set:
+    """Every destination id an add-on registered, approved or refused."""
+    ids = set()
+    for destination in _key_destinations():
+        if not isinstance(destination, dict):
+            continue
+        dest_id = destination.get('id')
+        if isinstance(dest_id, str) and dest_id:
+            ids.add(dest_id)
+    return ids
 
 
 def _env_file_map() -> dict:
@@ -1712,6 +1755,7 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
     sent: list = []             # add-ons that took it
     names = _env_names(cat_entry, env_vars)
     env_files = _env_file_map()
+    registered_destinations = _registered_key_destination_ids()
     for consumer_name, consumer_cfg in cat_entry.get('consumers', {}).items():
         try:
             if consumer_name in env_files:
@@ -1733,6 +1777,13 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
                     containers_to_restart.add(f'{service}-{username}')
                     logger.info(f"Synced {cred_id} → {env_path.name} ({len(env_vars)} var(s))")
             else:
+                if consumer_name in registered_destinations:
+                    # A registered destination the operator's list refused. It is an env-file
+                    # destination, not a provisioning plugin: report it and never call the
+                    # provisioning helper (which would restart an unapproved service).
+                    missed[consumer_name] = names
+                    logger.info("Key %s not delivered to refused destination %s", cred_id, consumer_name)
+                    continue
                 # Plugin consumer (e.g., "hermes") — route credential updates
                 # through the provisioning service's PUT /config/<plugin>/<user>
                 # endpoint instead of writing the plugin's .env directly. The
@@ -1779,7 +1830,8 @@ NOT_ACTIVE = 'Saved. It is not active yet. Please ask whoever looks after your a
 
 
 def _named_by_installed_plugin(consumer: str) -> bool:
-    return any(consumer in (c.get('consumers') or {}) for c in get_plugin_credentials())
+    """Only plugins in the runtime folder count as delivered-to; bundled defaults do not."""
+    return any(consumer in (c.get('consumers') or {}) for c in get_plugin_credentials(include_bundled=False))
 
 
 def _env_names(cat_entry: dict, env_vars: dict) -> dict:

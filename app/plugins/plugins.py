@@ -568,16 +568,22 @@ def _workspace_folder_candidates() -> list:
             return list(get_workspace_folders())
         except Exception:
             return []
-    active_ids = set()
-    for module_name, func_name in (("app.admin.admin", "_active_gateway_id"),
-                                   ("app.admin.health", "_active_gateway_id")):
+    # A profile resolver may know the active profile (including the default profile).
+    # Only when that resolver is unavailable (or cannot name one) fall back to the
+    # health helper; never merge two competing answers.
+    active = None
+    try:
+        from app.admin.admin import _active_gateway_id as _profile_gateway_id
+        active = _profile_gateway_id()
+    except Exception:
+        active = None
+    if not isinstance(active, str) or not active.strip():
         try:
-            import importlib
-            active = getattr(importlib.import_module(module_name), func_name)()
-            if isinstance(active, str) and active.strip():
-                active_ids.add(active.strip())
+            from app.admin.health import _active_gateway_id as _health_gateway_id
+            active = _health_gateway_id()
         except Exception:
-            pass
+            active = None
+    active_ids = {active.strip()} if isinstance(active, str) and active.strip() else set()
     preferred, legacy, rest = [], [], []
     for provider in providers:
         if not isinstance(provider, dict):

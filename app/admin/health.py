@@ -180,6 +180,18 @@ def _default_gateway_host() -> str:
     return _provider_default_host() or "127.0.0.1"
 
 
+def _explicit_voice_bridge_port() -> Optional[int]:
+    """A valid explicit VOICE_BRIDGE_PORT, else None."""
+    raw = (os.getenv("VOICE_BRIDGE_PORT") or "").strip()
+    if not raw:
+        return None
+    try:
+        port = int(raw)
+    except ValueError:
+        return None
+    return port if 1 <= port <= 65535 else None
+
+
 def _comms_brain_target() -> Tuple[str, int]:
     """Resolve host:port for the comms-brain voice-bridge (default :18797)."""
     fallback_host = _default_gateway_host()
@@ -191,7 +203,8 @@ def _comms_brain_target() -> Tuple[str, int]:
         return host, port
     gw_url = os.getenv("CLAWDBOT_GATEWAY_URL", "")
     host = (urlparse(gw_url).hostname if gw_url else None) or fallback_host
-    return host, int(os.getenv("VOICE_BRIDGE_PORT", "18797"))
+    port = _explicit_voice_bridge_port()
+    return host, port if port is not None else 18797
 
 
 def _check_registered(gateway_id: str):
@@ -227,7 +240,7 @@ def _check_comms_brain() -> CheckResult:
     manual_address = any(
         (os.getenv(name) or "").strip()
         for name in ("COMMS_BRAIN_URL", "VOICE_BRIDGE_URL", "CLAWDBOT_GATEWAY_URL")
-    )
+    ) or _explicit_voice_bridge_port() is not None
     if not manual_address and _provider_default_host() is None:
         return CheckResult(
             healthy=False,

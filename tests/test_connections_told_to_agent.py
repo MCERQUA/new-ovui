@@ -32,6 +32,10 @@ def account(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
                         ('_BUILTIN_CATALOG_PATH', platform / 'no-builtins.json'),
                         ('_PLUGINS_DIR', tmp_path / 'no-plugins'), ('_catalog_cache', None)):
         monkeypatch.setattr(vault, name, value)
+    # Active bundled add-ons count on the key page and key list; this fixture is "no plugins
+    # installed here", so isolate it from any registry left by another test in the same process.
+    from app.plugins import plugins as plugin_mod
+    monkeypatch.setattr(plugin_mod, '_registry', {})
     monkeypatch.setenv('VAULT_USERNAME', 'pilot')
     monkeypatch.setenv('DOMAIN', 'app.example.org')
     for name in ('OVU_PUBLIC_BASE_URL', 'JAMBOT_TENANT', 'VAULT_KEK_PATH'):
