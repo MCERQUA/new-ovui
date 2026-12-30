@@ -34,6 +34,8 @@
     };
 
     const ICON_BY_ID = {
+        google_business_profile: 'google',
+        facebook_pages: 'facebook',
         google_business: 'google',
         google_analytics: 'googleanalytics',
         google_search_console: 'google',
@@ -46,6 +48,41 @@
         netlify: 'netlify',
         supabase: 'supabase'
     };
+    // Only local, explicitly mapped symbols may appear in <use>. Never interpolate a URL from an app.
+    const DIRECTORY_MARKS = {
+        bandcamp: '#408294', bluesky: '#1185FE', buffer: '#E6EDF3', cloudflare: '#F38020',
+        confluence: '#737F94', discord: '#9AA2F7', dropbox: '#66A0FF', ebay: '#EF8487',
+        etsy: '#F16521', evernote: '#00A82D', figma: '#F79478', gitlab: '#FC6D26',
+        hotjar: '#FF8A66', hubspot: '#FF7A59', intercom: '#6AFDEF', jira: '#6697E0',
+        linkedin: '#429BEA', mailchimp: '#FFE01B', notion: '#E6EDF3', openai: '#E6EDF3',
+        patreon: '#E6EDF3', paypal: '#667EBD', pinterest: '#D76A76', reddit: '#FF8F66',
+        salesforce: '#27B7EE', shopify: '#7AB55C', slack: '#E6EDF3', snapchat: '#FFFC00',
+        soundcloud: '#FF5500', spotify: '#1ED760', squarespace: '#E6EDF3', stripe: '#A19CFF',
+        telegram: '#26A5E4', threads: '#E6EDF3', tiktok: '#E6EDF3', trello: '#6697E0',
+        twitch: '#BD90FF', vimeo: '#1AB7EA', webflow: '#72A8F9', whatsapp_business: '#36D690',
+        wix: '#6DA8FD', wordpress: '#79ACC3', x_twitter: '#E6EDF3', yelp: '#FF7575',
+        youtube: '#FF6666',
+    };
+
+    function logoTile(item, cls) {
+        const id = typeof item.id === 'string' ? item.id : '';
+        const icon = typeof item.icon === 'string' && Object.hasOwn(BRAND_ICONS, item.icon)
+            ? item.icon : Object.hasOwn(ICON_BY_ID, id) && ICON_BY_ID[id];
+        const brand = icon && BRAND_ICONS[icon];
+        const tone = Object.hasOwn(DIRECTORY_MARKS, id) && DIRECTORY_MARKS[id];
+        const start = '<span class="' + escapeHtml(cls) + '" aria-hidden="true"';
+        if (brand || tone) {
+            const shape = brand ? '<path d="' + brand.d + '"/>'
+                : '<use href="/web/static/connector-icons.svg#' + id + '" width="24" height="24"/>';
+            return start + ' style="--cm-mark:' + (brand ? brand.c : tone) + '">' +
+                '<svg viewBox="0 0 24 24" fill="currentColor" focusable="false">' + shape + '</svg></span>';
+        }
+        // Skip punctuation, whitespace and combining marks. Preserve complete Unicode code points.
+        const name = typeof item.name === 'string' ? item.name : '';
+        const first = name.match(/[\p{L}\p{N}]/u) || id.match(/[\p{L}\p{N}]/u);
+        return start + '>' + (first ? escapeHtml(Array.from(first[0].toUpperCase())[0]) : '?') + '</span>';
+    }
+
     const LOGINS = 'Logins and keys';
 
     const { escapeHtml, safeExternalUrl } = create;
@@ -706,13 +743,10 @@
                 pop.style.left = left + 'px';
             },
 
-            _renderLogo(item, cls) {
-                const ic = BRAND_ICONS[item.icon || ICON_BY_ID[item.id] || ''];
-                if (ic) {
-                    return '<span class="' + cls + '" aria-hidden="true"><svg viewBox="0 0 24 24" fill="' + ic.c + '"><path d="' + ic.d + '"/></svg></span>';
-                }
-                const initial = escapeHtml((item.name || '?').charAt(0).toUpperCase());
-                return '<span class="' + cls + '" aria-hidden="true">' + initial + '</span>';
+            _renderLogo: logoTile,
+
+            _cfIcon(app) {
+                return logoTile(app, 'cm-directory-logo');
             },
 
             renderAll() {
