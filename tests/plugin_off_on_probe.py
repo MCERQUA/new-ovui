@@ -269,11 +269,12 @@ def main():
     # ---- point app.files.paths runtime constants at the scratch runtime ------
     import app.files.paths as paths
 
+    old_rt = str(paths.RUNTIME_DIR)
     for name, value in list(vars(paths).items()):
         if name.isupper() and isinstance(value, (str, Path)):
             s = str(value)
-            if s.startswith(str(paths.RUNTIME_DIR) + os.sep) or s == str(paths.RUNTIME_DIR):
-                tail = s[len(str(paths.RUNTIME_DIR)):].lstrip(os.sep)
+            if s.startswith(old_rt + os.sep) or s == old_rt:
+                tail = s[len(old_rt):].lstrip(os.sep)
                 moved = rt / tail if tail else rt
                 setattr(paths, name, str(moved) if isinstance(value, str) else moved)
 
