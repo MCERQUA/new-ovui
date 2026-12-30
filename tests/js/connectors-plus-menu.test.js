@@ -70,6 +70,34 @@ async function run() {
     !bannedHueRe.test(menuCss + '\n' + menuJs),
     'disallowed hue token detected');
 
+  // All directory entries need a visible inline path, a real local symbol, or a single initial.
+  const directory = JSON.parse(read('app/config/app-directory.json')).apps;
+  const sprite = read('web/static/connector-icons.svg');
+  const symbols = new Set(Array.from(sprite.matchAll(/<symbol id="([a-z0-9_]+)" viewBox="0 0 \d+ \d+"><path d="[Mm][^"]+"\/><\/symbol>/g), m => m[1]));
+  const renderer = lib.createConnectorsMenu();
+  const used = new Set();
+  let inlineCount = 0;
+  const missing = directory.filter(app => {
+    const tile = renderer._cfIcon(app);
+    if (!tile.startsWith('<span class="cm-directory-logo" aria-hidden="true"')) return true;
+    if (/<path d="M[^"]+"/.test(tile)) { inlineCount++; return false; }
+    const use = tile.match(/<use href="\/web\/static\/connector-icons\.svg#([a-z0-9_]+)" width="24" height="24"\/>/);
+    if (!use) return !/>[\p{L}\p{N}]<\/span>$/u.test(tile);
+    used.add(use[1]);
+    return use[1] !== app.id || !symbols.has(use[1]);
+  });
+  check('All ' + directory.length + ' directory apps have icons or initials', directory.length > 0 && !missing.length,
+    missing.map(app => app.id).join(', '));
+  check('Every local symbol is used and inline marks still render', used.size === symbols.size && used.size > 0 && inlineCount > 0,
+    JSON.stringify({ used: used.size, symbols: symbols.size, inlineCount }));
+  check('Unknown names keep a complete initial without injecting markup or prototype properties',
+    ['constructor', 'toString', '__proto__', 'stripe"><script>'].every(id =>
+      renderer._cfIcon({ id, icon: id, name: ' <img onerror=alert(1)>' }) ===
+        '<span class="cm-directory-logo" aria-hidden="true">I</span>') &&
+    renderer._cfIcon({ name: '🚚 𠮷田' }).endsWith('>𠮷</span>') &&
+    renderer._cfIcon({ name: '  ', id: 'custom' }).endsWith('>C</span>') &&
+    renderer._cfIcon({ name: {} }).endsWith('>?</span>'), 'unsafe or blank initial');
+
   // ---- 2. Pure transform & security checks ----
   check('safeExternalUrl allows https and rejects javascript:/http:/data:',
     lib.safeExternalUrl('https://docs.github.com/apps') === 'https://docs.github.com/apps' &&

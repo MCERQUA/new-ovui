@@ -105,3 +105,17 @@ Files: `app/pages/app_directory.py`, `app/pages/app_directory_routes.py`, `web/u
 A saved entry has **Remove** (also on its row in `/admin`), which asks first and calls `DELETE /api/vault/credentials/<id>`. It takes the value out of the vault and out of `.env` / `.openclaw.env`, puts back what the file said before the first save, and restarts what a save restarts. Only a line that still holds what was saved is touched; keys the platform set and sign-ins (they have Disconnect) are refused. `removed: false` means something may still hold the value: an add-on, a settings folder the app cannot reach, or a file that could not be written (then the entry stays, to try again). Entries saved before this existed have no note of what stood in the file before, so their line is taken out without putting anything back.
 
 Where the app cannot reach an env file (a hosted container sees only the vault) the vault keeps `not_removed`: `{<id>: {<consumer>: {since, told, names: {<ENV_NAME>: {sha, older?, before?}}}}}`. `sha`/`older` are SHA-256 fingerprints of what was saved, never a value; `before` is what the file said before the first save, only when known, and can itself be a secret, kept with the same protection as other vault values. The host is asked with `POST /key-not-removed/<tenant>` (id and consumer names only) and, after measuring that the running container no longer has the value, calls `services.vault.mark_removed`. Saving the login again takes the mark back.
+
+## Connector icons
+
+The directory and connector menu share a local icon renderer. Each tile shows a known mark or the first
+letter or number in the display name. A mark identifies an app, regardless of whether its account is connected.
+
+The additional symbols in `web/static/connector-icons.svg` are paths from
+[Font Awesome Free 7.1.0](https://github.com/FortAwesome/Font-Awesome/tree/7.1.0/svgs/brands)
+by Fonticons, Inc. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The sprite groups the
+original paths under directory IDs, with colors supplied by the menu.
+Brand rights remain with the respective owners. To add a mark, check the provider and its brand guidance,
+add the path under the directory ID and register its color in `DIRECTORY_MARKS` in `ConnectorsMenu.js`.
+Keep the default initial if the match or permission is uncertain.
+Run `node tests/js/connectors-plus-menu.test.js` to check coverage.
