@@ -441,8 +441,8 @@ def update_ai_config():
 
     config, source, base_hash = _get_effective_config()
     if not config:
-        return jsonify({'error': 'Cannot read openclaw config — gateway unreachable and no '
-                                 'readable openclaw.json mount'}), 500
+        return jsonify({'error': 'OpenClaw is not set up yet — gateway unreachable and no '
+                                 'readable openclaw.json mount'}), 503
 
     partial, changes = _build_ai_config_partial(data, config)
     if not partial:

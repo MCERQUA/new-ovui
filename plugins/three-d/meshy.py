@@ -81,7 +81,7 @@ def _download_and_save(url: str, dest: Path) -> bool:
 @meshy_bp.route('/api/meshy/text-to-3d', methods=['POST'])
 def text_to_3d():
     if not MESHY_KEY:
-        return jsonify(error='MESHY_API_KEY not configured'), 500
+        return jsonify(error='MESHY_API_KEY not configured'), 503
 
     body = request.get_json(force=True) or {}
     prompt = (body.get('prompt') or '').strip()
@@ -131,7 +131,7 @@ def text_to_3d():
 @meshy_bp.route('/api/meshy/image-to-3d', methods=['POST'])
 def image_to_3d():
     if not MESHY_KEY:
-        return jsonify(error='MESHY_API_KEY not configured'), 500
+        return jsonify(error='MESHY_API_KEY not configured'), 503
 
     body = request.get_json(force=True) or {}
     image_url = body.get('image_url') or body.get('image_b64')
@@ -171,7 +171,7 @@ def image_to_3d():
 @meshy_bp.route('/api/meshy/task/<task_id>', methods=['GET'])
 def poll_task(task_id):
     if not MESHY_KEY:
-        return jsonify(error='MESHY_API_KEY not configured'), 500
+        return jsonify(error='MESHY_API_KEY not configured'), 503
 
     kind = request.args.get('kind', 'text-to-3d')
     name_hint = request.args.get('name', '')
@@ -229,7 +229,7 @@ def poll_task(task_id):
 @meshy_bp.route('/api/meshy/balance', methods=['GET'])
 def balance():
     if not MESHY_KEY:
-        return jsonify(error='MESHY_API_KEY not configured'), 500
+        return jsonify(error='MESHY_API_KEY not configured'), 503
     try:
         resp = http.get(f'{MESHY_BASE}/v1/balance', headers=_headers(), timeout=10)
         resp.raise_for_status()
