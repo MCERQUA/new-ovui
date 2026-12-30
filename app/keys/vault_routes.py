@@ -189,37 +189,97 @@ def _core_consumers() -> set:
         return {'openvoiceui'}
 
 
+def _declared_owned_names(manifest: dict) -> set:
+    """Consumer names an add-on declares as its own, aliases included."""
+    names = set()
+
+    def add(value):
+        if isinstance(value, str) and value.strip():
+            names.add(value.strip())
+
+    add(manifest.get('id'))
+    for field in ('aliases', 'consumer_aliases', 'consumer_names'):
+        value = manifest.get(field)
+        if isinstance(value, str):
+            add(value)
+        elif isinstance(value, (list, tuple, set)):
+            for item in value:
+                add(item)
+    add(manifest.get('gateway_id'))
+
+    container = manifest.get('container')
+    if isinstance(container, dict):
+        add(container.get('hostname'))
+        add(container.get('container_name'))
+
+    lifecycle = manifest.get('lifecycle')
+    if isinstance(lifecycle, dict):
+        for phase, key in (('post_install', 'provision'), ('pre_uninstall', 'deprovision')):
+            step = lifecycle.get(phase)
+            if isinstance(step, dict):
+                add(step.get(key))
+
+    for cred in manifest.get('credentials') or []:
+        if not isinstance(cred, dict):
+            continue
+        consumers = cred.get('consumers')
+        if not isinstance(consumers, dict):
+            continue
+        for name, cfg in consumers.items():
+            if isinstance(cfg, dict) and cfg.get('type') == 'env_file':
+                add(name)
+    return names
+
+
 def _installed_plugin_ids() -> set:
-    """Ids of plugins present in the runtime plugin folder, as the key page sees them."""
+    """Consumer names declared by installed add-ons: runtime folder and active bundled add-ons."""
+    names = set()
+
+    def add_manifest(manifest, fallback_id):
+        if not isinstance(manifest, dict):
+            return
+        owned = _declared_owned_names(manifest)
+        if fallback_id and not manifest.get('id'):
+            owned.add(fallback_id)
+        names.update(owned)
+
     try:
         import app.keys.vault as vault
         root = getattr(vault, '_PLUGINS_DIR', None)
-        if root is None:
-            return set()
-        ids = set()
-        for plugin_dir in root.iterdir():
-            if not plugin_dir.is_dir():
-                continue
-            manifest_path = plugin_dir / 'plugin.json'
-            if not manifest_path.is_file():
-                continue
-            try:
-                manifest = json.loads(manifest_path.read_text())
-            except Exception:
-                continue
-            pid = manifest.get('id') or plugin_dir.name
-            if isinstance(pid, str) and pid:
-                ids.add(pid.replace('-', '_'))
-        return ids
+        if root is not None and root.exists():
+            for plugin_dir in root.iterdir():
+                if not plugin_dir.is_dir():
+                    continue
+                manifest_path = plugin_dir / 'plugin.json'
+                if not manifest_path.is_file():
+                    continue
+                try:
+                    manifest = json.loads(manifest_path.read_text())
+                except Exception:
+                    continue
+                add_manifest(manifest, plugin_dir.name)
     except Exception:
-        return set()
+        pass
+
+    try:
+        from app.plugins import plugins as plugin_mod
+        for plugin_id, manifest in list(getattr(plugin_mod, '_registry', {}).items()):
+            if not isinstance(manifest, dict):
+                continue
+            status = manifest.get('_status')
+            if status is not None and status != 'active':
+                continue
+            add_manifest(manifest, plugin_id)
+    except Exception:
+        pass
+    return names
 
 
 def _consumer_is_here(name: str, destinations: dict, installed: set) -> bool:
     """A program that is not here (or not set up here) uses nothing."""
     if name in destinations:
         return _destination_set_up(destinations[name])
-    return name in _core_consumers() or str(name).replace('-', '_') in installed
+    return name in _core_consumers() or name in installed
 
 
 def _model_choice() -> dict:

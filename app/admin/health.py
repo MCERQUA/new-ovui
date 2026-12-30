@@ -160,17 +160,24 @@ def _active_gateway_id() -> str:
     return DEFAULT_GATEWAY_ID
 
 
-def _default_gateway_host() -> str:
-    """A host name a registered health provider gives as its default, else the local host."""
+def _provider_default_host() -> Optional[str]:
+    """A host name a registered health provider gives as its default, else None."""
     try:
         from app.plugins.hooks import get_health_checks
         for provider in get_health_checks():
+            if not isinstance(provider, dict):
+                continue
             host = provider.get("default_host")
             if isinstance(host, str) and host.strip():
                 return host.strip()
     except Exception:
         pass
-    return "127.0.0.1"
+    return None
+
+
+def _default_gateway_host() -> str:
+    """A host name a registered health provider gives as its default, else the local host."""
+    return _provider_default_host() or "127.0.0.1"
 
 
 def _comms_brain_target() -> Tuple[str, int]:
@@ -217,6 +224,16 @@ def _check_registered(gateway_id: str):
 
 def _check_comms_brain() -> CheckResult:
     """Cheap local HTTP /health probe for comms-brain voice-bridge (:18797)."""
+    manual_address = any(
+        (os.getenv(name) or "").strip()
+        for name in ("COMMS_BRAIN_URL", "VOICE_BRIDGE_URL", "CLAWDBOT_GATEWAY_URL")
+    )
+    if not manual_address and _provider_default_host() is None:
+        return CheckResult(
+            healthy=False,
+            message="comms-brain voice-bridge is not set up",
+            details={"gateway_id": "comms-brain"},
+        )
     host, port = _comms_brain_target()
     url = f"http://{host}:{port}/health"
     try:

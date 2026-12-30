@@ -73,6 +73,7 @@ _HEALTH_PROVIDER = {
 _WORKSPACE_PROVIDER = {
     "id": f"{EXAMPLE_GATEWAY_ID}-workspace",
     "label": "Example gateway",
+    "gateway_id": EXAMPLE_GATEWAY_ID,
     "folders": [Path("/app/runtime/workspace/ExampleGateway")],
 }
 

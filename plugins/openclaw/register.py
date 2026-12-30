@@ -345,6 +345,8 @@ _HEALTH_PROVIDER = {
 _WORKSPACE_PROVIDER = {
     "id": "openclaw-workspace",
     "label": "OpenClaw",
+    "gateway_id": "openclaw",
+    "legacy_order": True,
     "folders": [
         Path("/app/runtime/workspace/Agent"),
         Path("/app/runtime/openclaw-workspace"),

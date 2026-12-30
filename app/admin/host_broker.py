@@ -38,7 +38,11 @@ from typing import Optional
 
 import requests
 
+from app.config.restart_services import read_restart_services
+
 logger = logging.getLogger(__name__)
+
+_RESTART_SERVICES = read_restart_services()
 
 _CLIENTS_DIR = Path(os.getenv("JAMBOT_CLIENTS_DIR", "").strip()
                     or os.getenv("OVU_CLIENTS_ROOT", "").strip()
@@ -185,18 +189,8 @@ def _post(tenant: str, path: str, body: dict, timeout: float) -> dict:
 
 
 def _restart_services() -> tuple:
-    """Container service names the broker may recreate: the app and each registered key destination."""
-    allowed = ["openvoiceui"]
-    try:
-        from app.plugins.hooks import get_key_destinations
-        for destination in get_key_destinations():
-            for field in ("service", "container_name", "id"):
-                name = destination.get(field)
-                if isinstance(name, str) and name.strip() and name.strip() not in allowed:
-                    allowed.append(name.strip())
-    except Exception:
-        pass
-    return tuple(allowed)
+    """Container service names the broker may recreate: the operator's setting, read once at start."""
+    return _RESTART_SERVICES
 
 
 def restart_container(service: str, tenant: str, dry_run: bool = False) -> dict:

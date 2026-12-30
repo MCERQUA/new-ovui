@@ -41,3 +41,11 @@ features:
   enable_briefing: true                # env: ENABLE_BRIEFING
   enable_history_reload: true          # env: ENABLE_HISTORY_RELOAD
   memory_client: true                  # whether to use memory_client if available
+
+# ── Vault ─────────────────────────────────────────────────────────────────────
+vault:
+  # Container services the app may recreate after a key is saved or removed.
+  # Read once at start; add-ons cannot change it.
+  restart_services:
+    - "openvoiceui"
+    - "openclaw"

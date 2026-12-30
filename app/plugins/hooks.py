@@ -42,7 +42,9 @@ For later: a file must lie below the folder it names, links not followed (use
 ``gateway_id`` (str) and ``default_host`` (str).
 
 ``workspace_folders``: ``id`` (str), ``folders`` (non-empty list of paths);
-optional ``label`` (str). Folders a plugin owns, in preference order.
+optional ``label`` (str), ``gateway_id`` (str: the gateway this folder belongs
+to) and ``legacy_order`` (bool: keep the old Agent-first order when no active
+gateway matches). Folders a plugin owns, in preference order.
 
 ``admin_actions``: ``name`` (str), ``handler`` (callable); optional
 ``description`` (str). Core lists actions and runs one only after its own
@@ -263,9 +265,12 @@ def _validate_health_checks(p, plugin, key):
 
 
 def _validate_workspace_folders(p, plugin, key):
-    _check_fields(WORKSPACE_FOLDERS, p, ("id", "folders"), ("label",),
+    _check_fields(WORKSPACE_FOLDERS, p, ("id", "folders"),
+                  ("label", "gateway_id", "legacy_order"),
                   {"id": _STR, "folders": (_is_path_list, "must be a non-empty list of paths"),
-                   "label": _STR}, plugin, key)
+                   "label": _STR, "gateway_id": _STR,
+                   "legacy_order": (lambda v: isinstance(v, bool), "must be a bool")},
+                  plugin, key)
 
 
 def _validate_admin_actions(p, plugin, key):

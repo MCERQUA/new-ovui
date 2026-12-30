@@ -27,8 +27,12 @@ from typing import Any, Optional
 import requests
 
 from app.admin import host_broker
+from app.config.restart_services import read_restart_services
 
 logger = logging.getLogger(__name__)
+
+# Operator-approved service names, read once at start. Add-ons cannot widen this.
+_RESTART_SERVICES = read_restart_services()
 
 # ---------------------------------------------------------------------------
 # Paths — install-mode aware (Docker / Pinokio / npm)
@@ -533,14 +537,8 @@ def _restart_via_docker_subprocess(service: str, username: str, container_name: 
 
 
 def _restart_services_longest() -> tuple:
-    """Service prefixes this module may recreate, longest first."""
-    names = ['openvoiceui']
-    for destination in _key_destinations():
-        for field in ('container_name', 'service', 'id'):
-            value = destination.get(field)
-            if isinstance(value, str) and value.strip() and value.strip() not in names:
-                names.append(value.strip())
-    return tuple(sorted(names, key=len, reverse=True))
+    """Service prefixes this module may recreate, longest first (operator setting only)."""
+    return tuple(sorted(_RESTART_SERVICES, key=len, reverse=True))
 
 
 def _do_restart_container(container_name: str) -> bool:
@@ -667,26 +665,52 @@ def get_catalog_credential(cred_id: str) -> Optional[dict]:
 # Plugin credentials — merge installed plugins' declared credentials
 # ---------------------------------------------------------------------------
 def get_plugin_credentials() -> list[dict]:
-    """Collect credentials declared by installed plugins."""
+    """Collect credentials declared by installed plugins: the runtime folder and active bundled add-ons."""
     result = []
-    if not _PLUGINS_DIR.exists():
-        return result
-    for plugin_dir in _PLUGINS_DIR.iterdir():
-        if not plugin_dir.is_dir():
-            continue
-        manifest_path = plugin_dir / 'plugin.json'
-        if not manifest_path.exists():
-            continue
-        try:
-            manifest = json.loads(manifest_path.read_text())
-        except Exception:
-            continue
-        plugin_id = manifest.get('id', plugin_dir.name)
-        for cred in manifest.get('credentials', []):
+    seen = set()
+
+    def add_manifest(manifest, fallback_id):
+        if not isinstance(manifest, dict):
+            return
+        plugin_id = manifest.get('id', fallback_id)
+        if not isinstance(plugin_id, str) or not plugin_id or plugin_id in seen:
+            return
+        seen.add(plugin_id)
+        for cred in manifest.get('credentials', []) or []:
+            if not isinstance(cred, dict):
+                continue
             cred_copy = dict(cred)
             cred_copy['_plugin_id'] = plugin_id
             cred_copy['_plugin_name'] = manifest.get('name', plugin_id)
             result.append(cred_copy)
+
+    try:
+        if _PLUGINS_DIR.exists():
+            for plugin_dir in _PLUGINS_DIR.iterdir():
+                if not plugin_dir.is_dir():
+                    continue
+                manifest_path = plugin_dir / 'plugin.json'
+                if not manifest_path.exists():
+                    continue
+                try:
+                    manifest = json.loads(manifest_path.read_text())
+                except Exception:
+                    continue
+                add_manifest(manifest, plugin_dir.name)
+    except Exception:
+        pass
+
+    try:
+        from app.plugins import plugins as plugin_mod
+        for plugin_id, manifest in list(getattr(plugin_mod, '_registry', {}).items()):
+            if not isinstance(manifest, dict):
+                continue
+            status = manifest.get('_status')
+            if status is not None and status != 'active':
+                continue
+            add_manifest(manifest, plugin_id)
+    except Exception:
+        pass
     return result
 
 
@@ -919,10 +943,32 @@ def _key_destinations() -> list:
         return []
 
 
-def _env_file_map() -> dict:
-    """Consumer id -> env file name, from core plus registered key destinations."""
-    files = dict(_CORE_ENV_FILES)
+def _destination_service(destination: dict) -> Optional[str]:
+    """The one container service a destination names, else None."""
+    for field in ('service', 'container_name', 'id'):
+        value = destination.get(field)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _approved_key_destinations() -> list:
+    """Registered destinations whose named service is in the operator's list."""
+    approved = set(_RESTART_SERVICES)
+    out = []
     for destination in _key_destinations():
+        if not isinstance(destination, dict):
+            continue
+        service = _destination_service(destination)
+        if service in approved:
+            out.append((destination, service))
+    return out
+
+
+def _env_file_map() -> dict:
+    """Consumer id -> env file name, from core plus approved key destinations."""
+    files = dict(_CORE_ENV_FILES)
+    for destination, _service in _approved_key_destinations():
         dest_id, env_file = destination.get('id'), destination.get('env_file')
         if isinstance(dest_id, str) and dest_id and isinstance(env_file, str) and env_file:
             files.setdefault(dest_id, env_file)
@@ -930,9 +976,9 @@ def _env_file_map() -> dict:
 
 
 def _places_map() -> dict:
-    """Consumer id -> the name people see, from core plus registered key destinations."""
+    """Consumer id -> the name people see, from core plus approved key destinations."""
     places = dict(_CORE_PLACES)
-    for destination in _key_destinations():
+    for destination, _service in _approved_key_destinations():
         dest_id = destination.get('id')
         if isinstance(dest_id, str) and dest_id:
             label = destination.get('label')
@@ -940,17 +986,23 @@ def _places_map() -> dict:
     return places
 
 
-def _container_consumer_map() -> dict:
-    """Container service prefix -> consumer id, from core plus registered key destinations."""
-    names = {'openvoiceui': 'openvoiceui'}
-    for destination in _key_destinations():
+def _consumer_service_map() -> dict:
+    """Consumer id -> the approved service name used for its container."""
+    services = {'openvoiceui': 'openvoiceui'}
+    for destination, service in _approved_key_destinations():
         dest_id = destination.get('id')
-        if not isinstance(dest_id, str) or not dest_id:
-            continue
-        for field in ('id', 'container_name', 'service'):
-            value = destination.get(field)
-            if isinstance(value, str) and value.strip():
-                names.setdefault(value.strip(), dest_id)
+        if isinstance(dest_id, str) and dest_id:
+            services.setdefault(dest_id, service)
+    return services
+
+
+def _container_consumer_map() -> dict:
+    """Container service prefix -> consumer id, from core plus approved key destinations."""
+    names = {'openvoiceui': 'openvoiceui'}
+    for destination, service in _approved_key_destinations():
+        dest_id = destination.get('id')
+        if isinstance(dest_id, str) and dest_id:
+            names.setdefault(service, dest_id)
     return names
 
 
@@ -1229,7 +1281,8 @@ def remove_credential(username: str, cred_id: str) -> dict:
                 continue
             cleaned[consumer] = edit
             if written:
-                changed.add(f'{consumer}-{username}')
+                service = _consumer_service_map().get(consumer, consumer)
+                changed.add(f'{service}-{username}')
 
         sent = entry.get('sent_to')
         for consumer, cfg in consumers.items():
@@ -1676,7 +1729,8 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
                 else:
                     wrote[consumer_name] = {k: _sha(val) for k, val in env_vars.items()}
                 if written:
-                    containers_to_restart.add(f'{consumer_name}-{username}')
+                    service = _consumer_service_map().get(consumer_name, consumer_name)
+                    containers_to_restart.add(f'{service}-{username}')
                     logger.info(f"Synced {cred_id} → {env_path.name} ({len(env_vars)} var(s))")
             else:
                 # Plugin consumer (e.g., "hermes") — route credential updates
@@ -3048,8 +3102,9 @@ def set_connector_enabled(username: str, cred_id: str, enabled: bool) -> dict:
 # Model selection helpers — for the model dropdown in connections UI
 # ---------------------------------------------------------------------------
 def _model_destinations() -> list:
-    """Registered key destinations that own model selection, default first."""
-    destinations = [d for d in _key_destinations() if isinstance(d.get('model_config'), dict)]
+    """Approved key destinations that own model selection, default first."""
+    destinations = [d for d, _service in _approved_key_destinations()
+                    if isinstance(d.get('model_config'), dict)]
     return sorted(destinations, key=lambda d: not bool(d['model_config'].get('default')))
 
 

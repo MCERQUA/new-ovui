@@ -26,6 +26,7 @@ OLD_VALUE = "demo-value-before-0000"
 NEW_VALUE = "demo-value-after-1111"
 
 ALLOWED_OPENCLAW_PLACES = {
+    "app/config/default.yaml": 1,    # operator's restart service list names the old service
     "app/config/loader.py": 1,       # saved setting OPENCLAW_WORKSPACE read as before
     "app/factory.py": 1,             # old /openclaw-ui socket address kept
     "web/start/desktop.html": 5,     # old tile ids and links kept for saved pages
@@ -283,13 +284,14 @@ os._exit(0)
     assert result["comms_target"] == ["127.0.0.1", 18797]
     assert result["ready"]["status"] in (200, 503)
     assert result["ready"]["gateway"]["healthy"] is False
-    assert "127.0.0.1:18797" in result["ready"]["gateway"]["message"]
+    assert "not set up" in result["ready"]["gateway"]["message"]
+    assert "unreachable" not in result["ready"]["gateway"]["message"]
     assert result["ready"]["has_openclaw"] is False
     assert result["keys"]["status"] == 200
     assert result["keys"]["consumers"] == ["example-gateway", "openvoiceui"]
     assert result["keys"]["has_openclaw"] is False
     assert "openclaw" not in json.dumps(result["keys"]["model_choice"]).lower()
-    assert result["broker_services"] == ["openvoiceui", "example-gateway"]
+    assert result["broker_services"] == ["openvoiceui", "openclaw"]
 
 
 def test_openclaw_addon_present_keeps_old_keys_files_and_health(tmp_path):

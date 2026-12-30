@@ -555,11 +555,60 @@ def _copy_into(src: Path, root, dst) -> None:
     Anchored(root, dst).write_bytes(Path(src).read_bytes(), create_dirs=True)
 
 
+def _workspace_folder_candidates() -> list:
+    """Owned workspace folders: active gateway's add-on first, then the old order."""
+    try:
+        from app.plugins.hooks import WORKSPACE_FOLDERS
+        providers = get_hook_providers(WORKSPACE_FOLDERS)
+    except Exception:
+        providers = []
+    if not providers:
+        try:
+            from app.plugins.hooks import get_workspace_folders
+            return list(get_workspace_folders())
+        except Exception:
+            return []
+    active_ids = set()
+    for module_name, func_name in (("app.admin.admin", "_active_gateway_id"),
+                                   ("app.admin.health", "_active_gateway_id")):
+        try:
+            import importlib
+            active = getattr(importlib.import_module(module_name), func_name)()
+            if isinstance(active, str) and active.strip():
+                active_ids.add(active.strip())
+        except Exception:
+            pass
+    preferred, legacy, rest = [], [], []
+    for provider in providers:
+        if not isinstance(provider, dict):
+            continue
+        gateway_id = provider.get("gateway_id")
+        try:
+            owner = hook_provider_owner(WORKSPACE_FOLDERS, provider)
+        except Exception:
+            owner = None
+        if (gateway_id in active_ids) or (not gateway_id and owner in active_ids):
+            preferred.append(provider)
+        elif provider.get("legacy_order") is True:
+            legacy.append(provider)
+        else:
+            rest.append(provider)
+    seen = set()
+    out = []
+    for provider in preferred + legacy + rest:
+        for folder in provider.get("folders", ()):
+            path = Path(folder)
+            key = str(path)
+            if key not in seen:
+                seen.add(key)
+                out.append(path)
+    return out
+
+
 def _writable_lore_workspace() -> Optional[Path]:
     """First folder an installed add-on owns that is present and writable (no-follow probe)."""
     try:
-        from app.plugins.hooks import get_workspace_folders
-        candidates = get_workspace_folders()
+        candidates = _workspace_folder_candidates()
     except Exception:
         candidates = []
     for candidate in candidates:
