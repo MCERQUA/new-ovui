@@ -1752,9 +1752,11 @@ class JamFlowBoard:
             os.close(fd)
 
     def start_schedule(self, every_s: float = 300.0) -> threading.Thread:
+        stop = threading.Event()
+        self._schedule_stop = stop
+
         def loop() -> None:
-            while True:
-                time.sleep(every_s)
+            while not stop.wait(every_s):
                 try:
                     self.run_due_helpers()
                     self.snapshot()          # a change is recorded also when nobody has the board open
@@ -1767,7 +1769,7 @@ class JamFlowBoard:
                 self.mark_start()
             except Exception:
                 logger.exception("JamFlow: the start could not be written to the record")
-            while True:
+            while not stop.is_set():
                 try:
                     self.look_for_turns()
                 except Exception:
@@ -1777,10 +1779,21 @@ class JamFlowBoard:
                 self._somebody_came.wait(TURN_LOOK_S if watched else TURN_REST_S)
                 self._somebody_came.clear()
 
-        threading.Thread(target=turns, name="jamflow-turns", daemon=True).start()
+        turns_thread = threading.Thread(target=turns, name="jamflow-turns", daemon=True)
+        turns_thread.start()
         th = threading.Thread(target=loop, name="jamflow-schedule", daemon=True)
         th.start()
+        self._schedule_threads = (turns_thread, th)
         return th
+
+    def stop_schedule(self) -> None:
+        """Stop the turn watcher and helper schedule threads started for this board."""
+        stop = getattr(self, "_schedule_stop", None)
+        if stop is not None:
+            stop.set()
+        self._somebody_came.set()
+        for thread in getattr(self, "_schedule_threads", ()):
+            thread.join(timeout=2.0)
 
     def mark_start(self) -> None:
         """Write that the server started, with the state every node has now."""

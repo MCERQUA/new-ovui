@@ -64,6 +64,7 @@ class GatewayManager:
     def __init__(self):
         self._gateways: dict[str, GatewayBase] = {}
         self._info: dict[str, dict] = {}    # gateway id -> name, description, source for the admin page
+        self._paused_plugins: dict[str, list] = {}
 
     # ------------------------------------------------------------------ #
     # Registration                                                         #
@@ -267,6 +268,43 @@ class GatewayManager:
     # ------------------------------------------------------------------ #
     # Startup loading                                                      #
     # ------------------------------------------------------------------ #
+
+    def deactivate_plugin(self, plugin_id: str) -> None:
+        """Switch off gateways provided by one plugin and stop their background work."""
+        source = f'plugin:{plugin_id}'
+        paused = []
+        for gid, info in list(self._info.items()):
+            if info.get('source') != source:
+                continue
+            gateway = self._gateways.pop(gid, None)
+            if gateway is None:
+                continue
+            shutdown = getattr(gateway, 'shutdown', None)
+            if callable(shutdown):
+                try:
+                    shutdown()
+                except Exception:
+                    logger.exception("Gateway '%s' shutdown failed while switching off plugin %s", gid, plugin_id)
+            paused.append((gid, gateway, info))
+            self._info.pop(gid, None)
+        if paused:
+            self._paused_plugins[plugin_id] = paused
+            logger.info("GatewayManager: switched off plugin %s (%d gateway(s))", plugin_id, len(paused))
+
+    def activate_plugin(self, plugin_id: str) -> None:
+        """Switch back on gateways provided by one plugin that was disabled at runtime."""
+        paused = self._paused_plugins.pop(plugin_id, [])
+        for gid, gateway, info in paused:
+            self._gateways[gid] = gateway
+            self._info[gid] = info
+            start = getattr(gateway, 'start_background', None)
+            if callable(start):
+                try:
+                    start()
+                except Exception:
+                    logger.exception("Gateway '%s' restart failed while switching on plugin %s", gid, plugin_id)
+        if paused:
+            logger.info("GatewayManager: switched on plugin %s (%d gateway(s))", plugin_id, len(paused))
 
     def _load_plugins(self) -> None:
         """

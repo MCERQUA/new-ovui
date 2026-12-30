@@ -352,31 +352,56 @@ def interval_s():
         return 1800
 
 
+_background_stop = None
+_background_thread = None
+
+
+def _wait(stop, seconds):
+    """Wait, waking at once when the plugin is switched off."""
+    return stop.wait(seconds)
+
+
+def stop_background():
+    """Ask the background refresh thread to finish (used when the plugin is switched off)."""
+    import threading
+    stop = _background_stop
+    if stop is not None:
+        stop.set()
+    thread = _background_thread
+    if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+        thread.join(timeout=2.0)
+
+
 def start_background(first_after_s=None):
     """Refresh in a daemon thread for the life of the server process (app/main.py __main__ only, never
     on a request). Each pass opens and closes its own store connection; a failed pass is logged and
     the next one runs on schedule."""
     import logging
     import threading
-    import time
+    global _background_stop, _background_thread
     every = interval_s()
     log = logging.getLogger(__name__)
     if not every:
         log.info('biz home refresh: off (BIZ_HOME_REFRESH_S)')
         return None
+    stop = threading.Event()
+    _background_stop = stop
 
     def loop():
         # spread a fleet that restarts together: first pass 20-300 s in, every later sleep +-10%
-        time.sleep(random.uniform(20, 300) if first_after_s is None else first_after_s)
-        while True:
+        if _wait(stop, random.uniform(20, 300) if first_after_s is None else first_after_s):
+            return
+        while not stop.is_set():
             try:
                 code, result = run_once()
                 (log.info if code == 0 else log.warning)('biz home refresh: %s', json.dumps(result, sort_keys=True))
             except Exception:
                 log.exception('biz home refresh: pass failed')
-            time.sleep(every * random.uniform(0.9, 1.1))
+            if _wait(stop, every * random.uniform(0.9, 1.1)):
+                return
 
     t = threading.Thread(target=loop, name='biz-home-refresh', daemon=True)
+    _background_thread = t
     t.start()
     return t
 

@@ -23,6 +23,8 @@ from app.plugins.plugins import (
     get_plugin,
     install_plugin,
     uninstall_plugin,
+    disable_plugin,
+    enable_plugin,
     get_container_status,
     get_plugin_config,
     update_plugin_config,
@@ -177,6 +179,24 @@ def uninstall(plugin_id):
         "ok": True,
         "note": "Restart the container to fully deactivate"
     })
+
+
+@plugins_bp.route("/api/plugins/<plugin_id>/disable", methods=["POST"])
+def disable(plugin_id):
+    """Switch a plugin off in the running app: routes, pages, hooks and background work."""
+    plugin = disable_plugin(current_app._get_current_object(), plugin_id)
+    if plugin is None:
+        return jsonify({"error": f"Plugin '{plugin_id}' not installed"}), 404
+    return jsonify({"ok": True, "id": plugin_id, "status": "disabled"})
+
+
+@plugins_bp.route("/api/plugins/<plugin_id>/enable", methods=["POST"])
+def enable(plugin_id):
+    """Switch a disabled plugin back on in the running app."""
+    plugin = enable_plugin(current_app._get_current_object(), plugin_id)
+    if plugin is None:
+        return jsonify({"error": f"Plugin '{plugin_id}' not installed"}), 404
+    return jsonify({"ok": True, "id": plugin_id, "status": "active"})
 
 
 @plugins_bp.route("/api/plugins/<plugin_id>/container", methods=["GET"])

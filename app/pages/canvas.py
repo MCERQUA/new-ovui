@@ -1509,6 +1509,13 @@ def canvas_pages_proxy(path):
         # A file the agent dropped under a platform staff page's name is never served as a canvas page
         # (review M4): the real one lives on the staff origin only.
         return jsonify({'error': 'Not found', 'code': 'platform_page_reserved'}), 404
+    try:
+        from app.pages.default_pages import is_page_plugin_enabled, load_page_owners
+        from app.files.paths import DEFAULT_PAGES_DIR
+        if not is_page_plugin_enabled(Path(path).name, load_page_owners(DEFAULT_PAGES_DIR)):
+            return jsonify({'error': 'Not found'}), 404
+    except Exception:
+        pass
     _parts_check = [p for p in path.replace('\\', '/').split('/') if p]
     if any(p in ('.pending', '.review-history') for p in _parts_check):
         return jsonify({'error': 'Not found'}), 404

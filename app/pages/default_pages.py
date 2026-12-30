@@ -40,6 +40,12 @@ def load_page_owners(source_dir: Path) -> dict[str, str]:
 
 def is_page_plugin_enabled(filename: str, owners: dict[str, str]) -> bool:
     """True for a page of the app or of the person, and for an add-on's page while the add-on is active."""
+    try:
+        from app.plugins.plugins import plugin_page_disabled
+        if plugin_page_disabled(filename):
+            return False
+    except Exception:
+        pass
     owner = owners.get(filename)
     if not owner:
         return True

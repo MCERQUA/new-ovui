@@ -549,6 +549,13 @@ class TmuxAgentGateway(GatewayBase):
     def shutdown(self) -> None:
         self._push_stop.set()
         wake_browser_waiters()
-        t = self._push_thread
-        if t is not None and t.is_alive():
-            t.join(timeout=3.0)
+        thread = self._push_thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=3.0)
+
+    def start_background(self) -> None:
+        """Start (or restart) the push thread after the plugin was switched back on."""
+        with self._lock:
+            handler = self._push_handler
+        if handler is not None:
+            self._ensure_push_thread()

@@ -53,12 +53,13 @@ def get_board() -> Any:
 jamflow_bp = Blueprint("jamflow", __name__, url_prefix="/plugins/jamflow")
 
 
-def _start_schedule() -> None:
+def _start_schedule():
     """Called by the server when it starts (not by tests that only build the app)."""
     global _board_instance
     if _board_instance is None:
         _board_instance = JamFlowBoard()
     _board_instance.start_schedule()
+    return _board_instance.stop_schedule
 
 
 register_startup_hook("jamflow_schedule", _start_schedule)

@@ -81,6 +81,12 @@ _hook_provider_keys: Dict[str, Dict[str, object]] = {}
 _hook_provider_owners: Dict[int, str] = {}
 _current_plugin_id: Optional[str] = None
 _startup_hooks: Dict[str, object] = {}
+_startup_hook_owners: Dict[str, str] = {}
+_startup_stops: Dict[str, object] = {}
+_hook_owners: Dict[str, str] = {}
+_disabled_plugins: set = set()
+_disabled_saved: Dict[str, dict] = {}
+_plugin_pages: Dict[str, set] = {}
 _loaded_modules: Dict[str, object] = {}
 _hooks_bootstrapped: bool = False
 _plugins_loaded_roots: Optional[tuple] = None
@@ -89,6 +95,8 @@ _loaded_registry_id: Optional[int] = None
 
 def is_plugin_active(plugin_id: str) -> bool:
     """True if plugin_id is loaded (after load_plugins) or present on disk (before load_plugins)."""
+    if plugin_id in _disabled_plugins:
+        return False
     if plugin_id in _registry:
         return True
     if _plugins_loaded_roots == (BUNDLED_PLUGIN_DIR, PLUGIN_DIR) and _loaded_registry_id == id(_registry):
@@ -100,12 +108,53 @@ def is_plugin_active(plugin_id: str) -> bool:
 
 
 def get_loaded_plugin_ids() -> frozenset:
-    return frozenset(_registry.keys())
+    return frozenset(pid for pid in _registry.keys() if pid not in _disabled_plugins)
+
+
+def plugin_page_disabled(filename: str) -> bool:
+    """True when filename is a page of a plugin that is switched off right now."""
+    if not _disabled_plugins:
+        return False
+    for pid in _disabled_plugins:
+        if filename in _plugin_pages.get(pid, ()):
+            return True
+    return False
+
+
+def record_plugin_endpoints(app, owner: str, rules) -> None:
+    """Remember the Flask rules a plugin added, so the plugin can be switched off and on."""
+    if not owner:
+        return
+    owned = app.extensions.setdefault("_plugin_endpoint_rules", {})
+    by_ep = owned.setdefault(owner, {})
+    for rule in rules:
+        bucket = by_ep.setdefault(rule.endpoint, [])
+        if not any(existing is rule for existing in bucket):
+            bucket.append(rule)
+
+
+def _install_disable_guard(app) -> None:
+    """Answer 404 for a rule of a switched-off plugin that is still in the URL matcher."""
+    if app.extensions.get("_plugin_disable_guard"):
+        return
+    app.extensions["_plugin_disable_guard"] = True
+    from flask import jsonify, request
+
+    def _disabled_plugin_route_guard():
+        rule = getattr(request, "url_rule", None)
+        endpoints = app.extensions.get("_disabled_plugin_endpoints") or ()
+        if rule is not None and rule.endpoint in endpoints:
+            return jsonify({"error": "plugin is switched off"}), 404
+        return None
+
+    app.before_request_funcs.setdefault(None, []).insert(0, _disabled_plugin_route_guard)
 
 
 def register_hook(name: str, provider) -> None:
     """Register an optional plugin capability hook consumed by core without direct imports."""
     _hooks[name] = provider
+    if _current_plugin_id:
+        _hook_owners[name] = _current_plugin_id
 
 
 def register_hook_provider(name: str, provider, key: Optional[str] = None,
@@ -131,6 +180,8 @@ def register_hook_provider(name: str, provider, key: Optional[str] = None,
         keys = _hook_provider_keys.setdefault(name, {})
         previous = keys.get(key)
         if previous is not None:
+            if previous is not provider:
+                _hook_provider_owners.pop(id(previous), None)
             for i, existing in enumerate(bucket):
                 if existing is previous:
                     bucket[i] = provider
@@ -170,18 +221,129 @@ def get_hook_providers(name: str) -> list:
     return list(_hook_providers.get(name, ()))
 
 
-def register_startup_hook(name: str, fn) -> None:
+def register_startup_hook(name: str, fn, stop=None) -> None:
     """Register a plugin background startup hook called from server entry point."""
     _startup_hooks[name] = fn
+    if _current_plugin_id:
+        _startup_hook_owners[name] = _current_plugin_id
+    if stop is not None:
+        _startup_stops[name] = stop
 
 
 def run_startup_hooks() -> None:
     """Invoke all registered plugin startup hooks (non-fatal per hook)."""
     for name, fn in list(_startup_hooks.items()):
         try:
-            fn()
+            result = fn()
+            if callable(result):
+                _startup_stops[name] = result
         except Exception:
             logger.exception("Plugin startup hook %s failed", name)
+
+
+def _switch_off_plugin_runtime(app, plugin_id: str) -> dict:
+    saved = {"legacy": {}, "providers": [], "startup": {}, "routes": {}}
+    for name, owner in list(_hook_owners.items()):
+        if owner == plugin_id and name in _hooks:
+            saved["legacy"][name] = _hooks.pop(name)
+            _hook_owners.pop(name, None)
+    for hname, bucket in list(_hook_providers.items()):
+        keys = _hook_provider_keys.get(hname, {})
+        key_by_provider = {id(v): k for k, v in list(keys.items())}
+        kept = []
+        for provider in bucket:
+            owner = _hook_provider_owners.get(id(provider))
+            if owner == plugin_id:
+                key = key_by_provider.get(id(provider))
+                saved["providers"].append((hname, provider, key, owner))
+                if key is not None and keys.get(key) is provider:
+                    keys.pop(key, None)
+                _hook_provider_owners.pop(id(provider), None)
+            else:
+                kept.append(provider)
+        _hook_providers[hname] = kept
+    for name, owner in list(_startup_hook_owners.items()):
+        if owner == plugin_id and name in _startup_hooks:
+            stop = _startup_stops.get(name)
+            if callable(stop):
+                try:
+                    stop()
+                except Exception:
+                    logger.exception("Plugin startup hook %s stop failed", name)
+            saved["startup"][name] = (_startup_hooks.pop(name), owner)
+            _startup_hook_owners.pop(name, None)
+            _startup_stops.pop(name, None)
+    owned_routes = (app.extensions.get("_plugin_endpoint_rules") or {}).get(plugin_id) or {}
+    disabled_eps = app.extensions.setdefault("_disabled_plugin_endpoints", set())
+    for endpoint, rules in owned_routes.items():
+        if endpoint in app.url_map._rules_by_endpoint:
+            saved["routes"][endpoint] = list(app.url_map._rules_by_endpoint[endpoint])
+            app.url_map._rules_by_endpoint[endpoint] = []
+            disabled_eps.add(endpoint)
+    return saved
+
+
+def disable_plugin(app, plugin_id: str) -> Optional[dict]:
+    """Switch a loaded plugin off in the running app: routes, hooks, pages, background work."""
+    manifest = _registry.get(plugin_id)
+    if manifest is None:
+        return None
+    if plugin_id in _disabled_plugins:
+        return manifest
+    try:
+        from app.talk.gateway_manager import gateway_manager
+        gateway_manager.deactivate_plugin(plugin_id)
+    except Exception:
+        logger.exception("[Plugin:%s] Gateway deactivate failed", plugin_id)
+    _disabled_saved[plugin_id] = _switch_off_plugin_runtime(app, plugin_id)
+    _disabled_plugins.add(plugin_id)
+    manifest["_status"] = "disabled"
+    logger.info("[Plugin:%s] Switched off", plugin_id)
+    return manifest
+
+
+def enable_plugin(app, plugin_id: str) -> Optional[dict]:
+    """Switch a previously disabled plugin back on with the same routes, hooks, pages and background work."""
+    manifest = _registry.get(plugin_id)
+    if manifest is None:
+        return None
+    if plugin_id not in _disabled_plugins:
+        return manifest
+    saved = _disabled_saved.pop(plugin_id, {})
+    _disabled_plugins.discard(plugin_id)
+    manifest["_status"] = "active"
+    try:
+        from app.talk.gateway_manager import gateway_manager
+        gateway_manager.activate_plugin(plugin_id)
+    except Exception:
+        logger.exception("[Plugin:%s] Gateway activate failed", plugin_id)
+    for name, provider in (saved.get("legacy") or {}).items():
+        _hooks[name] = provider
+        _hook_owners[name] = plugin_id
+    for hname, provider, key, owner in saved.get("providers") or []:
+        bucket = _hook_providers.setdefault(hname, [])
+        keys = _hook_provider_keys.setdefault(hname, {})
+        if key is not None:
+            keys[key] = provider
+        if not any(existing is provider for existing in bucket):
+            bucket.append(provider)
+        _hook_provider_owners[id(provider)] = owner or plugin_id
+    disabled_eps = app.extensions.setdefault("_disabled_plugin_endpoints", set())
+    for endpoint, rules in (saved.get("routes") or {}).items():
+        app.url_map._rules_by_endpoint[endpoint] = rules
+        disabled_eps.discard(endpoint)
+    for name, (fn, owner) in (saved.get("startup") or {}).items():
+        _startup_hooks[name] = fn
+        if owner:
+            _startup_hook_owners[name] = owner
+        try:
+            result = fn()
+            if callable(result):
+                _startup_stops[name] = result
+        except Exception:
+            logger.exception("Plugin startup hook %s failed on re-enable", name)
+    logger.info("[Plugin:%s] Switched on", plugin_id)
+    return manifest
 
 
 def _scan_plugin_dirs(include_bundled: bool) -> List[Path]:
@@ -339,7 +501,11 @@ def load_app_hooks(app) -> int:
                 mod = _load_plugin_module(plugin_id, plugin_dir, mod_ref, "app_hooks")
                 fn = getattr(mod, bind_fn_name, None) if mod else None
                 if callable(fn):
+                    before_ids = {id(rule) for rule in app.url_map.iter_rules()}
                     fn(app)
+                    added = [rule for rule in app.url_map.iter_rules()
+                             if id(rule) not in before_ids]
+                    record_plugin_endpoints(app, plugin_id, added)
                     bound += 1
             except Exception as exc:
                 message = f"{type(exc).__name__}: {exc}"
@@ -1036,7 +1202,10 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
       - Serves plugin static assets
       - Builds the plugin registry
     """
-    global _plugins_loaded_roots, _loaded_registry_id
+    global _plugins_loaded_roots, _loaded_registry_id, _current_plugin_id
+    _disabled_plugins.clear()
+    _disabled_saved.clear()
+    _plugin_pages.clear()
     scan_dirs: List[Path] = []
     seen_roots: set[str] = set()
     if include_bundled and BUNDLED_PLUGIN_DIR.is_dir():
@@ -1079,6 +1248,8 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
         if not manifest_path.is_file():
             continue
 
+        previous_plugin = _current_plugin_id
+        route_rule_ids_before = None
         try:
             manifest = json.loads(manifest_path.read_text())
             plugin_id = manifest.get("id", plugin_dir.name)
@@ -1092,6 +1263,18 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
                 continue
             manifest["_path"] = str(plugin_dir)
             manifest["_status"] = "active"
+            _current_plugin_id = plugin_id
+            route_rule_ids_before = {id(rule) for rule in app.url_map.iter_rules()}
+            page_names = set()
+            for page_entry in manifest.get("pages", []):
+                page_file = page_entry.get("file") if isinstance(page_entry, dict) else page_entry
+                if page_file:
+                    page_names.add(Path(page_file).name)
+            for page_name in manifest.get("default_pages") or []:
+                if isinstance(page_name, str) and page_name:
+                    page_names.add(Path(page_name).name)
+            if page_names:
+                _plugin_pages[plugin_id] = page_names
 
             # ── Register Flask blueprints / register callbacks ──
             modules = []
@@ -1234,13 +1417,22 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
                 from app.connect.live_connections import register_plugin
                 register_plugin(plugin_id, manifest["connection"], modules)
 
+            added_rules = [rule for rule in app.url_map.iter_rules()
+                           if id(rule) not in route_rule_ids_before]
+            prefixes = (f"/plugins/{plugin_id}/", f"/plugins/{plugin_dir.name}/")
+            path_rules = [rule for rule in app.url_map.iter_rules()
+                          if any(rule.rule.startswith(prefix) for prefix in prefixes)]
+            record_plugin_endpoints(app, plugin_id, added_rules + path_rules)
             _registry[plugin_id] = manifest
             count += 1
             logger.info(f"[Plugin:{plugin_id}] Loaded successfully (v{manifest.get('version', '?')})")
 
         except Exception as e:
             logger.error(f"Failed to load plugin {plugin_dir.name}: {e}")
+        finally:
+            _current_plugin_id = previous_plugin
 
+    _install_disable_guard(app)
     logger.info(f"Plugin system: {count} plugin(s) loaded from {PLUGIN_DIR}")
 
 

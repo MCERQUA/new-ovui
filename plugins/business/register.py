@@ -33,7 +33,8 @@ def register_business_hooks() -> None:
     register_hook("managed_connector_state", _hub_connectors._connector_state)
     register_hook("appearance_storage_dir", _resolve_appearance_dir)
     register_hook("staff_origin_auth", _biz)
-    register_startup_hook("business_home_refresh", _home_refresh.start_background)
+    register_startup_hook("business_home_refresh", _home_refresh.start_background,
+                          stop=_home_refresh.stop_background)
 
 
 def bind_business_app(app) -> None:

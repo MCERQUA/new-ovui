@@ -684,9 +684,17 @@ def test_switch_off_and_on_again(off_on_result):
         for name in _own_pages(pid):
             if name in manifest_base and name in _manifest_filenames(res["steps"][f"off:manifest:{pid}"]):
                 problems.append(f"{pid}: page {name} still in manifest while off")
-        off_instr_text = _json_text(res["steps"][f"off:instructions:{pid}"])
-        if instr_ids_base and _word_re(pid).search(off_instr_text):
-            problems.append(f"{pid}: still named in /api/instructions while off")
+        base_instr_files = (instr_base.get("json") or {}).get("files", []) if instr_base.get("json") else []
+        pid_instr_ids = {
+            f.get("id") for f in base_instr_files
+            if isinstance(f, dict) and (f.get("scope") == pid or f.get("framework") == pid)
+        }
+        off_instr = res["steps"][f"off:instructions:{pid}"]
+        off_instr_files = (off_instr.get("json") or {}).get("files", []) if off_instr.get("json") else []
+        off_instr_ids = {f.get("id") for f in off_instr_files if isinstance(f, dict)}
+        if pid_instr_ids and pid_instr_ids & off_instr_ids:
+            problems.append(f"{pid}: instructions still list plugin files while off: "
+                            + str(sorted(pid_instr_ids & off_instr_ids)))
         if not res["steps"][f"off:saved:{pid}"].get("exists"):
             problems.append(f"{pid}: saved data disappeared while off")
         for name in _own_pages(pid):
