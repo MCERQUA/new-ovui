@@ -1,6 +1,7 @@
 {
   "id": "seo-platform",
   "name": "SEO Platform",
+  "aliases": ["seo_platform"],
   "version": "1.0.0",
   "description": "Full SEO dashboard powered by DataForSEO — keyword research, rank tracking, backlink analysis, site audits, AI visibility, local SEO, and brand monitoring.",
   "author": "jambot",

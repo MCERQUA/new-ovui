@@ -8,8 +8,9 @@ Architecture:
   - Platform catalog (platform-credentials.json) defines known credential types
   - Installed plugins add credentials via plugin.json "credentials" array
   - Per-client vault (vault/credentials.json) stores actual values
-  - Sync engine pushes credentials to consumers (openclaw.json, plugin .env files, etc.)
+  - Sync engine pushes credentials to consumers (add-on config files, plugin .env files, etc.)
 """
+import copy
 import fcntl
 import hashlib
 import json
@@ -27,8 +28,12 @@ from typing import Any, Optional
 import requests
 
 from app.admin import host_broker
+from app.config.restart_services import read_restart_services
 
 logger = logging.getLogger(__name__)
+
+# Operator-approved service names, read once at start. Add-ons cannot widen this.
+_RESTART_SERVICES = read_restart_services()
 
 # ---------------------------------------------------------------------------
 # Paths — install-mode aware (Docker / Pinokio / npm)
@@ -84,7 +89,6 @@ _PLATFORM_OAUTH_PATH = _PLATFORM_CONFIG_DIR / 'platform-oauth.json'  # legacy
 _PLATFORM_OAUTH_ENV = _PLATFORM_CONFIG_DIR / '.platform-oauth.env'   # Phase 1.5
 from app.files.paths import clients_root as _clients_root, PLUGIN_DIR as _PLUGINS_DIR
 _CLIENTS_DIR = _clients_root() or Path('/nonexistent-ovu-clients-root')
-_OPENCLAW_CONFIG_PATH = Path('/app/runtime/openclaw.json')
 
 # Inside container, vault is mounted at /app/runtime/vault
 # which maps to <OVU_CLIENTS_ROOT>/<user>/vault on the host
@@ -245,7 +249,7 @@ def _safe_exists(path: Path) -> bool:
     """Path.exists() that returns False on PermissionError instead of raising.
     Needed because stat() requires directory search permission on every
     ancestor, which fails when openvoiceui container tries to stat paths
-    under <clients-root>/<user>/openclaw/ (chmod 700 mike:mike).
+    under <clients-root>/<user>/<add-on>/ (chmod 700 mike:mike).
     """
     try:
         return path.is_file()
@@ -255,7 +259,7 @@ def _safe_exists(path: Path) -> bool:
 
 def _read_json(path: Path) -> dict:
     """Read a JSON or JSONC file. Tries plain JSON first for speed/safety,
-    falls back to JSONC only if plain JSON fails (e.g., openclaw.json with
+    falls back to JSONC only if plain JSON fails (e.g., an add-on config with
     comments). Vault credential files are pure JSON so they take the fast path.
     Returns {} on any error (missing file, permission denied, parse error).
     """
@@ -287,9 +291,9 @@ def _write_json(path: Path, data: dict):
 def _write_json_inplace(path: Path, data: dict):
     """Write JSON in place (same inode) — required for single-file bind mounts.
 
-    openclaw.json reaches this container as a single-file docker bind; a
+    An add-on config may reach this container as a single-file docker bind; a
     tmp+rename there fails with EBUSY, and even where it succeeds it swaps the
-    inode so the change never reaches the host file the openclaw container
+    inode so the change never reaches the host file the add-on container
     watches. One serialized write + fsync keeps the mount intact.
     """
     serialized = json.dumps(data, indent=2)
@@ -533,10 +537,15 @@ def _restart_via_docker_subprocess(service: str, username: str, container_name: 
     return False
 
 
+def _restart_services_longest() -> tuple:
+    """Service prefixes this module may recreate, longest first (operator setting only)."""
+    return tuple(sorted(_RESTART_SERVICES, key=len, reverse=True))
+
+
 def _do_restart_container(container_name: str) -> bool:
-    """Recreate a compose-managed container (openclaw / openvoiceui) to pick
-    up new env_file values. Must be a RECREATE, not a plain restart — Docker
-    only loads env_file: values at container creation time.
+    """Recreate a compose-managed container (the app or a registered key
+    destination) to pick up new env_file values. Must be a RECREATE, not a
+    plain restart — Docker only loads env_file: values at container creation time.
 
     SEC-059: with RESTART_VIA_BROKER=1 this is a request to the host broker,
     which binds the caller to its own tenant and runs the same compose command on
@@ -550,17 +559,18 @@ def _do_restart_container(container_name: str) -> bool:
     Called by the debounce timer; do not call directly. Returns True only when
     the recreate is known to have happened.
     """
-    if '-' not in container_name:
-        logger.error(f"[vault] Unexpected container name format: {container_name}")
-        return False
-    service, username = container_name.split('-', 1)
-    if service not in ('openclaw', 'openvoiceui'):
+    matched = next(
+        (name for name in _restart_services_longest()
+         if container_name.startswith(name + '-') and len(container_name) > len(name) + 1),
+        None,
+    )
+    if matched is None:
         logger.error(
-            f"[vault] _do_restart_container only handles openclaw/openvoiceui, "
-            f"got {container_name}"
+            f"[vault] _do_restart_container does not handle this container name: "
+            f"{container_name}"
         )
         return False
-
+    service, username = matched, container_name[len(matched) + 1:]
     try:
         mode = host_broker.restart_mode()
         if mode == 'broker':
@@ -655,60 +665,123 @@ def get_catalog_credential(cred_id: str) -> Optional[dict]:
 # ---------------------------------------------------------------------------
 # Plugin credentials — merge installed plugins' declared credentials
 # ---------------------------------------------------------------------------
-def get_plugin_credentials() -> list[dict]:
-    """Collect credentials declared by installed plugins."""
+def get_plugin_credentials(include_bundled: bool = True) -> list[dict]:
+    """Collect credentials declared by installed plugins.
+
+    The runtime folder is always read. Active bundled add-ons are read too when
+    include_bundled is true (the key page and the list of keys need them).
+    """
     result = []
-    if not _PLUGINS_DIR.exists():
-        return result
-    for plugin_dir in _PLUGINS_DIR.iterdir():
-        if not plugin_dir.is_dir():
-            continue
-        manifest_path = plugin_dir / 'plugin.json'
-        if not manifest_path.exists():
-            continue
-        try:
-            manifest = json.loads(manifest_path.read_text())
-        except Exception:
-            continue
-        plugin_id = manifest.get('id', plugin_dir.name)
-        for cred in manifest.get('credentials', []):
-            cred_copy = dict(cred)
+    seen = set()
+
+    def add_manifest(manifest, fallback_id):
+        if not isinstance(manifest, dict):
+            return
+        plugin_id = manifest.get('id', fallback_id)
+        if not isinstance(plugin_id, str) or not plugin_id or plugin_id in seen:
+            return
+        seen.add(plugin_id)
+        for cred in manifest.get('credentials', []) or []:
+            if not isinstance(cred, dict):
+                continue
+            # Copy nested consumers/configs so merging cannot change a manifest.
+            cred_copy = copy.deepcopy(cred)
             cred_copy['_plugin_id'] = plugin_id
             cred_copy['_plugin_name'] = manifest.get('name', plugin_id)
             result.append(cred_copy)
+
+    try:
+        if _PLUGINS_DIR.exists():
+            for plugin_dir in _PLUGINS_DIR.iterdir():
+                if not plugin_dir.is_dir():
+                    continue
+                manifest_path = plugin_dir / 'plugin.json'
+                if not manifest_path.exists():
+                    continue
+                try:
+                    manifest = json.loads(manifest_path.read_text())
+                except Exception:
+                    continue
+                add_manifest(manifest, plugin_dir.name)
+    except Exception:
+        pass
+
+    if include_bundled:
+        try:
+            from app.plugins import plugins as plugin_mod
+            for plugin_id, manifest in list(getattr(plugin_mod, '_registry', {}).items()):
+                if not isinstance(manifest, dict):
+                    continue
+                status = manifest.get('_status')
+                if status is not None and status != 'active':
+                    continue
+                add_manifest(manifest, plugin_id)
+        except Exception:
+            pass
     return result
 
 
 # ---------------------------------------------------------------------------
 # Merged credential catalog — platform + plugins
 # ---------------------------------------------------------------------------
+def _merge_consumers(existing: dict, additions: dict, cred_id: str, source: str) -> None:
+    """Add consumers an entry did not have; keep the first definition on a conflict."""
+    if not isinstance(additions, dict) or not additions:
+        return
+    target = existing.get('consumers')
+    if not isinstance(target, dict):
+        target = {}
+        existing['consumers'] = target
+    for consumer_name, consumer_cfg in additions.items():
+        if not isinstance(consumer_name, str) or not consumer_name:
+            continue
+        incoming = copy.deepcopy(consumer_cfg)
+        if consumer_name in target:
+            if target[consumer_name] != incoming:
+                logger.warning(
+                    "Conflicting consumer %r for credential %s from %s; keeping the first definition",
+                    consumer_name, cred_id, source,
+                )
+            continue
+        target[consumer_name] = incoming
+
+
 def get_merged_catalog() -> list[dict]:
     """
     Merge platform catalog with plugin credentials.
     Plugin credentials with "extend": true add consumers to existing entries.
     Plugin credentials without extend add new entries.
     """
-    platform = [dict(c) for c in get_platform_catalog()]
+    # Copy nested consumers/configs so merging never changes the platform cache
+    # or an add-on's manifest.
+    platform = [copy.deepcopy(c) for c in get_platform_catalog()]
     by_id = {c['id']: c for c in platform}
 
-    for pcred in get_plugin_credentials():
+    plugin_credentials = get_plugin_credentials()
+    bases = [p for p in plugin_credentials if not p.get('extend')]
+    extensions = [p for p in plugin_credentials if p.get('extend')]
+
+    for pcred in bases:
         cred_id = pcred['id']
-        if pcred.get('extend') and cred_id in by_id:
-            # Merge consumers into existing platform credential
-            existing = by_id[cred_id]
-            for consumer_name, consumer_cfg in pcred.get('consumers', {}).items():
-                existing.setdefault('consumers', {})[consumer_name] = consumer_cfg
-            # Track which plugin added this consumer
-            existing.setdefault('_extended_by', []).append(pcred.get('_plugin_name', ''))
-        elif cred_id not in by_id:
-            # New credential from plugin
+        source = pcred.get('_plugin_name', pcred.get('_plugin_id', 'plugin'))
+        if cred_id not in by_id:
+            # New credential from plugin (already a fresh copy)
             by_id[cred_id] = pcred
             platform.append(pcred)
         else:
-            # Same ID, not extend — merge consumers only
-            existing = by_id[cred_id]
-            for consumer_name, consumer_cfg in pcred.get('consumers', {}).items():
-                existing.setdefault('consumers', {})[consumer_name] = consumer_cfg
+            # Same ID, not extend — keep true additions, reject conflicts
+            _merge_consumers(by_id[cred_id], pcred.get('consumers', {}), cred_id, source)
+
+    for pcred in extensions:
+        cred_id = pcred['id']
+        source = pcred.get('_plugin_name', pcred.get('_plugin_id', 'plugin'))
+        existing = by_id.get(cred_id)
+        if existing is None:
+            # An extension without its base credential has nothing to extend.
+            continue
+        _merge_consumers(existing, pcred.get('consumers', {}), cred_id, source)
+        # Track which plugin added this consumer
+        existing.setdefault('_extended_by', []).append(source)
 
     return platform
 
@@ -783,7 +856,8 @@ def get_credential_fields(username: str, cred_id: str) -> Optional[dict]:
 
 def set_credential(username: str, cred_id: str, value: str = None,
                    fields: dict = None, source: str = 'user',
-                   validation: dict = None, meta: dict = None) -> set[str]:
+                   validation: dict = None, meta: dict = None,
+                   destinations: 'Optional[KeyDestinationSnapshot]' = None) -> set[str]:
     """
     Set a credential value in the vault, then sync to consumers and schedule
     a restart of affected containers so the new env values take effect.
@@ -807,6 +881,7 @@ def set_credential(username: str, cred_id: str, value: str = None,
     if not saves_as_one_setting(cred_id, value, fields):
         raise NotOneSetting(NOT_ONE_SETTING)
     cat = next((c for c in get_merged_catalog() if c['id'] == cred_id), None)
+    snapshot = destinations if destinations is not None else read_key_destination_snapshot()
     with _vault_lock(username):
         vault = read_vault(username)
         creds = vault.setdefault('credentials', {})
@@ -815,7 +890,7 @@ def set_credential(username: str, cred_id: str, value: str = None,
         if cat and source != 'platform':
             new_vars = _env_vars_for_credential(cat, value or '', fields or {})
             _take_back(vault, cred_id, entry, new_vars)
-            _note_before(username, cat, entry, new_vars)
+            _note_before(username, cat, entry, new_vars, destinations=snapshot)
         entry['updated'] = _now_iso()
         entry['source'] = source
         entry.pop('host_told', None)     # that was about the save before this one
@@ -841,7 +916,7 @@ def set_credential(username: str, cred_id: str, value: str = None,
 
     # Sync to consumers — this writes env vars to the per-client env files
     # and returns the set of containers that need to be restarted.
-    to_restart = sync_credential(username, cred_id)
+    to_restart = sync_credential(username, cred_id, destinations=snapshot)
     _tell_host_if_not_delivered(username, cred_id)
 
     # Schedule debounced restart so rapid successive writes collapse.
@@ -895,8 +970,161 @@ def _unquoted(raw: str) -> str:
     return text[1:-1] if len(text) > 1 and text[0] == text[-1] and text[0] in '"\'' else text
 
 
-def _env_path(username: str, consumer: str) -> Path:
-    return _CLIENTS_DIR / username / 'compose' / _ENV_FILES[consumer]
+_CORE_ENV_FILES = {'openvoiceui': '.env'}
+_CORE_PLACES = {'openvoiceui': 'the app'}
+
+
+class KeyDestinationSnapshot:
+    """One validated read of the registered key destinations for a save."""
+
+    __slots__ = ('readable', 'destinations', 'approved', 'env_files', 'places',
+                 'consumer_services', 'container_consumers', 'refused_names')
+
+    def __init__(self, readable, destinations, approved, env_files, places,
+                 consumer_services, container_consumers, refused_names):
+        self.readable = readable
+        self.destinations = destinations
+        self.approved = approved
+        self.env_files = env_files
+        self.places = places
+        self.consumer_services = consumer_services
+        self.container_consumers = container_consumers
+        self.refused_names = refused_names
+
+
+def _valid_key_destination(destination) -> Optional[dict]:
+    """A registered destination shape that can be used, else None."""
+    if not isinstance(destination, dict):
+        return None
+    dest_id = destination.get('id')
+    if not isinstance(dest_id, str) or not dest_id.strip():
+        return None
+    for field in ('label', 'env_file', 'service', 'container_name'):
+        if field in destination:
+            value = destination.get(field)
+            if not isinstance(value, str) or not value.strip():
+                return None
+    env_file = destination.get('env_file')
+    if env_file is not None and ('/' in env_file or '..' in env_file or env_file in ('.', '..')):
+        return None
+    if 'model_config' in destination and not isinstance(destination.get('model_config'), dict):
+        return None
+    return dict(destination)
+
+
+def read_key_destination_snapshot() -> KeyDestinationSnapshot:
+    """Read and validate key destinations once; keep 'unreadable' distinct from 'empty'."""
+    destinations = []
+    try:
+        from app.plugins.hooks import get_key_destinations
+        for raw in get_key_destinations():
+            valid = _valid_key_destination(raw)
+            if valid is not None:
+                destinations.append(valid)
+        readable = True
+    except Exception:
+        destinations = []
+        readable = False
+
+    approved_services = set(_RESTART_SERVICES)
+    approved = []
+    env_files = dict(_CORE_ENV_FILES)
+    places = dict(_CORE_PLACES)
+    consumer_services = {'openvoiceui': 'openvoiceui'}
+    container_consumers = {'openvoiceui': 'openvoiceui'}
+    refused_names = set()
+
+    for destination in destinations:
+        dest_id = destination['id']
+        service = _destination_service(destination)
+        names = []
+        for field in ('id', 'service', 'container_name'):
+            value = destination.get(field)
+            if isinstance(value, str) and value.strip():
+                name = value.strip()
+                if name not in names:
+                    names.append(name)
+        if service in approved_services:
+            approved.append((destination, service))
+            env_file = destination.get('env_file')
+            label = destination.get('label')
+            label = label if isinstance(label, str) and label.strip() else dest_id
+            if isinstance(env_file, str) and env_file:
+                env_files.setdefault(dest_id, env_file)
+            places.setdefault(dest_id, label)
+            consumer_services.setdefault(dest_id, service)
+            container_consumers.setdefault(service, dest_id)
+        else:
+            for name in names:
+                refused_names.add(name)
+
+    return KeyDestinationSnapshot(
+        readable, tuple(destinations), tuple(approved), env_files, places,
+        consumer_services, container_consumers, frozenset(refused_names),
+    )
+
+
+def _key_destinations() -> list:
+    """Key destination providers registered by installed add-ons."""
+    return list(read_key_destination_snapshot().destinations)
+
+
+def _destination_service(destination: dict) -> Optional[str]:
+    """The one container service a destination names, else None."""
+    for field in ('service', 'container_name', 'id'):
+        value = destination.get(field)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _approved_key_destinations(snapshot: Optional[KeyDestinationSnapshot] = None) -> list:
+    """Registered destinations whose named service is in the operator's list."""
+    parsed = snapshot if snapshot is not None else read_key_destination_snapshot()
+    return list(parsed.approved)
+
+
+def _registered_key_destination_ids(snapshot: Optional[KeyDestinationSnapshot] = None) -> set:
+    """Every destination id an add-on registered, approved or refused."""
+    parsed = snapshot if snapshot is not None else read_key_destination_snapshot()
+    return {d['id'] for d in parsed.destinations if isinstance(d.get('id'), str) and d.get('id')}
+
+
+def _env_file_map(snapshot: Optional[KeyDestinationSnapshot] = None) -> dict:
+    """Consumer name -> env file name, from core plus approved key destinations."""
+    parsed = snapshot if snapshot is not None else read_key_destination_snapshot()
+    return dict(parsed.env_files)
+
+
+def _places_map(snapshot: Optional[KeyDestinationSnapshot] = None) -> dict:
+    """Consumer name -> the name people see, from core plus approved key destinations."""
+    parsed = snapshot if snapshot is not None else read_key_destination_snapshot()
+    return dict(parsed.places)
+
+
+def _consumer_service_map(snapshot: Optional[KeyDestinationSnapshot] = None) -> dict:
+    """Consumer name -> the approved service name used for its container."""
+    parsed = snapshot if snapshot is not None else read_key_destination_snapshot()
+    return dict(parsed.consumer_services)
+
+
+def _container_consumer_map(snapshot: Optional[KeyDestinationSnapshot] = None) -> dict:
+    """Container service prefix -> consumer id, from core plus approved key destinations."""
+    parsed = snapshot if snapshot is not None else read_key_destination_snapshot()
+    return dict(parsed.container_consumers)
+
+
+def _consumer_of_container(container_name: str, snapshot: Optional[KeyDestinationSnapshot] = None) -> str:
+    """Which consumer id a container name belongs to."""
+    names = _container_consumer_map(snapshot)
+    for prefix in sorted(names, key=len, reverse=True):
+        if container_name == prefix or container_name.startswith(prefix + '-'):
+            return names[prefix]
+    return container_name.split('-', 1)[0]
+
+
+def _env_path(username: str, consumer: str, snapshot: Optional[KeyDestinationSnapshot] = None) -> Path:
+    return _CLIENTS_DIR / username / 'compose' / _env_file_map(snapshot)[consumer]
 
 
 def _safe_is_dir(path: Path) -> bool:
@@ -930,7 +1158,8 @@ def _env_lines(path: Path) -> Optional[dict]:
     return {name.strip(): raw for name, raw in pairs}
 
 
-def _note_before(username: str, cat: dict, entry: dict, new_vars: dict):
+def _note_before(username: str, cat: dict, entry: dict, new_vars: dict,
+                 destinations: Optional[KeyDestinationSnapshot] = None):
     """Before a save: note what each env file says under the names this save is about to write."""
     theirs = entry.get('source') != 'platform'
     old = _env_vars_for_credential(cat, entry.get('value', ''), entry.get('fields') or {})
@@ -938,9 +1167,11 @@ def _note_before(username: str, cat: dict, entry: dict, new_vars: dict):
         entry.setdefault('platform_saved', {k: entry[k] for k in ('value', 'fields') if k in entry})
     if not _has_saved(entry):
         entry.setdefault('sent_to', [])
-    for consumer in (c for c in cat.get('consumers', {}) if c in _ENV_FILES):
+    snapshot = destinations if destinations is not None else read_key_destination_snapshot()
+    env_files = snapshot.env_files
+    for consumer in (c for c in cat.get('consumers', {}) if c in env_files):
         records = entry.setdefault('env_undo', {}).setdefault(consumer, {})
-        lines = _env_lines(_env_path(username, consumer))
+        lines = _env_lines(_CLIENTS_DIR / username / 'compose' / env_files[consumer])
         for name, new in new_vars.items():
             had = theirs and name in old
             if not (theirs and name in records):      # what the platform wrote is noted afresh
@@ -975,7 +1206,8 @@ def _leaving_note(marks: dict) -> str:
     """What the owner reads while a removed value may still be in use. '' when there is no mark."""
     if not marks:
         return ''
-    who = sorted({_PLACES[c] for c in marks if c in _PLACES})
+    places = _places_map()
+    who = sorted({places[c] for c in marks if c in places})
     text = ' and '.join(who)
     note = (f'Removed from your saved logins. {text[0].upper()}{text[1:]} {"stops" if len(who) == 1 else "stop"} having '
             'it once the server has taken it out')
@@ -1056,12 +1288,14 @@ class NotRemovable(ValueError):
 
 
 def _places(consumers) -> str:
-    return ' and '.join(sorted({_PLACES.get(c, 'one of your add-ons') for c in consumers}))
+    places = _places_map()
+    return ' and '.join(sorted({places.get(c, 'one of your add-ons') for c in consumers}))
 
 
 def _still_running_with_it(changed) -> str:
     """A file is read when a program starts: until the restart the running one has the old value."""
-    who = sorted({_PLACES[c.split('-', 1)[0]] for c in changed})
+    places = _places_map()
+    who = sorted({places.get(_consumer_of_container(c), _consumer_of_container(c)) for c in changed})
     if not who:
         return ''
     one = len(who) == 1
@@ -1120,7 +1354,8 @@ def remove_credential(username: str, cred_id: str) -> dict:
             cat or {}, (entry.get('platform_saved') or {}).get('value', ''),
             (entry.get('platform_saved') or {}).get('fields') or {})
         consumers = (cat or {}).get('consumers', {})
-        for consumer in sorted((set(consumers) | set(undo)) & set(_ENV_FILES)):
+        env_files = _env_file_map()
+        for consumer in sorted((set(consumers) | set(undo)) & set(env_files)):
             records = undo.get(consumer, {})
             path = _env_path(username, consumer)
             lines = _env_lines(path)
@@ -1156,11 +1391,12 @@ def remove_credential(username: str, cred_id: str) -> dict:
                 continue
             cleaned[consumer] = edit
             if written:
-                changed.add(f'{consumer}-{username}')
+                service = _consumer_service_map().get(consumer, consumer)
+                changed.add(f'{service}-{username}')
 
         sent = entry.get('sent_to')
         for consumer, cfg in consumers.items():
-            if consumer not in _ENV_FILES and cfg.get('type') == 'env_file' and (
+            if consumer not in env_files and cfg.get('type') == 'env_file' and (
                     consumer in sent if sent is not None else _named_by_installed_plugin(consumer)):
                 unreachable.append(consumer)
         if not cat and not entry.get('custom') and not undo:
@@ -1537,20 +1773,19 @@ def owner_logins(username: str, status: Optional[list] = None) -> list[dict]:
 #   - Credentials are stored in <clients-root>/<user>/vault/credentials.json
 #   - Sync writes the corresponding env vars to the per-client env files
 #     that Docker loads at container startup:
-#       openclaw consumers   → <clients-root>/<user>/compose/.openclaw.env
-#       openvoiceui consumers → <clients-root>/<user>/compose/.env
-#   - openclaw.json uses ${MINIMAX_API_KEY} substitution, so setting the
-#     env var is sufficient — we NEVER write into openclaw.json directly
+#       each registered key destination → <clients-root>/<user>/compose/<env_file>
+#       openvoiceui consumers           → <clients-root>/<user>/compose/.env
+#   - Add-on config files use ${ENV_VAR} substitution, so setting the env
+#     var is sufficient — we NEVER write into their config directly
 #   - After writes, the affected container(s) are restarted via docker socket
 #     so the new env values take effect
 #
 # Returns the set of container names that should be restarted.
 # ---------------------------------------------------------------------------
-# The consumers that load a saved value from an env file.
-_ENV_FILES = {'openclaw': '.openclaw.env', 'openvoiceui': '.env'}
 
 
-def sync_credential(username: str, cred_id: str) -> set[str]:
+def sync_credential(username: str, cred_id: str,
+                    destinations: Optional[KeyDestinationSnapshot] = None) -> set[str]:
     """Push a credential to all its declared consumers. Returns set of
     container names that should be restarted for the new values to apply."""
     catalog = get_merged_catalog()
@@ -1565,7 +1800,7 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
         return set()
 
     # Connectors PR 2 zero-trust boundary: OAuth2 tokens NEVER sync into
-    # .openclaw.env or any agent env file (served strictly via the loopback MCP proxy).
+    # an agent env file (served strictly via the loopback MCP proxy).
     if cat_entry.get('type') == 'oauth2':
         logger.debug(f"Skipping env sync for OAuth2 connector {cred_id} (zero-trust MCP proxy custody)")
         return set()
@@ -1582,16 +1817,19 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
         logger.debug(f"No env vars to sync for {cred_id}")
         return set()
 
+    snapshot = destinations if destinations is not None else read_key_destination_snapshot()
     containers_to_restart: set[str] = set()
     missed: dict = {}           # consumer this value did not reach -> env names and their vault field
     wrote: dict = {}            # env file consumer -> names it now says as saved
     sent: list = []             # add-ons that took it
+    optional_missing: list = [] # env_file consumers the helper said are not installed here
     names = _env_names(cat_entry, env_vars)
+    env_files = snapshot.env_files
     for consumer_name, consumer_cfg in cat_entry.get('consumers', {}).items():
         try:
-            if consumer_name in _ENV_FILES:
-                # whatever the consumer_type: these two load the value from their env file
-                env_path = _CLIENTS_DIR / username / 'compose' / _ENV_FILES[consumer_name]
+            if consumer_name in env_files:
+                # whatever the consumer_type: these load the value from their env file
+                env_path = _CLIENTS_DIR / username / 'compose' / env_files[consumer_name]
                 refused = [k for k, val in env_vars.items() if not one_setting(val)]
                 if refused:      # nothing of it: the other half of a pair alone would not match what is there
                     logger.error('Nothing of %s written to %s, not one setting: %s', cred_id, env_path.name,
@@ -1604,9 +1842,25 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
                 else:
                     wrote[consumer_name] = {k: _sha(val) for k, val in env_vars.items()}
                 if written:
-                    containers_to_restart.add(f'{consumer_name}-{username}')
+                    service = snapshot.consumer_services.get(consumer_name, consumer_name)
+                    containers_to_restart.add(f'{service}-{username}')
                     logger.info(f"Synced {cred_id} → {env_path.name} ({len(env_vars)} var(s))")
             else:
+                if not snapshot.readable:
+                    # The destination list could not be read: do not guess that this is a
+                    # plugin and never call the provisioning helper. Say not delivered.
+                    if consumer_cfg.get('type') != 'oauth_token':
+                        missed[consumer_name] = names
+                        logger.info("Key %s not delivered to %s: destinations unreadable", cred_id, consumer_name)
+                    continue
+                if consumer_name in snapshot.refused_names:
+                    # A registered destination the operator's list refused, under its id,
+                    # its service or its container name. It is an env-file destination, not
+                    # a provisioning plugin: report it and never call the provisioning helper
+                    # (which would restart an unapproved service).
+                    missed[consumer_name] = names
+                    logger.info("Key %s not delivered to refused destination %s", cred_id, consumer_name)
+                    continue
                 # Plugin consumer (e.g., "hermes") — route credential updates
                 # through the provisioning service's PUT /config/<plugin>/<user>
                 # endpoint instead of writing the plugin's .env directly. The
@@ -1630,18 +1884,25 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
                         logger.info(
                             f"Synced {cred_id} → {plugin_id}-{username} via provision service"
                         )
-                    # None: the service knows no such plugin for this account. That is "not installed" only when
-                    # no installed plugin names it; else it is installed and broken.
                     elif pushed is not None or _named_by_installed_plugin(consumer_name):
+                        # No, or: not known, though an installed plugin names it (installed and broken).
                         missed[plugin_id] = names
+                    else:
+                        optional_missing.append(plugin_id)
                 elif consumer_type == 'oauth_token':
                     pass  # OAuth tokens are read directly, no push needed
                 else:
                     logger.debug(f"Unhandled consumer {consumer_name} (type={consumer_type}) for {cred_id}")
         except Exception as exc:
             logger.error(f"Sync {cred_id} → {consumer_name} failed: {exc}")
-            if consumer_name in _ENV_FILES or consumer_cfg.get('type') == 'env_file':
+            if consumer_name in env_files or consumer_cfg.get('type') == 'env_file':
                 missed[consumer_name] = names
+
+    # A 404 / no provision service helper answer is silence only for an optional
+    # default consumer that is unused while no active plugin asks for this key.
+    if optional_missing and not wrote and not sent and _active_plugin_asks_for_key(cred_id):
+        for plugin_id in optional_missing:
+            missed[plugin_id] = names
 
     _note_delivery(username, cred_id, saved, missed, wrote, sent)
     return containers_to_restart
@@ -1650,11 +1911,19 @@ def sync_credential(username: str, cred_id: str) -> set[str]:
 STORED_ONLY = 'Saved. It is stored, but nothing uses it yet.'
 NOT_ACTIVE_TOLD = 'Saved. It is not active yet; we have been told and will switch it on.'
 NOT_ACTIVE = 'Saved. It is not active yet. Please ask whoever looks after your account to switch it on.'
-_PLACES = {'openclaw': 'your agent', 'openvoiceui': 'the app'}
 
 
 def _named_by_installed_plugin(consumer: str) -> bool:
-    return any(consumer in (c.get('consumers') or {}) for c in get_plugin_credentials())
+    """Only plugins in the runtime folder count as delivered-to; bundled defaults do not."""
+    return any(consumer in (c.get('consumers') or {}) for c in get_plugin_credentials(include_bundled=False))
+
+
+def _active_plugin_asks_for_key(cred_id: str) -> bool:
+    """True when an installed add-on (runtime folder or active bundled plugin) declares this key."""
+    try:
+        return any(c.get('id') == cred_id for c in get_plugin_credentials(include_bundled=True))
+    except Exception:
+        return False
 
 
 def _env_names(cat_entry: dict, env_vars: dict) -> dict:
@@ -1727,7 +1996,8 @@ def mark_delivered(username: str, cred_id: str, consumers: list, saved: str) -> 
         return sorted(left)
 
 
-def not_active(entry: dict, restarting=()) -> Optional[dict]:
+def not_active(entry: dict, restarting=(),
+               destinations: Optional[KeyDestinationSnapshot] = None) -> Optional[dict]:
     """What to answer and show while a saved value has not reached every consumer that needs it, else None.
     `restarting`: containers this same save restarts, for a value that arrived in part."""
     missed = (entry or {}).get('not_delivered')
@@ -1735,10 +2005,12 @@ def not_active(entry: dict, restarting=()) -> Optional[dict]:
         return None
     told = bool(entry.get('host_told'))
     message = NOT_ACTIVE_TOLD if told else NOT_ACTIVE
-    came = sorted({name.split('-', 1)[0] for name in restarting} - set(missed))
+    snapshot = destinations if destinations is not None else read_key_destination_snapshot()
+    places = _places_map(snapshot)
+    came = sorted({_consumer_of_container(name, snapshot) for name in restarting} - set(missed))
     if came:
-        first = ' and '.join(_PLACES[c] for c in came)
-        rest = ' and '.join(sorted(_PLACES.get(c, 'one of your add-ons') for c in missed))
+        first = ' and '.join(places.get(c, c) for c in came)
+        rest = ' and '.join(sorted(places.get(c, 'one of your add-ons') for c in missed))
         message = (f'Saved. {first[0].upper()}{first[1:]} {"restarts" if len(came) == 1 else "restart"} in about 15 '
                    f'seconds; it is not active yet for {rest}'
                    + (', and we have been told and will switch it on.' if told
@@ -1762,7 +2034,8 @@ def _paste_again(names: list) -> str:
             'without a quote mark at the start.')
 
 
-def save_state(cred_id: str, vault_entry: dict, restarting=(), catalog: Optional[list] = None) -> Optional[dict]:
+def save_state(cred_id: str, vault_entry: dict, restarting=(), catalog: Optional[list] = None,
+               destinations: Optional[KeyDestinationSnapshot] = None) -> Optional[dict]:
     """The one answer to "is what was saved here in use?": None when nothing speaks against it, else what to say.
 
     A sign-in (oauth2) is used through the connector proxy. Every other value reaches a program only through the
@@ -1772,7 +2045,7 @@ def save_state(cred_id: str, vault_entry: dict, restarting=(), catalog: Optional
         cat = next((c for c in (get_merged_catalog() if catalog is None else catalog) if c['id'] == cred_id), None)
         if not cat or (cat.get('type') != 'oauth2' and not cat.get('consumers')):
             return {'saved': True, 'active': False, 'not_delivered': [], 'told_host': False, 'message': STORED_ONLY}
-    pending = not_active(entry, restarting)
+    pending = not_active(entry, restarting, destinations=destinations)
     refused = _refused_fields(cat, entry) if pending and cat else []
     if refused:
         pending['message'] = _paste_again(refused)
@@ -1781,12 +2054,14 @@ def save_state(cred_id: str, vault_entry: dict, restarting=(), catalog: Optional
 
 def not_active_answer(username: str, cred_id: str = None) -> Optional[dict]:
     """save_state for one saved key, or not_active for all of them together."""
+    snapshot = read_key_destination_snapshot()
     creds = read_vault(username).get('credentials', {})
     if cred_id:
-        return save_state(cred_id, creds.get(cred_id))
+        return save_state(cred_id, creds.get(cred_id), destinations=snapshot)
     marked = {i: e for i, e in creds.items() if e.get('not_delivered')}
     pending = not_active({'not_delivered': {c for e in marked.values() for c in e['not_delivered']},
-                          'host_told': all(e.get('host_told') for e in marked.values())})
+                          'host_told': all(e.get('host_told') for e in marked.values())},
+                         destinations=snapshot)
     if not pending:
         return None
     refused = {c['id']: names for c in get_merged_catalog()
@@ -2067,12 +2342,12 @@ def sync_all(username: str):
         sync_credential(username, cred_id)
 
 
-# NOTE (Phase 1.5): _sync_to_openclaw and _sync_to_env_var are no longer
-# called by sync_credential — they used to write into openclaw.json and a
-# locally-scoped .openclaw.env respectively. That path had two fundamental
-# problems: (1) openclaw.json uses ${MINIMAX_API_KEY} style substitution so
-# overwriting apiKey with a raw value broke the template, and (2) cross-
-# container writes failed on permissions. Both are gone.
+# NOTE (Phase 1.5): _sync_to_destination and _sync_to_env_var are no longer
+# called by sync_credential — they used to write directly into an add-on's
+# config file and a locally-scoped env file respectively. That path had two
+# fundamental problems: (1) the config uses ${ENV_VAR} style substitution so
+# overwriting a raw value broke the template, and (2) cross-container writes
+# failed on permissions. Both are gone.
 #
 # Sync now goes through _update_env_file() dispatched per consumer name in
 # the new sync_credential() above, and the container is restarted via the
@@ -2081,9 +2356,9 @@ def sync_all(username: str):
 # The old functions are kept as no-ops below to preserve any external imports.
 
 
-def _sync_to_openclaw(username: str, cred_id: str, key_value: str, consumer_cfg: dict):
+def _sync_to_destination(username: str, cred_id: str, key_value: str, consumer_cfg: dict):
     """DEPRECATED in Phase 1.5. No-op — sync now happens via _update_env_file()."""
-    logger.debug(f"_sync_to_openclaw called for {cred_id} — no-op in Phase 1.5")
+    logger.debug(f"_sync_to_destination called for {cred_id} — no-op in Phase 1.5")
 
 
 def _sync_to_env_file(username: str, cred_id: str, key_value: str,
@@ -2975,6 +3250,13 @@ def set_connector_enabled(username: str, cred_id: str, enabled: bool) -> dict:
 # ---------------------------------------------------------------------------
 # Model selection helpers — for the model dropdown in connections UI
 # ---------------------------------------------------------------------------
+def _model_destinations() -> list:
+    """Approved key destinations that own model selection, default first."""
+    destinations = [d for d, _service in _approved_key_destinations()
+                    if isinstance(d.get('model_config'), dict)]
+    return sorted(destinations, key=lambda d: not bool(d['model_config'].get('default')))
+
+
 def get_available_models(username: str) -> list[dict]:
     """
     Get all models available to a client based on their connected LLM providers.
@@ -2983,8 +3265,10 @@ def get_available_models(username: str) -> list[dict]:
     catalog = get_merged_catalog()
     vault = read_vault(username)
     vault_creds = vault.get('credentials', {})
+    destinations = _model_destinations()
 
     models = []
+    seen = set()
     for entry in catalog:
         cred_id = entry['id']
         if entry.get('group') != 'LLM Providers':
@@ -2999,119 +3283,70 @@ def get_available_models(username: str) -> list[dict]:
         if not has_key:
             continue
 
-        # Get models from openclaw consumer config
-        oc_cfg = entry.get('consumers', {}).get('openclaw', {})
-        if oc_cfg.get('type') != 'openclaw_provider':
-            continue
+        for destination in destinations:
+            dest_id = destination.get('id')
+            model_config = destination.get('model_config') or {}
+            dest_cfg = entry.get('consumers', {}).get(dest_id, {})
+            if not isinstance(dest_cfg, dict):
+                continue
+            if dest_cfg.get('type') != model_config.get('provider_type'):
+                continue
 
-        provider_id = oc_cfg['provider_id']
-        for model in oc_cfg.get('models', []):
-            models.append({
-                'id': f"{provider_id}/{model['id']}",
-                'name': model.get('name', model['id']),
-                'provider': entry['name'],
-                'provider_id': provider_id,
-                'contextWindow': model.get('contextWindow', 0),
-            })
+            provider_id = dest_cfg.get('provider_id')
+            if not provider_id:
+                continue
+            for model in dest_cfg.get('models', []):
+                model_id = f"{provider_id}/{model['id']}"
+                if model_id in seen:
+                    continue
+                seen.add(model_id)
+                models.append({
+                    'id': model_id,
+                    'name': model.get('name', model['id']),
+                    'provider': entry['name'],
+                    'provider_id': provider_id,
+                    'contextWindow': model.get('contextWindow', 0),
+                })
 
     return models
 
 
 def get_current_model_selection(username: str) -> dict:
-    """Get current primary/fallback model selection from openclaw.json.
-
-    Resolution order:
-      1. /app/runtime/openclaw-client.json — Phase 1.5 single-file bind mount
-         (bypasses 700-perm parent dir; read-only)
-      2. <clients-root>/<user>/openclaw/openclaw.json — direct host path
-         (usually fails PermissionError from the openvoiceui container)
-      3. /app/runtime/openclaw.json — fallback runtime path
-
-    The read is guarded against PermissionError so the Connections page
-    still loads gracefully if none of the paths work.
-    """
-    _phase15_path = Path('/app/runtime/openclaw-client.json')
-    if _safe_exists(_phase15_path):
-        config_path = _phase15_path
-    else:
-        config_path = _CLIENTS_DIR / username / 'openclaw' / 'openclaw.json'
-        if not _safe_exists(config_path):
-            config_path = _OPENCLAW_CONFIG_PATH
-    if not _safe_exists(config_path):
+    """Get current primary/fallback model selection from the default model destination."""
+    destinations = _model_destinations()
+    if not destinations:
         return {'primary': '', 'fallback': '', 'unreadable': True}
-
+    model_config = destinations[0].get('model_config') or {}
+    read = model_config.get('read')
+    if not callable(read):
+        return {'primary': '', 'fallback': '', 'unreadable': True}
     try:
-        config = _parse_jsonc(config_path.read_text())
-    except (PermissionError, OSError) as exc:
-        logger.warning(
-            f"Cannot read {config_path} for model selection ({exc}); "
-            f"returning empty defaults. This is expected when openvoiceui "
-            f"and openclaw containers run as different UIDs."
-        )
-        return {'primary': '', 'fallback': '', 'unreadable': True}
+        result = read(username)
     except Exception as exc:
-        logger.error(f"Failed to parse {config_path}: {exc}")
+        logger.warning(f"Cannot read model selection: {exc}")
         return {'primary': '', 'fallback': '', 'unreadable': True}
-
-    defaults = config.get('agents', {}).get('defaults', {})
-    model_cfg = defaults.get('model', {})
-    fallbacks = model_cfg.get('fallbacks', [])
-
+    if not isinstance(result, dict):
+        return {'primary': '', 'fallback': '', 'unreadable': True}
+    if result.get('unreadable'):
+        return {'primary': result.get('primary', '') or '',
+                'fallback': result.get('fallback', '') or '', 'unreadable': True}
     return {
-        'primary': model_cfg.get('primary', ''),
-        'fallback': fallbacks[0] if fallbacks else '',
+        'primary': result.get('primary', '') or '',
+        'fallback': result.get('fallback', '') or '',
     }
 
 
 def set_model_selection(username: str, primary: str = None, fallback: str = None):
-    """Update primary/fallback model selection in openclaw.json.
-
-    Guarded the same way as get_current_model_selection — Phase 1 avoids
-    crashing when the openvoiceui container can't write openclaw.json.
-    Phase 2 (Vault v2) moves this into the vault itself.
-    """
-    config_path = _CLIENTS_DIR / username / 'openclaw' / 'openclaw.json'
-    if not _safe_exists(config_path):
-        config_path = _OPENCLAW_CONFIG_PATH
-    if not _safe_exists(config_path):
-        return {'ok': False, 'error': 'openclaw.json not found — cannot set model selection'}
-
+    """Update primary/fallback model selection on the default model destination."""
+    destinations = _model_destinations()
+    write = (destinations[0].get('model_config') or {}).get('write') if destinations else None
+    if not callable(write):
+        return {'ok': False, 'error': 'Model selection is not available.'}
     try:
-        config = _parse_jsonc(config_path.read_text())
-    except (PermissionError, OSError) as exc:
-        logger.warning(
-            f"Cannot read {config_path} to set model selection ({exc}); "
-            f"skipping. Phase 2 will store model selection in the vault."
-        )
-        return {'ok': False, 'error': f'Cannot read openclaw.json ({exc})'}
+        result = write(username, primary=primary, fallback=fallback)
     except Exception as exc:
-        logger.error(f"Failed to parse {config_path}: {exc}")
-        return {'ok': False, 'error': f'Failed to parse openclaw.json ({exc})'}
-
-    defaults = config.setdefault('agents', {}).setdefault('defaults', {})
-    model_cfg = defaults.setdefault('model', {})
-
-    if primary:
-        model_cfg['primary'] = primary
-        defaults.setdefault('models', {})[primary] = {}
-        defaults.setdefault('subagents', {})['model'] = primary
-
-    if fallback is not None:
-        model_cfg['fallbacks'] = [fallback] if fallback else []
-        if fallback:
-            defaults.setdefault('models', {})[fallback] = {}
-
-    try:
-        # In-place, NOT _write_json: openclaw.json is a single-file bind mount
-        # on template-shaped tenants — tmp+rename breaks the mount.
-        _write_json_inplace(config_path, config)
-    except (PermissionError, OSError) as exc:
-        # Report the failure honestly instead of returning success — a silent
-        # no-op here is exactly the "model saved but nothing changed" bug
-        # (ADMIN-BUG-1). Callers surface this to the admin.
-        logger.warning(
-            f"Cannot write {config_path} ({exc}); model selection update "
-            f"failed. Use PUT /api/admin/ai-config (gateway config.patch) instead."
-        )
-        return {'ok': False, 'error': f'Cannot write openclaw.json ({exc})'}
-    return {'ok': True}
+        logger.warning(f"Cannot write model selection: {exc}")
+        return {'ok': False, 'error': 'Model selection is not available.'}
+    if not isinstance(result, dict):
+        return {'ok': False, 'error': 'Model selection is not available.'}
+    return result

@@ -2,7 +2,7 @@
 
 Exposes vaulted OAuth2 credentials to each tenant's agent container as
 Streamable HTTP MCP tools WITHOUT ever exposing raw access_token or
-refresh_token values to the agent filesystem (.openclaw.env), env vars,
+refresh_token values to the agent filesystem (the agent env file), env vars,
 logs, or LLM tool outputs.
 
 Security invariants:

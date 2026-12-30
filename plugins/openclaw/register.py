@@ -10,8 +10,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import socket
 import threading
 import time
+from pathlib import Path
+from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
 
@@ -203,9 +206,160 @@ def _openclaw_instructions_provider():
     }
 
 
+def _read_model_selection(username: str) -> dict:
+    """Read primary/fallback model selection from the gateway's config file."""
+    import app.keys.vault as v
+
+    phase15_path = Path('/app/runtime/openclaw-client.json')
+    if v._safe_exists(phase15_path):
+        config_path = phase15_path
+    else:
+        config_path = v._CLIENTS_DIR / username / 'openclaw' / 'openclaw.json'
+        if not v._safe_exists(config_path):
+            config_path = Path('/app/runtime/openclaw.json')
+    if not v._safe_exists(config_path):
+        return {'primary': '', 'fallback': '', 'unreadable': True}
+
+    try:
+        config = v._parse_jsonc(config_path.read_text())
+    except (PermissionError, OSError) as exc:
+        v.logger.warning(
+            f"Cannot read {config_path} for model selection ({exc}); "
+            f"returning empty defaults. This is expected when the app "
+            f"and the gateway containers run as different UIDs."
+        )
+        return {'primary': '', 'fallback': '', 'unreadable': True}
+    except Exception as exc:
+        v.logger.error(f"Failed to parse {config_path}: {exc}")
+        return {'primary': '', 'fallback': '', 'unreadable': True}
+
+    defaults = config.get('agents', {}).get('defaults', {})
+    model_cfg = defaults.get('model', {})
+    fallbacks = model_cfg.get('fallbacks', [])
+
+    return {
+        'primary': model_cfg.get('primary', ''),
+        'fallback': fallbacks[0] if fallbacks else '',
+    }
+
+
+def _write_model_selection(username: str, primary: str = None, fallback: str = None) -> dict:
+    """Update primary/fallback model selection in the gateway's config file."""
+    import app.keys.vault as v
+
+    config_path = v._CLIENTS_DIR / username / 'openclaw' / 'openclaw.json'
+    if not v._safe_exists(config_path):
+        config_path = Path('/app/runtime/openclaw.json')
+    if not v._safe_exists(config_path):
+        return {'ok': False, 'error': 'openclaw.json not found — cannot set model selection'}
+
+    try:
+        config = v._parse_jsonc(config_path.read_text())
+    except (PermissionError, OSError) as exc:
+        v.logger.warning(
+            f"Cannot read {config_path} to set model selection ({exc}); "
+            f"skipping."
+        )
+        return {'ok': False, 'error': f'Cannot read openclaw.json ({exc})'}
+    except Exception as exc:
+        v.logger.error(f"Failed to parse {config_path}: {exc}")
+        return {'ok': False, 'error': f'Failed to parse openclaw.json ({exc})'}
+
+    defaults = config.setdefault('agents', {}).setdefault('defaults', {})
+    model_cfg = defaults.setdefault('model', {})
+
+    if primary:
+        model_cfg['primary'] = primary
+        defaults.setdefault('models', {})[primary] = {}
+        defaults.setdefault('subagents', {})['model'] = primary
+
+    if fallback is not None:
+        model_cfg['fallbacks'] = [fallback] if fallback else []
+        if fallback:
+            defaults.setdefault('models', {})[fallback] = {}
+
+    try:
+        # In-place so a single-file bind mount keeps its inode.
+        v._write_json_inplace(config_path, config)
+    except (PermissionError, OSError) as exc:
+        v.logger.warning(
+            f"Cannot write {config_path} ({exc}); model selection update failed."
+        )
+        return {'ok': False, 'error': f'Cannot write openclaw.json ({exc})'}
+    return {'ok': True}
+
+
+def _openclaw_health_check():
+    """Cheap gateway reachability probe registered for the health page."""
+    from app.admin.health import CheckResult
+
+    token = os.getenv("CLAWDBOT_AUTH_TOKEN")
+    if not token:
+        return CheckResult(healthy=False, message="CLAWDBOT_AUTH_TOKEN not set")
+    gateway_url = os.getenv("CLAWDBOT_GATEWAY_URL", "")
+    if not gateway_url:
+        return CheckResult(healthy=False, message="CLAWDBOT_GATEWAY_URL not set")
+
+    try:
+        from app.talk.gateway_manager import gateway_manager as _gm
+        _gw = _gm.get("openclaw")
+        router = getattr(_gw, "_router", None)
+        conns = getattr(router, "_connections", None) if router is not None else None
+        if isinstance(conns, dict) and conns:
+            if any(getattr(c, "_connected", False) for c in conns.values()):
+                return CheckResult(healthy=True, message="Gateway connected (live)")
+    except Exception:
+        pass
+
+    try:
+        parsed = urlparse(gateway_url)
+        host = parsed.hostname or "127.0.0.1"
+        port = parsed.port or (443 if parsed.scheme in ("wss", "https") else 18789)
+        with socket.create_connection((host, port), timeout=1.5):
+            return CheckResult(healthy=True, message=f"Gateway reachable ({host}:{port})")
+    except Exception as exc:
+        return CheckResult(healthy=False, message=f"Gateway unreachable: {exc}")
+
+
+_KEY_DESTINATION_PROVIDER = {
+    "id": "openclaw",
+    "label": "your agent",
+    "env_file": ".openclaw.env",
+    "service": "openclaw",
+    "container_name": "openclaw",
+    "model_config": {
+        "provider_type": "openclaw_provider",
+        "default": True,
+        "read": _read_model_selection,
+        "write": _write_model_selection,
+    },
+}
+
+_HEALTH_PROVIDER = {
+    "name": "openclaw-gateway",
+    "gateway_id": "openclaw",
+    "default_host": "openclaw",
+    "check": _openclaw_health_check,
+}
+
+_WORKSPACE_PROVIDER = {
+    "id": "openclaw-workspace",
+    "label": "OpenClaw",
+    "gateway_id": "openclaw",
+    "legacy_order": True,
+    "folders": [
+        Path("/app/runtime/workspace/Agent"),
+        Path("/app/runtime/openclaw-workspace"),
+    ],
+}
+
+
 def register_openclaw_hooks() -> None:
     """Register all OpenClaw hooks and providers (idempotent)."""
-    from app.plugins.hooks import ADMIN_ACTIONS, GATEWAY_HINTS, INSTRUCTIONS_FOLDERS, PAGE_ROUTES
+    from app.plugins.hooks import (
+        ADMIN_ACTIONS, GATEWAY_HINTS, HEALTH_CHECKS, INSTRUCTIONS_FOLDERS,
+        KEY_DESTINATIONS, PAGE_ROUTES, WORKSPACE_FOLDERS,
+    )
     from app.plugins.plugins import register_hook, register_hook_provider, register_startup_hook
     from plugins.openclaw import admin_rpc, compat
 
@@ -224,6 +378,12 @@ def register_openclaw_hooks() -> None:
                            key="openclaw.gateway_rpc", plugin="openclaw")
     register_hook_provider(INSTRUCTIONS_FOLDERS, _openclaw_instructions_provider(),
                            key="openclaw-instructions", plugin="openclaw")
+    register_hook_provider(KEY_DESTINATIONS, _KEY_DESTINATION_PROVIDER,
+                           key="openclaw-key-destination", plugin="openclaw")
+    register_hook_provider(HEALTH_CHECKS, _HEALTH_PROVIDER,
+                           key="openclaw-health", plugin="openclaw")
+    register_hook_provider(WORKSPACE_FOLDERS, _WORKSPACE_PROVIDER,
+                           key="openclaw-workspace", plugin="openclaw")
 
 
 def bind_openclaw_app(app) -> None:

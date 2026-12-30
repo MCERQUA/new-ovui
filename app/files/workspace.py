@@ -1,5 +1,5 @@
 """
-Workspace file browser — read-only access to the openclaw workspace directory.
+Workspace file browser — read-only access to the agent workspace directory.
 
 GET /api/workspace/browse?path=<relative>   → directory listing (files + dirs)
 GET /api/workspace/file?path=<relative>     → file content (text, 500 KB limit)

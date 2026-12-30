@@ -2,7 +2,7 @@
 app/talk/message_classifier.py — Voice message lane classifier
 
 Classifies incoming user messages into one of three routing lanes BEFORE
-they are forwarded to the OpenClaw gateway. Classification is purely
+they are forwarded to the agent gateway. Classification is purely
 pattern-based (no LLM calls) and must complete in well under 1ms.
 
 Lane semantics

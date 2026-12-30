@@ -3,7 +3,7 @@
 POST /api/canvas/pages and PUT /api/workspace/file refuse a page that keeps state in
 localStorage / sessionStorage / IndexedDB (app/pages/canvas_storage_guard.py). The
 agent's usual way of making a page is a plain file write to workspace/canvas-pages/
-(the same host dir is bind-mounted into openclaw and OVU), and plugin pages are
+(the same host dir is bind-mounted into OVU and the agent container), and plugin pages are
 copied straight to disk at startup - neither passes the API guard.
 
 This module is the NEWBORN check for those paths. It is ADVISORY: it never blocks,

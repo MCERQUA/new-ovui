@@ -122,12 +122,12 @@ def list_credentials():
     choice = _model_choice()
 
     from app.admin.services import app_key_pending
-    framework_here = _openclaw_set_up()
+    destinations = {d['id']: d for d in _key_destinations()}
+    installed = _installed_plugin_ids()
     for c in creds:
         if not c.get('not_active') and (pending := app_key_pending(c)):
             c['not_active'] = pending       # the same words Health and the voice screens use
-        if not framework_here:              # a program that is not set up here uses nothing
-            c['consumers'] = [n for n in c.get('consumers', []) if n != 'openclaw']
+        c['consumers'] = [n for n in c.get('consumers', []) if _consumer_is_here(n, destinations, installed)]
 
     # Group credentials
     groups = {}
@@ -153,21 +153,154 @@ def list_credentials():
     })
 
 
-def _openclaw_set_up() -> bool:
+def _key_destinations() -> list:
+    """Key destinations brought by installed add-ons."""
+    try:
+        from app.plugins.hooks import get_key_destinations
+        return [d for d in get_key_destinations() if isinstance(d, dict) and d.get('id')]
+    except Exception:
+        return []
+
+
+def _destination_set_up(destination: dict) -> bool:
+    """True when the program this destination writes for is installed and configured."""
     from app.talk.gateway_manager import gateway_manager
-    gw = gateway_manager.get('openclaw')
-    return bool(gw and gw.is_configured())
+    for key in ('service', 'container_name', 'id'):
+        gid = destination.get(key)
+        if not gid:
+            continue
+        try:
+            gw = gateway_manager.get(gid)
+        except Exception:
+            gw = None
+        if gw is not None:
+            try:
+                return bool(gw.is_configured())
+            except Exception:
+                return False
+    return False
+
+
+def _core_consumers() -> set:
+    try:
+        from app.keys.vault import _CORE_ENV_FILES
+        return set(_CORE_ENV_FILES)
+    except Exception:
+        return {'openvoiceui'}
+
+
+def _declared_owned_names(manifest: dict) -> set:
+    """Consumer names an add-on declares as its own, aliases included."""
+    names = set()
+
+    def add(value):
+        if isinstance(value, str) and value.strip():
+            names.add(value.strip())
+
+    add(manifest.get('id'))
+    for field in ('aliases', 'consumer_aliases', 'consumer_names'):
+        value = manifest.get(field)
+        if isinstance(value, str):
+            add(value)
+        elif isinstance(value, (list, tuple, set)):
+            for item in value:
+                add(item)
+    add(manifest.get('gateway_id'))
+
+    container = manifest.get('container')
+    if isinstance(container, dict):
+        add(container.get('hostname'))
+        add(container.get('container_name'))
+
+    lifecycle = manifest.get('lifecycle')
+    if isinstance(lifecycle, dict):
+        for phase, key in (('post_install', 'provision'), ('pre_uninstall', 'deprovision')):
+            step = lifecycle.get(phase)
+            if isinstance(step, dict):
+                add(step.get(key))
+
+    for cred in manifest.get('credentials') or []:
+        if not isinstance(cred, dict):
+            continue
+        consumers = cred.get('consumers')
+        if not isinstance(consumers, dict):
+            continue
+        for name, cfg in consumers.items():
+            if isinstance(cfg, dict) and cfg.get('type') == 'env_file':
+                add(name)
+    return names
+
+
+def _installed_plugin_ids() -> set:
+    """Consumer names declared by installed add-ons: runtime folder and active bundled add-ons."""
+    names = set()
+
+    def add_manifest(manifest, fallback_id):
+        if not isinstance(manifest, dict):
+            return
+        owned = _declared_owned_names(manifest)
+        if fallback_id and not manifest.get('id'):
+            owned.add(fallback_id)
+        names.update(owned)
+
+    try:
+        import app.keys.vault as vault
+        root = getattr(vault, '_PLUGINS_DIR', None)
+        if root is not None and root.exists():
+            for plugin_dir in root.iterdir():
+                if not plugin_dir.is_dir():
+                    continue
+                manifest_path = plugin_dir / 'plugin.json'
+                if not manifest_path.is_file():
+                    continue
+                try:
+                    manifest = json.loads(manifest_path.read_text())
+                except Exception:
+                    continue
+                add_manifest(manifest, plugin_dir.name)
+    except Exception:
+        pass
+
+    try:
+        from app.plugins import plugins as plugin_mod
+        for plugin_id, manifest in list(getattr(plugin_mod, '_registry', {}).items()):
+            if not isinstance(manifest, dict):
+                continue
+            status = manifest.get('_status')
+            if status is not None and status != 'active':
+                continue
+            add_manifest(manifest, plugin_id)
+    except Exception:
+        pass
+    return names
+
+
+def _consumer_is_here(name: str, destinations: dict, installed: set) -> bool:
+    """A program that is not here (or not set up here) uses nothing."""
+    if name in destinations:
+        return _destination_set_up(destinations[name])
+    return name in _core_consumers() or name in installed
 
 
 def _model_choice() -> dict:
     """Whether the main/fallback model on Connections is this account's to choose here. These two boxes read and
-    write openclaw's config, so with another framework active (or none set up) they say nothing true."""
+    write the active framework's config, so with a framework that has no such destination (or none set up) they
+    say nothing true."""
     from app.admin.admin import _active_gateway_id
     from app.admin.services import _GATEWAY_NAMES
     from app.talk.gateway_manager import DEFAULT_GATEWAY_ID
     active = _active_gateway_id() or DEFAULT_GATEWAY_ID
-    return {'framework': active, 'name': _GATEWAY_NAMES.get(active, active),
-            'supported': active == 'openclaw' and _openclaw_set_up()}
+    destination = next((d for d in _key_destinations()
+                        if active in {d.get('id'), d.get('service'), d.get('container_name')}), None)
+    name = _GATEWAY_NAMES.get(active)
+    if not name:
+        try:
+            from app.talk.gateway_manager import gateway_manager
+            name = (getattr(gateway_manager, '_info', {}) or {}).get(active, {}).get('name')
+        except Exception:
+            name = None
+    return {'framework': active, 'name': name or active,
+            'supported': bool(destination and _destination_set_up(destination))}
 
 
 @vault_bp.route('/api/vault/credentials/<cred_id>', methods=['PUT'])
@@ -181,7 +314,8 @@ def update_credential(cred_id):
     """
     from app.keys.vault import (
         set_credential, get_catalog_credential, get_merged_catalog,
-        saves_as_one_setting, set_model_selection, ensure_vault, save_state, read_vault, NOT_ONE_SETTING
+        saves_as_one_setting, set_model_selection, ensure_vault, save_state, read_vault,
+        read_key_destination_snapshot, NOT_ONE_SETTING
     )
     username = _get_username()
     ensure_vault(username)
@@ -239,14 +373,16 @@ def update_credential(cred_id):
             fields = check['fields']
             validation = check['record']
 
+    destinations = read_key_destination_snapshot()
     to_restart = set_credential(username, cred_id, value=value, fields=fields,
-                                validation=validation)
+                                validation=validation, destinations=destinations)
     extra = {}
     if check is not None:
         extra = {'verdict': check['verdict'], 'verdict_message': check['message'],
                  'note': check.get('note', '')}
 
-    pending = save_state(cred_id, read_vault(username).get('credentials', {}).get(cred_id), to_restart)
+    pending = save_state(cred_id, read_vault(username).get('credentials', {}).get(cred_id), to_restart,
+                         destinations=destinations)
     if pending:
         return jsonify({'ok': True, **extra, **pending, 'restarting': sorted(to_restart),
                         'eta_seconds': 15 if to_restart else 0})

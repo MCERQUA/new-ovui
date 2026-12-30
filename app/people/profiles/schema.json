@@ -95,7 +95,7 @@
         "queue": {
           "type": "object",
           "additionalProperties": false,
-          "description": "OpenClaw Gateway queue + streaming behaviour. null = use openclaw.json global default.",
+          "description": "Agent gateway queue + streaming behaviour. null = use the gateway's global default.",
           "properties": {
             "mode": {
               "type": [

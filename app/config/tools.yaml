@@ -9,7 +9,7 @@
 #   1. realtime_tools()  → OpenAI-Realtime-shaped tools[] for session.update
 #                          (Grok Voice, OpenAI Realtime; Hume derives from it)
 #   2. marker_specs()    → the [MARKER] regex set for text-streaming agents
-#                          (clawdbot / OpenClaw / Hermes) — kept working
+#                          (streaming agent gateways) — kept working
 #   3. prompt_docs()     → the "here are your tools" system-prompt block
 #
 # ── RULES ──────────────────────────────────────────────────────────────────
@@ -34,7 +34,7 @@
 #  * Parity note: the `marker:` block must stay behaviour-identical to the
 #    hand-written parser in web/core/VoiceSession.js (_checkCmdsInStream /
 #    _stripCmdTags) until Phase 2 migrates that file to generated output.
-#    Those regexes are load-bearing for every OpenClaw tenant.
+#    Those regexes are load-bearing for every streaming-agent tenant.
 # ═══════════════════════════════════════════════════════════════════════════
 
 version: 1
@@ -284,7 +284,7 @@ tools:
     capability: code
     dangerous: true          # executes a CLI agent on the host
     handler: code_task
-    # No marker: text-streaming agents (OpenClaw) already ARE coding agents.
+    # No marker: text-streaming agents already ARE coding agents.
     # Exposing this to them would be a self-dispatch loop.
     marker: null
     params:

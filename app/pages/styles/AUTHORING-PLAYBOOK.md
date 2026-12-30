@@ -36,7 +36,7 @@ loop proven on 2026-07-10 when meridian/atelier/obsidian were built.
    arctic green/ice cyan, phosphor green/terminal amber, chrome-white mono,
    graphite/electric mint.
 3. Test tenant: test-dev, OVU on host port 5001, containers
-   `openvoiceui-test-dev` / `openclaw-test-dev`.
+   `openvoiceui-test-dev` / the agent test container.
 
 ## The loop (per style)
 

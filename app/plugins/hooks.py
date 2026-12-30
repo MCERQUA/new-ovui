@@ -27,8 +27,10 @@ str). Core asks only the providers of the gateway it is talking to, so one
 add-on never answers for another.
 
 ``key_destinations``: ``id`` (str); optional ``label``, ``env_file``,
-``service``, ``container_name`` (str). For later: ``env_file`` is a plain file
-name, no "/" and no "..".
+``service``, ``container_name`` (str), ``model_config`` (dict). For later:
+``env_file`` is a plain file name, no "/" and no "..". ``model_config`` has
+``provider_type`` (str) and optional ``default`` (bool), ``read`` and ``write``
+(callables), for a destination that owns model selection and provider models.
 
 ``instructions_folders``: ``scope`` (str); optional ``label``, ``folder``
 (path), ``gateway_id`` (str), ``installed`` (callable), ``files`` (dict id ->
@@ -36,7 +38,13 @@ dict with ``path`` and optional ``label``, ``description``, ``hot_reload``).
 For later: a file must lie below the folder it names, links not followed (use
 ``app/files/safe_open.py``).
 
-``health_checks``: ``name`` (str), ``check`` (callable); optional ``gateway_id``.
+``health_checks``: ``name`` (str), ``check`` (callable); optional
+``gateway_id`` (str) and ``default_host`` (str).
+
+``workspace_folders``: ``id`` (str), ``folders`` (non-empty list of paths);
+optional ``label`` (str), ``gateway_id`` (str: the gateway this folder belongs
+to) and ``legacy_order`` (bool: keep the old Agent-first order when no active
+gateway matches). Folders a plugin owns, in preference order.
 
 ``admin_actions``: ``name`` (str), ``handler`` (callable); optional
 ``description`` (str). Core lists actions and runs one only after its own
@@ -44,9 +52,8 @@ signed-in admin check, never the add-on's. A handler may take no argument or
 one plain dict body; a handler exception is logged and answered as a generic
 500 without taking the app down.
 
-page_routes, agent_capabilities, instructions_folders and admin_actions are
-connected now; key_destinations and health_checks are connected in the pull
-request that needs them.
+page_routes, agent_capabilities, instructions_folders, admin_actions,
+key_destinations, health_checks and workspace_folders are connected now.
 """
 from __future__ import annotations
 
@@ -65,10 +72,11 @@ GATEWAY_HINTS = "gateway_hints"
 KEY_DESTINATIONS = "key_destinations"
 INSTRUCTIONS_FOLDERS = "instructions_folders"
 HEALTH_CHECKS = "health_checks"
+WORKSPACE_FOLDERS = "workspace_folders"
 ADMIN_ACTIONS = "admin_actions"
 HOOK_NAMES = frozenset({PAGE_ROUTES, AGENT_CAPABILITIES, GATEWAY_HINTS,
                         KEY_DESTINATIONS, INSTRUCTIONS_FOLDERS, HEALTH_CHECKS,
-                        ADMIN_ACTIONS})
+                        WORKSPACE_FOLDERS, ADMIN_ACTIONS})
 
 
 class HookShapeError(ValueError):
@@ -188,14 +196,38 @@ def _validate_gateway_hints(p, plugin, key):
                   {"gateway_id": _STR, "hint": _CALL}, plugin, key)
 
 
+def _is_path_list(v):
+    return isinstance(v, (list, tuple)) and bool(v) and all(_is_path(x) for x in v)
+
+
 def _validate_key_destinations(p, plugin, key):
     fields = ("id", "label", "env_file", "service", "container_name")
-    _check_fields(KEY_DESTINATIONS, p, ("id",), fields[1:],
-                  {field: _STR for field in fields}, plugin, key)
+    _check_fields(KEY_DESTINATIONS, p, ("id",),
+                  (*fields[1:], "model_config"),
+                  {field: _STR for field in fields}
+                  | {"model_config": (lambda v: isinstance(v, dict), "must be a dict")},
+                  plugin, key)
     env_file = p.get("env_file")
     if env_file is not None and ("/" in env_file or ".." in env_file or env_file in (".", "..")):
         raise _error(KEY_DESTINATIONS, plugin, key,
                      "key 'env_file' must be a plain file name, no '/' and no '..'")
+    mc = p.get("model_config")
+    if mc is None:
+        return
+    allowed = ("provider_type", "default", "read", "write")
+    for extra in sorted(set(mc) - set(allowed), key=str):
+        raise _error(KEY_DESTINATIONS, plugin, key,
+                     f"key 'model_config' has unknown key {extra!r}")
+    if "provider_type" not in mc:
+        raise _error(KEY_DESTINATIONS, plugin, key,
+                     "key 'model_config' is missing key 'provider_type'")
+    checks = {"provider_type": _STR,
+              "default": (lambda v: isinstance(v, bool), "must be a bool"),
+              "read": _CALL, "write": _CALL}
+    for field, (ok, what) in checks.items():
+        if field in mc and not ok(mc[field]):
+            raise _error(KEY_DESTINATIONS, plugin, key,
+                         f"key 'model_config' {field!r} {what}")
 
 
 def _validate_instructions_folders(p, plugin, key):
@@ -226,8 +258,19 @@ def _validate_instructions_folders(p, plugin, key):
 
 
 def _validate_health_checks(p, plugin, key):
-    _check_fields(HEALTH_CHECKS, p, ("name", "check"), ("gateway_id",),
-                  {"name": _STR, "check": _CALL, "gateway_id": _STR}, plugin, key)
+    _check_fields(HEALTH_CHECKS, p, ("name", "check"),
+                  ("gateway_id", "default_host"),
+                  {"name": _STR, "check": _CALL, "gateway_id": _STR,
+                   "default_host": _STR}, plugin, key)
+
+
+def _validate_workspace_folders(p, plugin, key):
+    _check_fields(WORKSPACE_FOLDERS, p, ("id", "folders"),
+                  ("label", "gateway_id", "legacy_order"),
+                  {"id": _STR, "folders": (_is_path_list, "must be a non-empty list of paths"),
+                   "label": _STR, "gateway_id": _STR,
+                   "legacy_order": (lambda v: isinstance(v, bool), "must be a bool")},
+                  plugin, key)
 
 
 def _validate_admin_actions(p, plugin, key):
@@ -242,6 +285,7 @@ _VALIDATORS = {
     KEY_DESTINATIONS: _validate_key_destinations,
     INSTRUCTIONS_FOLDERS: _validate_instructions_folders,
     HEALTH_CHECKS: _validate_health_checks,
+    WORKSPACE_FOLDERS: _validate_workspace_folders,
     ADMIN_ACTIONS: _validate_admin_actions,
 }
 
@@ -462,3 +506,48 @@ def get_admin_action(name):
         if provider.get("name") == name:
             return provider
     return None
+
+
+# --- key destinations ------------------------------------------------------
+
+def get_key_destinations():
+    """All key destination providers (plain dicts with id, env_file, ...)."""
+    return list(_providers(KEY_DESTINATIONS))
+
+
+def get_key_destination(destination_id):
+    """The first key destination provider with this id, or None."""
+    if not destination_id or not isinstance(destination_id, str):
+        return None
+    for provider in _providers(KEY_DESTINATIONS):
+        if provider.get("id") == destination_id:
+            return provider
+    return None
+
+
+# --- health checks ---------------------------------------------------------
+
+def get_health_checks(gateway_id=None):
+    """Health check providers, all or only those for one gateway_id."""
+    out = []
+    for provider in _providers(HEALTH_CHECKS):
+        if gateway_id is not None and provider.get("gateway_id") != gateway_id:
+            continue
+        out.append(provider)
+    return out
+
+
+# --- workspace folders -----------------------------------------------------
+
+def get_workspace_folders():
+    """Folders plugins own, in provider and preference order, duplicates once."""
+    seen = set()
+    out = []
+    for provider in _providers(WORKSPACE_FOLDERS):
+        for folder in provider.get("folders", ()):
+            path = Path(folder)
+            key = str(path)
+            if key not in seen:
+                seen.add(key)
+                out.append(path)
+    return out

@@ -1,5 +1,5 @@
 /**
- * ClawdBotAdapter — Multi-Agent Framework adapter for ClawdBot / OpenClaw (P6-T2)
+ * ClawdBotAdapter — Multi-Agent Framework adapter for ClawdBot (P6-T2)
  *
  * Wraps the existing VoiceSession (P3-T7) and exposes it through the EventBridge
  * contract so the app shell can treat ClawdBot as a swappable agent adapter.
@@ -33,7 +33,7 @@ import { VoiceSession } from '../core/VoiceSession.js';
 const ClawdBotAdapter = {
     // ── Identity & capabilities ───────────────────────────────────────────────
 
-    name: 'ClawdBot (OpenClaw)',
+    name: 'ClawdBot',
 
     /**
      * Feature flags: app shell shows/hides UI elements based on this array.

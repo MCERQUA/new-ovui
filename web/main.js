@@ -3517,7 +3517,7 @@ connectAiradio();
                 }
             },
 
-            // Map OpenClaw stream action → cycling queue entry
+            // Map gateway stream action → cycling queue entry
             handleAction(action) {
                 const { type, phase, name } = action || {};
                 const inp = action?.args || action?.input || {};
@@ -5316,7 +5316,7 @@ connectAiradio();
                     this._abortReason = 'stop';
                     this._fetchAbortController.abort();
                     this._fetchAbortController = null;
-                    // Tell server to abort the openclaw run (fire-and-forget)
+                    // Tell server to abort the agent run (fire-and-forget)
                     console.warn('⛔ ABORT source: stopVoiceInput');
                     fetch(`${this.config.serverUrl}${convPath('abort')}`, {
                         method: 'POST',
@@ -5638,7 +5638,7 @@ connectAiradio();
                 // When a new message arrives while a request is in-flight:
                 //   • TTS playing → ABORT  (stop spoken output, kill run, fresh start)
                 //   • Agent working silently (tools/subagents) → STEER
-                //     Send the message fire-and-forget; openclaw injects it at the
+                //     Send the message fire-and-forget; the gateway injects it at the
                 //     next tool boundary (messages.queue.mode=steer).  The existing
                 //     streaming fetch continues receiving the steered output.
                 if (this._fetchAbortController) {
@@ -5646,7 +5646,7 @@ connectAiradio();
                         // Race-window guard: the server has already emitted text_done,
                         // meaning the agent's turn is effectively over — the fetch is
                         // just flushing tail events (metrics, TTS). Interjecting here
-                        // would steer into a closed openclaw turn (active_run still
+                        // would steer into a closed agent turn (active_run still
                         // set) and poison the session. Treat this as a fresh message
                         // instead: abort the tail, then fall through to the normal
                         // sendMessage path.
@@ -5856,7 +5856,7 @@ connectAiradio();
                     let buffer = '';
 
                     // Inactivity timeout: abort if no data received for this long.
-                    // MUST be >= the server-side run budget (openclaw gateway
+                    // MUST be >= the server-side run budget (gateway
                     // timeout = 300s) so the client never gives up before the
                     // server does — otherwise long silent work (subagent spawns,
                     // batch ops) gets cut at the client and shows a false
@@ -6263,7 +6263,7 @@ connectAiradio();
                                     continue;
                                 }
 
-                                // Queued: openclaw is busy, message will be processed after current run
+                                // Queued: gateway is busy, message will be processed after current run
                                 if (data.type === 'queued') {
                                     StatusModule.update('thinking', 'QUEUED — agent busy');
                                     ActionConsole.addEntry('system', 'Agent is busy — message queued for next turn');
@@ -11896,7 +11896,7 @@ ${meta.artwork ? `<img class="art" src="${esc(meta.artwork)}" alt="">` : ''}
                         const phase = action.phase === 'result' ? '✓' : '→';
                         // Build a readable detail line from the action's fields.
                         // Different gateways emit different shapes:
-                        //   OpenClaw: action.input (object with command/path/etc)
+                        //   Nested shape: action.input (object with command/path/etc)
                         //             action.result (string) on phase=result
                         //             action.meta (summary string) on phase=result
                         //   Hermes:   action.detail (flat string with the command/target)
@@ -11916,7 +11916,7 @@ ${meta.artwork ? `<img class="art" src="${esc(meta.artwork)}" alt="">` : ''}
                             // Hermes format: flat string detail — no truncation at source
                             detail = String(action.detail).slice(0, DETAIL_MAX);
                         } else if (action.input && typeof action.input === 'object' && Object.keys(action.input).length) {
-                            // OpenClaw format: nested input object
+                            // Nested format: input object
                             const inp = action.input;
                             detail = inp.command || inp.path || inp.file_path || inp.filePath ||
                                      inp.query || inp.url || inp.pattern ||
@@ -12658,7 +12658,7 @@ ${meta.artwork ? `<img class="art" src="${esc(meta.artwork)}" alt="">` : ''}
                     if (cm._fetchAbortController) {
                         cm._fetchAbortController.abort();
                         cm._fetchAbortController = null;
-                        // Tell server to abort the openclaw run (fire-and-forget)
+                        // Tell server to abort the agent run (fire-and-forget)
                         console.warn('⛔ ABORT source: PTT interrupt');
                         const serverUrl = cm.config?.serverUrl || '';
                         fetch(`${serverUrl}${convPath('abort')}`, {

@@ -13,8 +13,8 @@ Load order:
 The inline default is the exact dict that was in app/admin/admin.py, kept here so
 the app still works if the JSON file is missing on a given deployment.
 
-LLM ROUTING itself belongs to the gateway/framework layer (openclaw.json
-agents.defaults.model, managed by the config.patch RPC). This catalog only
+LLM ROUTING itself belongs to the gateway/framework layer (the active
+framework's model config, managed by the config.patch RPC). This catalog only
 DESCRIBES providers: their credential env key, base URL, API dialect, and the
 models a user may select.
 """
@@ -131,7 +131,7 @@ def build_llm_config_schema() -> dict:
     """Build a config_schema.fields[] descriptor for the LLM providers.
 
     One password field per provider (its API key, tied to a vault credential
-    env key). Used by OpenClawGateway.get_config_schema() and the catalog LLM
+    env key). Used by the active gateway's config schema and the catalog LLM
     descriptors so the panel can render a generic key form.
     """
     fields = []

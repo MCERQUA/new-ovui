@@ -1,8 +1,8 @@
 """No-follow, beneath-root file access for paths an untrusted party can write.
 
 Several trees the server reads and writes are also writable by someone it must
-not trust: uploads/, canvas-pages/ and music dirs (the tenant agent's openclaw
-container mounts them read-write) and the terminal sandbox's code workspace.
+not trust: uploads/, canvas-pages/ and music dirs (the tenant agent's container
+mounts them read-write) and the terminal sandbox's code workspace.
 Checking a path (resolve() + containment) and then opening it BY NAME is a
 race: between the two, the other party swaps a directory or the file for a
 symlink and the server reads /proc/self/environ or writes into /app.
