@@ -12,7 +12,7 @@ GAPS = ("try", "signin", "unchecked")
 
 
 def cell(value):
-    return value.replace("|", r"\|").replace("\n", " ")
+    return value.replace("\\", "\\\\").replace("|", r"\|").replace("\n", " ")
 
 
 def tables(directory):
