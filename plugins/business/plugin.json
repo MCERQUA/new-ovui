@@ -15,6 +15,9 @@
     "bind_app": "bind_business_app"
   },
   "schemas_dir": "schemas",
+  "page_features": [
+    "ptt-hotkey"
+  ],
   "requires_plugins": [
     "social"
   ],

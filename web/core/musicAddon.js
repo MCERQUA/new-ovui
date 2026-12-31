@@ -8,10 +8,11 @@
 const assets = await fetch('/api/plugins/assets', { credentials: 'same-origin', signal: AbortSignal.timeout(4000) })
     .then((response) => (response.ok ? response.json() : null))
     .catch(() => null);
-const known = Array.isArray(assets?.web) && Array.isArray(assets?.active);
+const known = Array.isArray(assets?.web) && Array.isArray(assets?.features);
 
 export const musicOn = !known || assets.web.includes('music');
-export const addonOn = (id) => !known || assets.active.includes(id);
+// What an add-on offers the page by name ("page_features" in its plugin.json); the app never names the add-on itself.
+export const offered = (feature) => !known || assets.features.includes(feature);
 
 const folder = '../../plugins/music/web/';
 const take = (file) => import(folder + file).catch(() => null);

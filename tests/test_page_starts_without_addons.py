@@ -60,6 +60,9 @@ def client(tmp_path, monkeypatch):
     plain = tmp_path / "plugins" / "plain"
     plain.mkdir()
     (plain / "plugin.json").write_text(json.dumps({"id": "plain", "name": "Plain"}))
+    offers = tmp_path / "plugins" / "offers"
+    offers.mkdir()
+    (offers / "plugin.json").write_text(json.dumps({"id": "offers", "name": "Offers", "page_features": ["ptt-hotkey", 7]}))
     monkeypatch.setattr(plugins, "PLUGIN_DIR", tmp_path / "plugins")
     monkeypatch.setattr(plugins, "_registry", {})
     monkeypatch.setattr(plugins, "_disabled_plugins", set())
@@ -94,14 +97,30 @@ def test_music_is_in_the_web_list_only_while_its_addon_is_on(client):
     on = client.get("/api/plugins/assets").get_json()
     assert "music" in on["web"]
     assert "no-face" in on["web"]
-    assert "plain" not in on["web"] and "plain" in on["active"]
+    assert "plain" not in on["web"] and "plain" not in str(on)
     plugins.disable_plugin(app, "music")
     off = client.get("/api/plugins/assets").get_json()
     assert "music" not in off["web"]
-    assert "music" not in off["active"]
     assert "no-face" in off["web"]
     plugins.enable_plugin(app, "music")
     assert "music" in client.get("/api/plugins/assets").get_json()["web"]
+
+
+def test_what_an_addon_offers_the_page_is_listed_only_while_it_is_on(client):
+    import app.plugins.plugins as plugins
+    app = client.application
+    assert client.get("/api/plugins/assets").get_json()["features"] == ["ptt-hotkey"]
+    plugins.disable_plugin(app, "offers")
+    assert client.get("/api/plugins/assets").get_json()["features"] == []
+    plugins.enable_plugin(app, "offers")
+    assert client.get("/api/plugins/assets").get_json()["features"] == ["ptt-hotkey"]
+
+
+def test_the_addon_that_serves_the_hotkey_says_so():
+    owners = [f.parent for f in (ROOT / "plugins").glob("*/plugin.json")
+              if "ptt-hotkey" in json.loads(f.read_text()).get("page_features", [])]
+    assert len(owners) == 1
+    assert any("/hotkey" in f.read_text(errors="replace") for f in owners[0].glob("*.py"))
 
 
 def test_menu_groups_name_no_page_of_an_addon_that_is_off(monkeypatch):
