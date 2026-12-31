@@ -2053,7 +2053,11 @@ def get_canvas_manifest():
                 )
             }
             if len(filtered) != len(pages_dict):
-                manifest = {**manifest, 'pages': filtered}
+                hidden = pages_dict.keys() - filtered.keys()
+                manifest = {**manifest, 'pages': filtered, 'categories': {
+                    cid: {**cat, 'pages': [pid for pid in cat.get('pages') or [] if pid not in hidden]}
+                    for cid, cat in (manifest.get('categories') or {}).items()
+                }}
     except Exception:
         pass
     # Content-hash ETag so 30s pollers (desktop.html) can skip re-downloading

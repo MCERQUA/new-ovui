@@ -54,7 +54,7 @@ faulthandler.enable()  # print traceback on hard crashes (SIGSEGV etc.)
 try:
     import plugins.images.gemini_guard as _ovui_services_gemini_guard  # noqa: F401,E402
 except ModuleNotFoundError as _e:
-    if not (_e.name or '').startswith('plugins.images'):
+    if _e.name != 'plugins' and not (_e.name or '').startswith('plugins.images'):
         raise
     _ovui_services_gemini_guard = None
 

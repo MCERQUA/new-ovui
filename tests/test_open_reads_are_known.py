@@ -119,6 +119,18 @@ OWN_GATE = {
     '/pages/<path:path>': ('/pages/private.html', "the page's own visibility"),
     '/plugins/animated-characters/<path:filename>': (
         '/plugins/animated-characters/plugin.json', 'sign-in or agent key for all but the face files'),
+    '/plugins/emulators/<path:filename>': (
+        '/plugins/emulators/plugin.json', 'sign-in or agent key for all but the web/ folder'),
+    '/plugins/music/<path:filename>': (
+        '/plugins/music/plugin.json', 'sign-in or agent key for all but the web/ folder'),
+    '/plugins/social/<path:filename>': (
+        '/plugins/social/plugin.json', 'sign-in or agent key for all but the web/ folder'),
+    '/plugins/voice-elevenlabs/<path:filename>': (
+        '/plugins/voice-elevenlabs/plugin.json', 'sign-in or agent key for all but the web/ folder'),
+    '/plugins/voice-hume/<path:filename>': (
+        '/plugins/voice-hume/plugin.json', 'sign-in or agent key for all but the web/ folder'),
+    '/plugins/voice-xai/<path:filename>': (
+        '/plugins/voice-xai/plugin.json', 'sign-in or agent key for all but the web/ folder'),
     '/u/<token>': ('/u/made-up', 'the token of the upload link'),
     '/uploads/<path:filename>': ('/uploads/photo.jpg', 'private areas always; other files under "enforce" only ("shadow" serves them)'),
     '/uploads/albums/<album_id>/<filename>': ('/uploads/albums/a1/photo.jpg', 'as /uploads/'),
