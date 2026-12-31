@@ -152,17 +152,29 @@ def api_watch_events():
     )
 
 
-@jamflow_bp.route("/api/watch/layout", methods=["GET", "PUT"])
+@jamflow_bp.route("/api/watch/layout", methods=["GET", "PUT", "DELETE"])
 def api_watch_layout():
     board = get_board()
-    if request.method == "PUT":
-        data = request.get_json(silent=True) or {}
-        positions = data.get("positions") if isinstance(data, dict) else {}
-        if not isinstance(positions, dict):
-            return jsonify({"error": "positions object required"}), 400
-        return jsonify(board.save_layout(positions))
-    layout = board.get_layout()
-    return jsonify({"positions": layout["positions"], "saved": layout["saved"], "views": ["mine", "tidy", "flow"], "made": {}, "error": {}})
+    if request.method in ("GET", "HEAD"):
+        return jsonify(board.watch_layouts())
+    views = request.args.getlist("view")
+    if request.method == "DELETE":
+        if views:
+            return jsonify({"error": "Only Mine resets without a body"}), 400
+        return board.edit_view("mine", {})
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Layout object required"}), 400
+    if views:
+        if len(views) != 1 or views[0] not in ("tidy", "flow") or data.get("view") != views[0]:
+            return jsonify({"error": "Expected matching view names"}), 400
+        return board.edit_view(views[0], data)
+    if set(data) != {"positions"} or not isinstance(data["positions"], dict):
+        return jsonify({"error": "positions object required"}), 400
+    try:
+        return jsonify(board.save_layout(data["positions"]))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
 
 @jamflow_bp.route("/api/watch/layout/lock", methods=["GET", "POST"])
@@ -170,10 +182,11 @@ def api_watch_layout_lock():
     board = get_board()
     if request.method == "POST":
         data = request.get_json(silent=True) or {}
-        locked = bool(data.get("locked", True))
-        return jsonify(board.set_lock(locked))
+        if not isinstance(data, dict) or not isinstance(data.get("locked"), bool):
+            return jsonify({"error": "Expected a boolean lock state"}), 400
+        return jsonify(board.set_lock(data["locked"]))
     layout = board.get_layout()
-    return jsonify({"locked": layout["locked"], "saved": layout["saved"]})
+    return jsonify({"locked": layout["locked"], "saved": layout["saved"], "can_unlock": True})
 
 
 @jamflow_bp.route("/api/watch/node/<path:node_id>", methods=["GET"])
