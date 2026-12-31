@@ -198,20 +198,26 @@ function slice(marker) {
     throw new Error('unbalanced');
 }
 
-function player(answer, playError) {
+function player(answer, playError, { musicOn = true, shown = [], asked = [] } = {}) {
     const cls = { add() {}, remove() {} };
     const ctx = {
-        console: { log() {}, error() {} }, URL, CONFIG: { serverUrl: 'https://x' },
-        VisualizerModule: { enabled: false }, fetch: async () => ({ json: async () => answer }),
+        console: { log() {}, error() {} }, URL, CONFIG: { serverUrl: 'https://x' }, musicOn,
+        VisualizerModule: { enabled: false },
+        fetch: async (url) => { asked.push(String(url)); return { json: async () => answer }; },
+        UIModule: { showError: (m) => shown.push(m) },
+        TranscriptPanel: { addMessage() {} }, ActionConsole: { addEntry() {} },
     };
     vm.createContext(ctx);
-    return vm.runInContext(`({ _playId: 0, volume: 1, trackHistory: [], panelState: 'full', _clearExternalEmbed() {},
+    const p = vm.runInContext(`({ _playId: 0, volume: 1, trackHistory: [], panelState: 'full', _clearExternalEmbed() {},
         _syncPlayButtons() {}, button: { classList: cls }, panel: { classList: cls }, trackName: {}, audio: a,
         ${['_backToOwnList() {', '_remember() {', '_tell(line, failed = true) {', '_showStopped() {',
             '_notStarted(song, error) {', 'async _askSignedIn(url, wanted = () => true) {',
             '_stillMaking(name) {', 'async play(trackName) {'].map(slice).join(', ')} })`, Object.assign(ctx, {
         cls, a: { pause() {}, play: async () => { if (playError) throw Object.assign(new Error('no'), { name: playError }); } },
     }));
+    p.shown = shown;
+    p.asked = asked;
+    return p;
 }
 
 test('play() reports the song, a missing song, and a browser that wants a tap first', async () => {
@@ -220,6 +226,15 @@ test('play() reports the song, a missing song, and a browser that wants a tap fi
     assert.match((await player({ action: 'error', response: 'x' }).play('zzz')).why, /no song "zzz"/);
     assert.match((await player(song, 'NotAllowedError').play()).why, /tapped/);
     assert.strictEqual((await player(song, 'AbortError').play()).ok, false);
+});
+
+test('play() with music off asks for nothing, throws nothing, and says why on the screen', async () => {
+    const song = { track: { filename: 'a.mp3', title: 'A Song' }, url: '/a.mp3' };
+    const shown = [], asked = [];
+    const p = player(song, undefined, { musicOn: false, shown, asked });
+    assert.deepStrictEqual(plain(await p.play('a')), { ok: false, why: 'music add-on is off' });
+    assert.deepStrictEqual(asked, [], 'something was asked for with music off');
+    assert.ok(shown.some((m) => /music add-on is off/.test(m)), 'not shown on screen: ' + JSON.stringify(shown));
 });
 
 test('closing the canvas ends a video, and leaves every other page where it is', () => {

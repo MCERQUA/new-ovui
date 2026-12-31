@@ -65,7 +65,7 @@ function audio(world) {
 }
 
 // songs: list name (as the page sends it) -> song titles in it. A named song is found in any list.
-function player(songs = { generated: ['alpha', 'beta'] }) {
+function player(songs = { generated: ['alpha', 'beta'] }, { musicOn = true } = {}) {
     const world = { asked: [], shown: [], told: [], fail: '', answer: null, jobs: new Map() };
     const byId = {};
     const answer = (q) => {
@@ -77,7 +77,7 @@ function player(songs = { generated: ['alpha', 'beta'] }) {
         return { action: 'play', track: { filename: `${name}.mp3`, title: name }, url: `/m/${name}.mp3`, playlist: q.playlist };
     };
     const ctx = vm.createContext({
-        console: { log() {}, warn() {}, error() {} }, URL, setImmediate, encodeURIComponent,
+        console: { log() {}, warn() {}, error() {} }, URL, setImmediate, encodeURIComponent, musicOn,
         setTimeout, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
         CONFIG: { serverUrl: 'https://x' }, location: { href: 'https://x/' }, navigator: { userAgent: 'node' },
         document: {
@@ -706,6 +706,15 @@ test('one title, several songs: the player and the transcript say which', async 
     assert.strictEqual(w.p.trackName.textContent, 'x (newest of 2)');
     assert.deepStrictEqual(w.told, ['2 songs are called "x".']);
     assert.deepStrictEqual(w.shown, []);                       // not an error
+});
+
+test('music off: play() asks for nothing, throws nothing, and says why on the screen', async () => {
+    const w = player(undefined, { musicOn: false });
+    const r = await w.p.play('alpha');
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.why, 'music add-on is off');
+    assert.deepStrictEqual(w.asked, [], 'something was asked for with music off');
+    assert.ok(w.shown.some((m) => /music add-on is off/.test(m)), 'not shown on screen: ' + JSON.stringify(w.shown));
 });
 
 test('the voice tool does not answer "now playing" when nothing plays', async () => {

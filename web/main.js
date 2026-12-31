@@ -7,7 +7,7 @@
  * Loaded by thin-shell index.html via: <script type="module" src="web/main.js">
  */
 import { inject } from './ui/AppShell.js';
-import { enableMusicPanelDrag, createSongManager, connectAiradio, SongJobs } from './core/musicAddon.js';
+import { enableMusicPanelDrag, createSongManager, connectAiradio, SongJobs, musicOn, offered } from './core/musicAddon.js';
 import { initUpdateChecker } from './ui/UpdateBanner.js';
 import { safeRedirectTarget } from './core/safeRedirect.js?v=2';
 import { postToCanvasPage, isFromOwnPage, watchOutsidePages } from './core/canvasFrame.js';
@@ -30,6 +30,9 @@ initUpdateChecker();
 // Wire the AI-Radio tag dispatcher — listens for cmd:airadio on eventBus
 // and POSTs to /api/airadio/* endpoints. Idempotent; survives mode switches.
 connectAiradio();
+
+// /hub/hotkey is served by an add-on: ask for it only when an active add-on offers it.
+const hotkeyAddonOn = offered('ptt-hotkey');
 
         import { WebSpeechSTT, WakeWordDetector } from '/web/talk/WebSpeechSTT.js?v=6';
         import { GroqSTT, GroqWakeWordDetector } from '/web/talk/GroqSTT.js?v=2';
@@ -802,6 +805,7 @@ connectAiradio();
             lastPlayTime: {},
 
             init() {
+                if (!musicOn) return;
                 // Preload common sounds
                 ['air_horn', 'scratch_long', 'crowd_cheer', 'rewind', 'yeah', 'lets_go'].forEach(name => {
                     this.preload(name);
@@ -810,13 +814,14 @@ connectAiradio();
             },
 
             preload(soundName) {
-                if (!this.sounds[soundName]) return;
+                if (!musicOn || !this.sounds[soundName]) return;
                 const audio = new Audio(`${CONFIG.serverUrl}/sounds/${this.sounds[soundName].file}`);
                 audio.preload = 'auto';
                 this.audioCache[soundName] = audio;
             },
 
             play(soundName) {
+                if (!musicOn) return;
                 if (!this.sounds[soundName]) {
                     console.warn('Unknown sound:', soundName);
                     return;
@@ -1296,7 +1301,7 @@ connectAiradio();
                 this.audio = this.audio1;
 
                 // Load metadata from server (non-blocking)
-                this.loadMetadata();
+                if (musicOn) this.loadMetadata();
 
                 // When track ends, just stop - DJ decides when to play next
                 this.audio1.addEventListener('ended', () => {
@@ -1437,6 +1442,10 @@ connectAiradio();
             },
 
             async loadMetadata() {
+                if (!musicOn) {
+                    this.metadata = [];
+                    return;
+                }
                 try {
                     const response = await fetch(`${CONFIG.serverUrl}/api/music?action=list`);
                     const data = await response.json();
@@ -1488,6 +1497,7 @@ connectAiradio();
             // Play exactly this song (from the Songs popup). Called inside the tap, so
             // phones allow the sound to start.
             async playSong(song) {
+                if (!musicOn) return;
                 this._clearExternalEmbed();
                 this._backToOwnList();
                 const playId = ++this._playId;
@@ -1715,6 +1725,10 @@ connectAiradio();
 
             // -> {ok, title} once it plays, else {ok: false, why}. A failure is also shown on screen.
             async play(trackName) {
+                if (!musicOn) {
+                    this._tell('Music: music add-on is off');
+                    return { ok: false, why: 'music add-on is off' };
+                }
                 // Switching to library/generated — tear down any SC/BC external embed
                 // that may still be on-screen from a prior [SOUNDCLOUD:...] / [BANDCAMP:...]
                 this._clearExternalEmbed();
@@ -1840,6 +1854,7 @@ connectAiradio();
             // ── External embeds (SoundCloud + Bandcamp) ──────────────────
 
             async playSoundCloud(trackUrl) {
+                if (!musicOn) return;
                 console.log('[MusicModule] playSoundCloud:', trackUrl);
                 try { this.audio?.pause?.(); } catch {}
                 this._leaveOwnList('external');
@@ -1881,6 +1896,7 @@ connectAiradio();
             },
 
             async playBandcamp(trackOrAlbumUrl) {
+                if (!musicOn) return;
                 console.log('[MusicModule] playBandcamp:', trackOrAlbumUrl);
                 try { this.audio?.pause?.(); } catch {}
                 this._leaveOwnList('external');
@@ -1927,6 +1943,7 @@ connectAiradio();
             // switch the panel to spotify-mode, show the track, and notify the backend
             // so status/context reflect it. Degrades gracefully — never throws.
             async playSpotify(trackName, artist) {
+                if (!musicOn) return;
                 console.log('[MusicModule] playSpotify:', trackName, artist);
                 try {
                     try { this.audio?.pause?.(); } catch {}
@@ -2052,6 +2069,7 @@ connectAiradio();
             },
 
             async _postExternalState(provider, url, title, artist) {
+                if (!musicOn) return;
                 try {
                     const u = new URL(`${CONFIG.serverUrl}/api/music`);
                     u.searchParams.set('action', 'external');
@@ -2299,6 +2317,7 @@ connectAiradio();
             currentPlaylist: 'generated',
 
             async switchPlaylist(playlist) {
+                if (!musicOn) return;
                 console.log('Switching playlist to:', playlist);
                 this.currentPlaylist = playlist;
                 // Reload metadata for new playlist
@@ -2380,6 +2399,7 @@ connectAiradio();
             },
 
             async generateJingle(brand, style, gender, instrumental, repeat) {
+                if (!musicOn) return;
                 // Dedup on the brand+style+gender+instrumental+repeat combo
                 const now = Date.now();
                 const dedupKey = `JINGLE|${brand}|${style}|${gender}|${instrumental}|${repeat || ''}`;
@@ -2428,6 +2448,7 @@ connectAiradio();
             },
 
             async generate(prompt) {
+                if (!musicOn) return;
                 // Dedup: drop repeat fires of the same prompt within the window
                 const now = Date.now();
                 for (const [k, t] of this._recentPrompts) {
@@ -8917,6 +8938,7 @@ connectAiradio();
             }
 
             async handleSongTool(toolName, filename) {
+                if (!musicOn) return { success: false, error: 'Music add-on is off' };
                 const musicModule = window.musicPlayer;
 
                 // TWO-PHASE APPROACH:
@@ -8991,6 +9013,7 @@ connectAiradio();
             }
 
             async handleDJClipTool(toolName, clipInfo) {
+                if (!musicOn) return { success: false, error: 'Music add-on is off' };
                 const musicModule = window.musicPlayer;
 
                 // Prevent multiple clips from playing at once
@@ -9643,6 +9666,7 @@ connectAiradio();
             // openEmbedCanvasPage — create a full-screen canvas page for a
             // SoundCloud or Bandcamp track and route the UI to it.
             window.openEmbedCanvasPage = async function openEmbedCanvasPage(provider, url) {
+                if (!musicOn) return;
                 const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => (
                     {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]
                 ));
@@ -12795,6 +12819,12 @@ ${meta.artwork ? `<img class="art" src="${esc(meta.artwork)}" alt="">` : ''}
 
             async _load() {
                 const legacy = this._legacy();
+                if (!hotkeyAddonOn) {
+                    if (legacy) this._hotkey = legacy;
+                    this._saveFailed = false;
+                    this._updateUI();
+                    return;
+                }
                 let data = null;
                 try {
                     const res = await fetch('/hub/hotkey', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
@@ -12828,6 +12858,7 @@ ${meta.artwork ? `<img class="art" src="${esc(meta.artwork)}" alt="">` : ''}
             },
 
             async _saveHotkey(hotkey) {
+                if (!hotkeyAddonOn) return false;
                 try {
                     const res = await fetch('/hub/hotkey', {
                         method: 'POST',

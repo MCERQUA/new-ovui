@@ -15,7 +15,7 @@ const assert = require('assert');
 
 const APP = process.env.APP_SRC || path.join(__dirname, '../../web/main.js');
 
-function load() {
+function load({ musicOn = true } = {}) {
   const src = fs.readFileSync(APP, 'utf8');
   const start = src.indexOf('async generateJingle(');
   const end = src.indexOf('async generate(prompt)', start);
@@ -24,6 +24,7 @@ function load() {
   const sent = [];
   const sandbox = {
     CONFIG: { serverUrl: '' },
+    musicOn,
     ActionConsole: { addEntry() {} },
     console: { log() {}, warn() {}, error() {} },
     setTimeout: () => 0,
@@ -63,6 +64,11 @@ function load() {
   await mod.generateJingle('Other Co', '', 'f', false);
   assert.strictEqual(sent.length, 3);
   assert.ok(!('repeat' in sent[2].body), 'repeat should be omitted when not given');
+
+  // Music off: no request is sent, and nothing is thrown.
+  const off = load({ musicOn: false });
+  await off.mod.generateJingle('Acme', 'country', 'm', false, 1);
+  assert.strictEqual(off.sent.length, 0, 'jingle request sent with music off');
 
   console.log('jingle-repeat: OK');
 })().catch((e) => { console.error(e.stack || e); process.exit(1); });

@@ -63,13 +63,13 @@ function server(initial = null, { offline = false, failPost = false } = {}) {
     };
 }
 
-async function page({ legacy, srv }) {
+async function page({ legacy, srv, hotkeyAddonOn = true }) {
     const store = storage(legacy === undefined ? {} : { [LEGACY_KEY]: JSON.stringify(legacy) });
     let pressed = 0;
     let released = 0;
     const r = makeApp({
         html: PANEL,
-        browser: { localStorage: store },
+        browser: { localStorage: store, hotkeyAddonOn },
         pieces: (run) => run(cut('        // ===== PTT HOTKEY =====', '        window.PTTHotkey.init();')),
     });
     r.other = (url, init) => srv.other(url, init);
@@ -212,6 +212,29 @@ check('a save the server refuses keeps the hotkey working on this page and says 
     assert.ok(r.status().includes('not saved'));
     r.pressKey('KeyJ', 'j');
     assert.strictEqual(r.pressed(), 1);
+});
+
+check('with the add-on off nothing is asked of the server and nothing is thrown', async () => {
+    const srv = server(null);
+    const r = await page({ legacy: OLD, srv, hotkeyAddonOn: false });
+    await r.init();
+    assert.deepStrictEqual(srv.calls, [], 'asked the server with the add-on off');
+    assert.deepStrictEqual(plain(r.hotkey._hotkey), OLD);
+    assert.strictEqual(r.label(), 'K');
+    r.pressKey('KeyK', 'k');
+    assert.strictEqual(r.pressed(), 1);
+    r.releaseKey('KeyK', 'k');
+    assert.strictEqual(r.released(), 1);
+    r.hotkey.capture();
+    r.pressKey('KeyJ', 'j');
+    await r.settle();
+    await r.settle();
+    assert.deepStrictEqual(plain(r.hotkey._hotkey), NEW);
+    assert.deepStrictEqual(srv.calls, [], 'asked the server with the add-on off');
+    r.hotkey.clear();
+    await r.settle();
+    await r.settle();
+    assert.deepStrictEqual(srv.calls, [], 'asked the server with the add-on off');
 });
 
 finish();
