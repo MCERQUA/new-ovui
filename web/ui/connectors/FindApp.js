@@ -143,7 +143,7 @@
 
     function rowHtml(app, action, icon) {
         const tile = icon || '<span class="cm-directory-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor">' +
-            '<use href="/web/static/connector-icons.svg#cat_puzzlepiece" width="24" height="24"/></svg></span>';
+            '<use href="/web/static/connector-icons.svg?v=2#cat_puzzlepiece" width="24" height="24"/></svg></span>';
         return '<li><button type="button" class="cm-find-row" data-cf-app="' + esc(app.id) + '">' +
             tile + '<span class="cm-find-name">' + esc(app.name) + '</span>' +
             '<span class="cm-find-line">' + esc(app.does) + '</span>' +

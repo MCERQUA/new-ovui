@@ -81,7 +81,7 @@ async function run() {
     const tile = renderer._cfIcon(app);
     if (!tile.startsWith('<span class="cm-directory-logo" aria-hidden="true"')) return true;
     if (/<path d="M[^"]+"/.test(tile)) { inlineCount++; return false; }
-    const use = tile.match(/<use href="\/web\/static\/connector-icons\.svg#([a-z0-9_]+)" width="24" height="24"\/>/);
+    const use = tile.match(/<use href="\/web\/static\/connector-icons\.svg\?v=2#([a-z0-9_]+)" width="24" height="24"\/>/);
     if (!use) return true;
     used.add(use[1]);
     return !symbols.has(use[1]) || use[1] === 'cat_puzzlepiece';
@@ -94,11 +94,11 @@ async function run() {
   check('Every local symbol is used and inline marks still render', used.size + 1 === symbols.size &&
     symbols.has('cat_puzzlepiece') && inlineCount > 0, JSON.stringify({ used: used.size, symbols: symbols.size, inlineCount }));
   check('Gmail and Drive use their own marks', ['gmail', 'google_drive'].every(id =>
-    renderer._cfIcon({ id }).includes('connector-icons.svg#' + id + '"')));
+    renderer._cfIcon({ id }).includes('connector-icons.svg?v=2#' + id + '"')));
   check('Unknown names and prototype keys use only the generic local symbol',
     ['constructor', 'toString', '__proto__', 'stripe"><script>', {}, null].every(id => {
       const tile = renderer._cfIcon({ id, icon: id, cat: id, name: '<img onerror=alert(1)>' });
-      return tile.includes('connector-icons.svg#cat_puzzlepiece"') && !/script|onerror/.test(tile);
+      return tile.includes('connector-icons.svg?v=2#cat_puzzlepiece"') && !/script|onerror/.test(tile);
     }));
 
   // ---- 2. Pure transform & security checks ----

@@ -67,24 +67,24 @@
         airtable: '#18BFFF', anthropic: '#E6EDF3', apple_business_connect: '#E6EDF3', apple_music: '#FA243C',
         asana: '#F06A6A', autodesk_construction_cloud: '#E6EDF3', basecamp: '#798387', bigcommerce: '#E6EDF3',
         box: '#317FDD', braintree: '#E6EDF3', brevo: '#0B996E', brex: '#E6EDF3',
-        cal_com: '#E6EDF3', calendly: '#1A7AFF', canva: '#00C4CC', clerk: '#7B59FF',
-        clickup: '#7B68EE', clockify: '#03A9F4', coda: '#F46A54', coinbase: '#3173FF',
+        cal_com: '#E6EDF3', calendly: '#1A7AFF', canva: '#00C4CC', clerk: '#E6EDF3',
+        clickup: '#E6EDF3', clockify: '#03A9F4', coda: '#F46A54', coinbase: '#3173FF',
         distrokid: '#E6EDF3', elevenlabs: '#E6EDF3', expensify: '#0185FF', framer: '#3175FF',
         gmail: '#EA4335', godaddy: '#1BDBDB', google_ads: '#4285F4', google_calendar: '#4285F4',
-        google_chat: '#34A853', google_docs: '#4285F4', google_drive: '#4285F4', google_forms: '#8D6AC6',
-        google_gemini: '#8E75B2', google_meet: '#00897B', google_sheets: '#34A853', google_tag_manager: '#3A7DDF',
-        gumroad: '#FF90E8', gusto: '#F45D48', hearth: '#BC696B', help_scout: '#1292EE',
-        hootsuite: '#FF4C46', hostinger: '#8462EA', hugging_face: '#FFD21E', indeed: '#587EBD',
-        linear: '#6E79D6', mailgun: '#F06B66', make: '#A058DE', meta_ads: '#1D76E2',
-        mixpanel: '#8667FF', n8n: '#EA4B71', namecheap: '#DE3723', nextdoor: '#8ED500',
-        obs_studio: '#E6EDF3', obsidian: '#9560F1', paychex: '#467CAB', perplexity: '#1FB8CD',
+        google_chat: '#34A853', google_docs: '#4285F4', google_drive: '#4285F4', google_forms: '#E6EDF3',
+        google_gemini: '#E6EDF3', google_meet: '#00897B', google_sheets: '#34A853', google_tag_manager: '#3A7DDF',
+        gumroad: '#E6EDF3', gusto: '#F45D48', hearth: '#BC696B', help_scout: '#1292EE',
+        hootsuite: '#FF4C46', hostinger: '#E6EDF3', hugging_face: '#FFD21E', indeed: '#587EBD',
+        linear: '#E6EDF3', mailgun: '#F06B66', make: '#E6EDF3', meta_ads: '#1D76E2',
+        mixpanel: '#E6EDF3', n8n: '#EA4B71', namecheap: '#DE3723', nextdoor: '#8ED500',
+        obs_studio: '#E6EDF3', obsidian: '#E6EDF3', paychex: '#467CAB', perplexity: '#1FB8CD',
         posthog: '#E6EDF3', replicate: '#E6EDF3', resend: '#E6EDF3', sage: '#00D639',
-        semrush: '#FF642D', sendgrid: '#51A9E3', sentry: '#7B7592', sketchup: '#317DB1',
+        semrush: '#FF642D', sendgrid: '#51A9E3', sentry: '#E6EDF3', sketchup: '#317DB1',
         square: '#808486', substack: '#FF6719', suno: '#E6EDF3', thumbtack: '#009FD9',
         todoist: '#E44332', toggl: '#FFDE91', trustpilot: '#00B67A', twenty_crm: '#E6EDF3',
         twilio: '#F22F46', typeform: '#E6EDF3', venmo: '#008CFF', vercel: '#E6EDF3',
-        vonage: '#E6EDF3', when_i_work: '#51A33D', woocommerce: '#A06996', xero: '#13B5EA',
-        zapier: '#FF4F00', zelle: '#955AE0', zendesk: '#6A888D', zoho_crm: '#E73B3D',
+        vonage: '#E6EDF3', when_i_work: '#51A33D', woocommerce: '#E6EDF3', xero: '#13B5EA',
+        zapier: '#FF4F00', zelle: '#E6EDF3', zendesk: '#6A888D', zoho_crm: '#E73B3D',
         zoom: '#236CFF',
     };
 
@@ -133,7 +133,7 @@
         const category = typeof item.cat === 'string' && Object.hasOwn(CATEGORY_MARKS, item.cat)
             ? CATEGORY_MARKS[item.cat] : 'cat_puzzlepiece';
         const shape = brand ? '<path d="' + brand.d + '"/>'
-            : '<use href="/web/static/connector-icons.svg#' + (tone ? provider : category) + '" width="24" height="24"/>';
+            : '<use href="/web/static/connector-icons.svg?v=2#' + (tone ? provider : category) + '" width="24" height="24"/>';
         return '<span class="' + escapeHtml(cls) + '" aria-hidden="true" style="--cm-mark:' +
             (brand ? brand.c : tone || '#76C9FC') + '"><svg viewBox="0 0 24 24" fill="currentColor" focusable="false">' +
             shape + '</svg></span>';
