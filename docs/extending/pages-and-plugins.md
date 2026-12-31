@@ -43,7 +43,7 @@ How to make one: [building canvas pages](building-canvas-pages.md) and [plugin s
 | Design Template Gallery | `plugins/images/pages/design-templates.html` |
 | Grid Creator | `plugins/images/pages/grid-creator.html` |
 | Image Splitter | `plugins/images/pages/image-splitter.html` |
-| JamFlow board | `plugins/jamflow/ui/index.html` |
+| [JamFlow board](../features/jamflow-builder.md) | `plugins/jamflow/ui/index.html` |
 | Interactive Map | `plugins/maps/pages/interactive-map.html` |
 | Audio Clip Creator | `plugins/music/pages/audio-clip-creator.html` |
 | Beat Game | `plugins/music/pages/beat-game.html` |

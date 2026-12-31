@@ -339,3 +339,30 @@ def api_builder_workflow_run(wf_id: str):
     if sched is not None:
         resp["schedule"] = sched
     return jsonify(resp)
+
+
+@jamflow_bp.route("/api/builder/import/image", methods=["POST"])
+def api_builder_import_image():
+    """Accept only an explicit Builder upload, never a URL or filesystem path."""
+    from plugins.jamflow import picture_import as picture
+
+    if request.headers.get("X-JamFlow-Write") != "1":
+        return jsonify(error="Use Import picture in Builder."), 403
+    if request.mimetype not in picture.FORMATS:
+        return jsonify(error="Choose a PNG, JPEG or WebP diagram."), 415
+    if request.content_length is None or request.content_length > picture.MAX_PICTURE_BYTES:
+        return jsonify(error="Choose a picture up to 8 MiB."), 413
+    try:
+        image = picture.prepare_picture(request.get_data(cache=False), request.mimetype)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    try:
+        text = picture.read_diagram(image)
+    except Exception:
+        return jsonify(error="Vision unavailable. Check the install’s vision settings and retry."), 503
+    try:
+        diagram, placeholders, skipped = picture.parse_diagram(text)
+        workflow, warnings = get_board().create_workflow(diagram)
+    except (ValueError, RecursionError):
+        return jsonify(error="No usable workflow found. Try a clearer diagram."), 422
+    return jsonify(workflow=workflow, placeholders=placeholders, skipped_links=skipped, warnings=warnings), 201

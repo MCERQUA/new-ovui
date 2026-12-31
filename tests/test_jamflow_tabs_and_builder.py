@@ -701,3 +701,162 @@ def test_playwright_overview_notice_list_newest_first_as_text_in_reader_timezone
 
     assert console_errors == [], f"Console errors: {console_errors}"
     assert page_errors == [], f"Page errors: {page_errors}"
+
+
+IMPORT_URL = "/plugins/jamflow/api/builder/import/image"
+WRITE = {"X-JamFlow-Write": "1"}
+
+
+def _diagram_png():
+    from io import BytesIO
+    from PIL import Image, ImageDraw
+
+    picture = Image.new("RGB", (360, 80), "white")
+    draw = ImageDraw.Draw(picture)
+    draw.rectangle((10, 10, 130, 70), outline="black")
+    draw.text((30, 30), "Schedule", fill="black")
+    draw.line((130, 40, 230, 40), fill="black")
+    draw.rectangle((230, 10, 350, 70), outline="black")
+    draw.text((245, 30), "Custom action", fill="black")
+    data = BytesIO()
+    picture.save(data, "PNG")
+    return data.getvalue()
+
+
+def _diagram_answer():
+    return json.dumps({
+        "id": "existing", "name": "Diagram",
+        "nodes": [
+            {"id": "start", "type": "trigger:schedule", "label": "Schedule",
+             "params": {"enabled": True, "every_minutes": 5}},
+            {"id": "next", "type": "helper:knowledge-check", "label": "<b>Custom</b>",
+             "params": {"command": "unexpected"}},
+        ],
+        "edges": [{"from": "start", "to": "next"}, {"from": "missing", "to": "start"}],
+    })
+
+
+def test_builder_picture_vision_and_safe_persistence(tmp_path, monkeypatch):
+    from app.talk import vision
+
+    _, board = _make_board(tmp_path)
+    board.create_workflow({"id": "existing", "name": "Original"})
+    client = _make_app(board).test_client()
+    calls = []
+
+    def vision_reply(image, mime, prompt, model):
+        calls.append((image, mime, prompt))
+        return "```json\n" + _diagram_answer() + "\n```"
+
+    monkeypatch.setattr(vision, "_gemini_vision", vision_reply)
+    monkeypatch.setattr(vision, "_get_vision_model", lambda: ("test", "test"))
+    response = client.post(IMPORT_URL, data=_diagram_png(), content_type="image/png", headers=WRITE)
+    assert response.status_code == 201
+    assert len(calls) == 1 and calls[0][0].startswith("/9j/") and calls[0][1] == "image/jpeg"
+    assert "check:health" in calls[0][2]
+    result = response.get_json()
+    assert result["placeholders"] == result["skipped_links"] == 1
+    saved = board.get_workflow(result["workflow"]["id"])
+    assert saved["runs"] == [] and not saved["schedule"]["enabled"]
+    assert board.get_workflow("existing")["workflow"]["name"] == "Original"
+    assert saved["workflow"]["nodes"][1]["params"] == {}
+    assert saved["workflow"]["nodes"][1]["type"] == "note:unmapped"
+    assert [(e["from"], e["to"]) for e in saved["workflow"]["edges"]] == [(["n1", "out"], ["n2", "in"])]
+    monkeypatch.setattr(board, "run_helper", lambda *_: pytest.fail("imported helper executed"))
+    assert board.run_workflow(saved["workflow"]["id"])["steps"][1]["status"] == "warn"
+
+
+def test_builder_picture_rejects_invalid_input(tmp_path, monkeypatch):
+    from plugins.jamflow import picture_import
+
+    _, board = _make_board(tmp_path)
+    client = _make_app(board).test_client()
+    locked = _make_app(board, clerk_auth=True).test_client()
+    png = _diagram_png()
+    def post(data):
+        return client.post(IMPORT_URL, data=data, content_type="image/png", headers=WRITE)
+
+    monkeypatch.setattr(picture_import, "read_diagram", lambda *_: pytest.fail("invalid file sent"))
+    assert locked.post(IMPORT_URL, data=png, content_type="image/png", headers=WRITE).status_code == 401
+    assert client.post(IMPORT_URL, data=png, content_type="image/png").status_code == 403
+    assert client.post(IMPORT_URL, data=png, content_type="image/svg+xml", headers=WRITE).status_code == 415
+    assert post(b"invalid").status_code == 400
+    assert post(png[:20]).status_code == 400
+    with monkeypatch.context() as patch:
+        patch.setattr(picture_import, "MAX_PIXELS", 1)
+        assert post(png).status_code == 400
+        patch.setattr(picture_import, "MAX_PICTURE_BYTES", 1)
+        assert post(png).status_code == 413
+    for answer in ("invalid", "[]", "{}", '{"nodes":[]}', '{"nodes":[{"id":"a"},{"id":"a"}]}'):
+        monkeypatch.setattr(picture_import, "read_diagram", lambda _, value=answer: value)
+        assert post(png).status_code == 422
+
+    def unavailable(_):
+        raise RuntimeError("private upstream details")
+
+    monkeypatch.setattr(picture_import, "read_diagram", unavailable)
+    failure = post(png)
+    assert failure.status_code == 503 and b"private" not in failure.data
+    assert board.list_workflows() == []
+
+
+def test_playwright_builder_saved_runs_and_picture(tmp_path, monkeypatch):
+    from plugins.jamflow import picture_import
+
+    pw = pytest.importorskip("playwright.sync_api")
+    _, board = _make_board(tmp_path)
+    wf, _ = board.create_workflow({
+        "name": "Saved runs", "nodes": [
+            {"id": "a", "type": "action:log", "label": "Note", "params": {"message": "first output"}},
+        ],
+    })
+    first = board.run_workflow(wf["id"])
+    wf["nodes"][0]["params"]["message"] = "second output"
+    board.update_workflow(wf["id"], wf)
+    second = board.run_workflow(wf["id"])
+    monkeypatch.setattr(picture_import, "read_diagram", lambda _: _diagram_answer())
+    server = make_server("127.0.0.1", 0, _make_app(board), threaded=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    errors = []
+    try:
+        with pw.sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page.set_default_timeout(6000)
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(f"http://127.0.0.1:{server.server_port}/plugins/jamflow/#run")
+            page.wait_for_selector("#canvas .bnode")
+            assert page.input_value("#run-history") == second["run_id"]
+            page.select_option("#run-history", first["run_id"])
+            assert first["run_id"] in page.inner_text("#drawer-log")
+            page.click(".dtab[data-tab=output]")
+            assert "first output" in page.inner_text("#drawer-output")
+            page.click("#canvas .bnode .nm")
+            assert "first output" in page.input_value("#inspector-body textarea")
+            page.select_option("#run-history", second["run_id"])
+            assert "second output" in page.input_value("#inspector-body textarea")
+            assert "second output" in page.inner_text("#drawer-output")
+            assert len(board.get_workflow(wf["id"])["runs"]) == 2
+
+            page.on("dialog", lambda dialog: dialog.accept())
+            with page.expect_file_chooser() as picker:
+                page.click("#btn-import-picture")
+            picker.value.set_files({"name": "diagram.png", "mimeType": "image/png", "buffer": _diagram_png()})
+            page.wait_for_selector("#canvas .unmapped")
+            assert page.input_value("#wf-name") == "Diagram (imported)"
+            assert page.is_disabled("#run-history")
+            assert "second output" not in page.inner_text("#drawer-output")
+            assert page.inner_text(".unmapped .nm") == "<b>Custom</b>"
+            assert page.inner_text(".bnode-sched-pill").endswith("Off")
+            page.click(".unmapped .nm")
+            page.select_option("#b-replace", "check:health")
+            assert page.locator(".unmapped").count() == 0
+            page.click("#btn-new")
+            assert page.is_disabled("#run-history")
+            assert errors == []
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
