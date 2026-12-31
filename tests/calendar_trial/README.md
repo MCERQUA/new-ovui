@@ -1,6 +1,6 @@
 # Calendar sign-in trial
 
-Run from the repository root in a separate test environment. The trial has no runtime registration.
+Run from the repository root in a separate test environment. The trial itself has no runtime registration.
 The only dependency file to install is the test pin below. No server, secrets or live calendars are needed.
 
 ```sh
@@ -23,3 +23,7 @@ redirect. The test client uses no secret. A future web client needs its operator
 own registration and server-side credentials, separate from this simulation.
 The [events scope](https://developers.google.com/workspace/calendar/api/v3/reference/events/list)
 permits other calendars, so keep the primary-calendar path fixed in the client.
+
+The app's [optional Authlib client](../../docs/reference/connector-packages.md) uses the
+same package pin. Its vault route tests reuse this simulated provider. Run
+`python3 -m pytest -q tests/test_connector_authlib.py` in the app test environment.

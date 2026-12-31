@@ -9,7 +9,10 @@ from authlib.integrations.base_client.errors import OAuthError
 from requests import Response
 from requests.adapters import BaseAdapter
 
-from trial import BASE, CALLBACK, EVENTS, SCOPE, CalendarTrial
+if __package__:
+    from .trial import BASE, CALLBACK, EVENTS, SCOPE, CalendarTrial
+else:
+    from trial import BASE, CALLBACK, EVENTS, SCOPE, CalendarTrial
 
 
 def response(status, **data):

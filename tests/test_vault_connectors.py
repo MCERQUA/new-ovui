@@ -14,6 +14,7 @@ import hashlib
 import ipaddress
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import threading
@@ -152,6 +153,12 @@ GOOGLE_ENTRY = {
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
+    # Never discover a machine's vault key or enable a provider from its environment.
+    key = tmp_path / 'test-kek'
+    key.write_text(secrets.token_hex(32))
+    key.chmod(0o600)
+    monkeypatch.setenv('VAULT_KEK_PATH', str(key))
+    monkeypatch.delenv('CONNECTORS_AUTHLIB', raising=False)
     import app.keys.vault as vault
     import app.connect.connectors as connectors
     clients = tmp_path / 'clients'
@@ -672,17 +679,16 @@ class TestOAuth:
 
     def test_expired_token_refreshes_with_env_app_creds(self, env, client):
         self._supabase_callback(env, client)
-        tf = env.vault._vault_oauth_path(env.user, 'supabase_connect')
-        data = json.loads(tf.read_text())
+        data = env.vault._read_oauth_token(env.user, 'supabase_connect')
         data['expires_at'] = '2000-01-01T00:00:00+00:00'
-        tf.write_text(json.dumps(data))
+        env.vault._write_oauth_token(env.user, 'supabase_connect', data)
         env.http.on('POST', 'https://api.supabase.com/v1/oauth/token', FakeResp(200, {
             'access_token': 'sbp_new_access', 'refresh_token': 'sbp_rotated', 'expires_in': 3600}))
         assert env.vault.get_fresh_oauth_token(env.user, 'supabase_connect') == 'sbp_new_access'
         ref_call = env.http.made('POST', 'https://api.supabase.com/v1/oauth/token')[-1]
         assert ref_call.data['grant_type'] == 'refresh_token' and ref_call.data['refresh_token'] == 'sbp_oauth_refresh'
         assert ref_call.auth == ('supabase-client-id', 'supabase-client-secret')
-        assert json.loads(tf.read_text())['refresh_token'] == 'sbp_rotated'
+        assert env.vault._read_oauth_token(env.user, 'supabase_connect')['refresh_token'] == 'sbp_rotated'
 
     def test_disconnect_revokes_and_keeps_token_file_aside(self, env, client):
         self._supabase_callback(env, client)
