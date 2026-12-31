@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import base64
-import io
+from io import BytesIO
 import json
 import re
 
@@ -33,14 +33,14 @@ If this is not a workflow, return an empty nodes list. Allowed block types:
 def prepare_picture(data: bytes, mime: str) -> str:
     """Bound decompression, decode the actual pixels, and discard file metadata."""
     try:
-        with Image.open(io.BytesIO(data), formats=[FORMATS[mime]]) as source:
+        with Image.open(BytesIO(data), formats=[FORMATS[mime]]) as source:
             if source.width * source.height > MAX_PIXELS or getattr(source, "is_animated", False):
                 raise ValueError
             source.thumbnail((2400, 2400))
             image = ImageOps.exif_transpose(source).convert("RGBA")
             canvas = Image.new("RGB", image.size, "white")
             canvas.paste(image, mask=image.getchannel("A"))
-            buf = io.BytesIO()
+            buf = BytesIO()
             canvas.save(buf, format="JPEG", quality=92)
     except (Image.DecompressionBombError, OSError, SyntaxError, ValueError, KeyError) as exc:
         raise ValueError("Choose a valid, still PNG, JPEG or WebP up to 16 megapixels.") from exc

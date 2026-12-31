@@ -82,6 +82,9 @@ ALLOWLIST = {
         'container-local download staging under /tmp/browse-downloads/<basename(tenant)> '
         'inside the separate browse container (not host-mounted); basename keeps it one '
         'segment and the container has no host write access',
+    'plugins/jamflow/picture_import.py::prepare_picture::PIL.Image.open':
+        'opens BytesIO(data), the bytes of the signed-in upload already read into memory; no '
+        'file name or path reaches this function, and the formats are limited to PNG, JPEG, WebP',
     'plugins/music/suno_guard.py::_open_log::os.open':
         'the `except ImportError` branch, for the copy of this module that runs on the host '
         'without the app package. The app never reaches it: plugins/music/suno.py, the only app module '
