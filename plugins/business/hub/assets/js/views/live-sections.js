@@ -269,7 +269,7 @@ export const payments = {
 };
 
 /* ============================== TEAM ============================== */
-const CHANNEL = { hub: 'JamDash', sms: 'Text', email: 'Email', note: 'Note' };
+const CHANNEL = { hub: 'Dashboard', sms: 'Text', email: 'Email', note: 'Note' };
 export const team = {
   async overview({ api }) {
     const [res, hub, storedRes, kit, threadsRes] = await Promise.all([
@@ -455,7 +455,7 @@ export const account = {
       <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
         <div>
           <div style="font-weight:600;color:var(--primary);font-size:14.5px">Theme</div>
-          <div style="font-size:13px;color:var(--outline);margin-top:2px">Follow your device setting, or lock JamDash to Light or Dark mode.</div>
+          <div style="font-size:13px;color:var(--outline);margin-top:2px">Follow your device setting, or lock Dashboard to Light or Dark mode.</div>
         </div>
         ${themePicker(getTheme())}
       </div>` })}
@@ -494,7 +494,7 @@ export const account = {
           })))
         })
       : '';
-    return `${pageHead({ eyebrow: 'Account', title: 'Connected apps', sub: 'Connect the accounts and tools JamDash should work with.' })}
+    return `${pageHead({ eyebrow: 'Account', title: 'Connected apps', sub: 'Connect the accounts and tools Dashboard should work with.' })}
     <div class="stack" style="display:flex;flex-direction:column;gap:14px">
       <div class="cc-grid">${connectorCards(ALL_CONNECTOR_IDS, connRes, false, socRes)}</div>
       ${socialBlock}
@@ -559,7 +559,7 @@ export const account = {
   },
   async team({ api }) {
     const res = await api.get('team.roster');
-    return `${pageHead({ eyebrow: 'Account', title: 'Staff logins', sub: 'Everyone on your team in JamDash.' })}
+    return `${pageHead({ eyebrow: 'Account', title: 'Staff logins', sub: 'Everyone on your team in Dashboard.' })}
     ${block({ flush: true, body: liveBody(res, d => d.roster.length
       ? table({
           cols: [
@@ -620,7 +620,7 @@ export const ask = {
   },
   async requests({ api }) {
     const res = await api.get('ask.requests');
-    return `${pageHead({ eyebrow: 'Ask', title: 'Requests', sub: 'Work you have asked your agent for from JamDash.',
+    return `${pageHead({ eyebrow: 'Ask', title: 'Requests', sub: 'Work you have asked your agent for from Dashboard.',
       actions: [{ label: 'New ask', kind: 'primary', icon: 'add', href: '#/ask' }] })}
     ${res.ok && res.data.more ? note('Showing your 50 newest requests.', 'warn') : ''}
     ${block({ flush: true, body: liveBody(res, d => d.requests.length ? rows(d.requests.map(r => ({
@@ -633,7 +633,7 @@ export const ask = {
   },
   async history({ api }) {
     const res = await api.get('ask.history');
-    const head = pageHead({ eyebrow: 'Ask', title: 'History', sub: 'Recent conversations, saved transcripts, and requests from JamDash.' });
+    const head = pageHead({ eyebrow: 'Ask', title: 'History', sub: 'Recent conversations, saved transcripts, and requests from Dashboard.' });
     const isNotBuiltYet = !res.ok && (res.status === 404 || res.kind === 'not_connected');
     if (isNotBuiltYet) {
       return `${head}
@@ -663,7 +663,7 @@ export const ask = {
             rows: data.items, rowAttrs: set.attrs
           })
         : empty({ icon: 'forum', title: 'No conversation history yet',
-            note: 'Conversations, saved transcripts, and requests you send from JamDash will appear here.' }),
+            note: 'Conversations, saved transcripts, and requests you send from Dashboard will appear here.' }),
         { what: 'your conversation history', icon: 'forum' }) })}
     </div>`;
   }
