@@ -1061,6 +1061,11 @@ class JamFlowBoard:
                 }
                 node_status[nid] = "live"
 
+            # These opt-in schedules can be on while the helper is still asleep
+            # (for example, reflection needs a time zone). Report both facts.
+            if hid in ("reminders", "day-reflection"):
+                standing[nid]["schedule_enabled"] = hs.get("enabled") is True and hs.get("switched_off") is not True
+
         return standing, node_status
 
     def _record_transitions(self, standing: dict[str, dict[str, Any]]) -> None:

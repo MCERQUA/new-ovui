@@ -20,7 +20,10 @@ Comes from a plugin (`plugin.json`, `helpers`) or is added by the person:
 
 States, always measured: `not built` (there is no program behind it yet), `asleep` (says what is missing), `awake`, `working`, `failed` (with the reason), `switched off`.
 The light is on only while a run is really going, from the run log. A helper that should have run and did not shows as `late`, not as fine.
-Switching off takes effect at once and keeps its data. Nothing wakes by itself because of an update.
+In JamFlow, open **Map** and select **Reminders and promises** or **Reflection of the day**.
+Use **Automatic runs** in the inspector to enable the schedule or stop future runs. Turning it off keeps the
+helper's data. Turning it on does not start a manual run. Check the status below the switch for missing
+requirements or a failed run. A schedule can be on while Reflection waits for a time zone.
 
 ## In the box
 
@@ -79,8 +82,8 @@ then appends it to `notes/YYYY/MM-DD.md` under lock. It saves dated, sourced quo
 transcripts cause a retry; one left damaged for a day is named in the note and skipped. An empty day makes no model request.
 
 To switch it on, set
-the `timezone` in `runtime/jamflow/day-reflection.json`, connect the agent bridge, and toggle "Reflection of the day" on
-the helpers board.
+the `timezone` in `runtime/jamflow/day-reflection.json`, connect the agent bridge, then select **Reflection of the day** on the map
+and turn on **Automatic runs**.
 
 ## Learning that is allowed to stay
 

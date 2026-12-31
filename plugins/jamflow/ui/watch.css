@@ -531,3 +531,13 @@ body.watch-mode #flow-pin-bar:not([hidden]){display:flex}
 .wpanel-error{color:#ff5552}
 .wretry{min-height:44px;min-width:96px;padding:0 18px;margin-top:6px;background:transparent;color:var(--accent);
   border:1px solid var(--accent);border-radius:8px;cursor:pointer;font-size:13px}
+
+.whelper-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;font-size:14px}
+.whelper-switch{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;min-width:96px;
+  padding:0 10px;background:var(--panel2);border:1px solid var(--border);border-radius:8px;color:var(--text);cursor:pointer}
+.whelper-switch::after{content:"";width:36px;height:20px;border-radius:12px;
+  background:radial-gradient(circle at 10px center,#fff 6px,transparent 7px) #596979}
+.whelper-switch[aria-checked=true]::after{background:radial-gradient(circle at 26px center,#0a1c25 6px,transparent 7px) #51dbb2}
+.whelper-switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.whelper-switch:disabled{cursor:progress;opacity:.65}
+.whelper-message:not(:empty){color:#ebd9a6;line-height:1.45}
