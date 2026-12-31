@@ -153,14 +153,22 @@ def test_all_7_endpoints_server_layout_and_empty_history(tmp_path: Path):
     assert b"event: status" in ev_res.data
 
     # 4 & 5. /layout + /layout/lock persisted on server across board reload
-    put_res = client.put("/plugins/jamflow/api/watch/layout", json={"positions": {"core:app": {"x": 410, "y": 250}}})
-    assert put_res.status_code == 200
-    lock_res = client.post("/plugins/jamflow/api/watch/layout/lock", json={"locked": False})
+    layout_url = "/plugins/jamflow/api/watch/layout"
+    payload = {"positions": {"core:app": {"x": 410, "y": 250}}}
+    assert client.put(layout_url, json=payload).status_code == 423
+    lock_res = client.post(layout_url + "/lock", json={"locked": False})
     assert lock_res.status_code == 200 and lock_res.get_json()["locked"] is False
+    assert client.put(layout_url, json=payload).status_code == 200
 
     board2 = bmod.JamFlowBoard(runtime_dir=tmp_path / "rt", plugins_dir=pdir, canvas_dir=pages)
     assert board2.get_layout()["positions"]["core:app"] == {"x": 410.0, "y": 250.0}
     assert board2.get_layout()["locked"] is False
+
+    client.post(layout_url + "/lock", json={"locked": True})
+    frozen = board2.get_layout()
+    assert frozen["locked"]
+    assert client.put(layout_url, json={"positions": {}}).status_code == 423
+    assert board2.get_layout() == frozen
 
     # 6. /node/<id>
     n_res = client.get("/plugins/jamflow/api/watch/node/core:app")

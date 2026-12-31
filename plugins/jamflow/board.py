@@ -1174,16 +1174,6 @@ class JamFlowBoard:
                 pass
         return {"positions": {}, "locked": True, "saved": None}
 
-    def save_layout(self, positions: dict[str, Any]) -> dict[str, Any]:
-        with self._lock:
-            cur = self.get_layout()
-            if not all(map(_layouts.valid_position, positions.values())):
-                raise ValueError("Invalid card coordinates")
-            cur["positions"] = positions
-            cur["saved"] = _utc_now()
-            _atomic_write_json(self.layout_file, cur)
-            return cur
-
     def set_lock(self, locked: bool) -> dict[str, Any]:
         with self._lock:
             cur = self.get_layout()
@@ -1208,13 +1198,14 @@ class JamFlowBoard:
             raise ValueError("Invalid saved moves")
         made = saved.get("made")
         rebuild = (not isinstance(made, dict) or not isinstance(made.get("positions"), dict)
-                   or set(made["positions"]) != ids or not isinstance(made.get("titles"), list)
+                   or not isinstance(made.get("titles"), list)
                    or not all(map(_layouts.valid_position, made["positions"].values())))
-        if rebuild:
+        changed = rebuild or set(made["positions"]) != ids
+        if rebuild or (changed and not _layouts.add_cards(made, graph, ids)):
             made = _layouts.generate(view, graph, mine)
         if cards:
             moves.update(cards)
-        if rebuild or cards:
+        if changed or cards:
             made["positions"].update(moves)
             _atomic_write_json(path, {"made": made, "moves": moves})
         return made
@@ -1238,7 +1229,12 @@ class JamFlowBoard:
             if mine["locked"]:
                 return {"error": "Layout locked"}, 423
             if view == "mine":
-                return self.save_layout({}), 200
+                positions = data.get("positions", {})
+                if not all(map(_layouts.valid_position, positions.values())):
+                    return {"error": "Invalid card coordinates"}, 400
+                mine.update(positions=positions, saved=_utc_now())
+                _atomic_write_json(self.layout_file, mine)
+                return mine, 200
             graph = self.build_graph()
             if set(data) == {"view", "reset"} and data["reset"] is True:
                 made = self._generated(view, graph, mine["positions"], reset=True)

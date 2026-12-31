@@ -171,10 +171,7 @@ def api_watch_layout():
         return board.edit_view(views[0], data)
     if set(data) != {"positions"} or not isinstance(data["positions"], dict):
         return jsonify({"error": "positions object required"}), 400
-    try:
-        return jsonify(board.save_layout(data["positions"]))
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+    return board.edit_view("mine", data)
 
 
 @jamflow_bp.route("/api/watch/layout/lock", methods=["GET", "POST"])

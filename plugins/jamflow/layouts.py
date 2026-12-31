@@ -76,3 +76,32 @@ def generate(view, graph, mine):
                        "x": x, "y": 0, "w": width, "h": 64, "min": minimum})
         x += width + 44
     return {"positions": positions, "titles": titles}
+
+
+def add_cards(made, graph, ids):
+    """Fill free slots under existing headings. Regenerate on removal or a new zone."""
+    positions = made["positions"]
+    if not positions.keys() < ids:
+        return False
+    titles = {t["id"]: t for t in made["titles"]}
+    for node in graph["nodes"]:
+        if node["id"] in positions:
+            continue
+        title = titles.get(node["zone"])
+        if not title:
+            return False
+        slots = []
+        for col in range((title["w"] + 12) // DX):
+            x = title["x"] + col * DX
+            y = title["y"] + DY
+            # A dragged card can occupy parts of two rows or columns.
+            for top in sorted(p["y"] for p in positions.values() if abs(p["x"] - x) < DX):
+                if top >= y + DY:
+                    break
+                if top > y - DY:
+                    y += DY * math.ceil((top + DY - y) / DY)
+            slots.append((y, x))
+        y, x = min(slots)
+        positions[node["id"]] = {"x": x, "y": y}
+        title["ids"].append(node["id"])
+    return True
