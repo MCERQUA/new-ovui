@@ -11,6 +11,7 @@ Every positive test reads an OUTSIDE channel (the message the gateway receives, 
 HTTP endpoint, the log), so it fails on a tree without the check; every negative
 control passes on both trees.
 """
+import copy
 import json
 import logging
 
@@ -213,6 +214,17 @@ def _plugin(tmp_path, html, pid="demo-plugin", page="demo.html"):
 def _load_plugins(monkeypatch, plugin_root):
     import app.plugins.plugins as plugins
     monkeypatch.setattr(plugins, "PLUGIN_DIR", plugin_root)
+    # load_plugins changes module-wide state; give it copies that monkeypatch
+    # puts back when the test ends, so no plugin pages or registry entries leak
+    # into the next test file.
+    monkeypatch.setattr(plugins, "_registry", copy.deepcopy(plugins._registry))
+    monkeypatch.setattr(plugins, "_plugin_pages", copy.deepcopy(plugins._plugin_pages))
+    monkeypatch.setattr(plugins, "_disabled_plugins", set(plugins._disabled_plugins))
+    monkeypatch.setattr(plugins, "_disabled_saved", copy.deepcopy(plugins._disabled_saved))
+    monkeypatch.setattr(plugins, "_failed_plugins", copy.deepcopy(plugins._failed_plugins))
+    monkeypatch.setattr(plugins, "_loaded_modules", dict(plugins._loaded_modules))
+    monkeypatch.setattr(plugins, "_plugins_loaded_roots", plugins._plugins_loaded_roots)
+    monkeypatch.setattr(plugins, "_loaded_registry_id", plugins._loaded_registry_id)
     plugins.load_plugins(Flask("plugin-test"))
 
 

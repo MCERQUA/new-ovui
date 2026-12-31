@@ -223,7 +223,6 @@
 {"id":"onedrive","name":"OneDrive","cat":"Files, documents and notes","does":"Your agent can find and use your files.","sites":["microsoft.com"],"also":"microsoft","state":"signin"},
 {"id":"openai","name":"OpenAI","cat":"Design, music, video and creator tools","does":"Your agent can make or manage your creative work there.","sites":["openai.com"],"state":"shared"},
 {"id":"openphone","name":"OpenPhone","cat":"Phone, SMS and meetings","does":"Your agent can see calls, texts or meeting notes.","sites":["openphone.com"],"state":"unchecked"},
-{"id":"openrouter","name":"OpenRouter","cat":"Design, music, video and creator tools","does":"Your agent can make or manage your creative work there.","sites":["openrouter.ai"],"steps":["Create an account and add credits.","Create an API key, with a credit limit.","Copy it at once."],"link":"https://openrouter.ai/docs/api_reference/authentication","read":"2026-12-23","state":"try"},
 {"id":"opentable","name":"OpenTable","cat":"Scheduling and booking","does":"Your agent can see your calendar and booked appointments.","sites":["opentable.com"],"state":"unchecked"},
 {"id":"otter_ai","name":"Otter.ai","cat":"Phone, SMS and meetings","does":"Your agent can see calls, texts or meeting notes.","sites":["otter.ai"],"state":"unchecked"},
 {"id":"outlook","name":"Outlook","cat":"Email, chat and team","does":"Your agent can read and draft your messages.","sites":["microsoft.com"],"also":"office 365 microsoft hotmail","state":"signin"},

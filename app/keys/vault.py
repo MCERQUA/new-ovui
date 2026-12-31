@@ -662,6 +662,110 @@ def get_catalog_credential(cred_id: str) -> Optional[dict]:
     return None
 
 
+def _plugin_manifest_is_active(plugin_id: str, manifest=None) -> bool:
+    """Ask the plugin registry whether this plugin is active right now."""
+    try:
+        from app.plugins import plugins as plugin_mod
+        checker = getattr(plugin_mod, 'is_plugin_manifest_active', None)
+        if callable(checker):
+            return bool(checker(plugin_id, manifest))
+    except Exception:
+        pass
+    if isinstance(manifest, dict):
+        status = manifest.get('_status')
+        if status is not None and status != 'active':
+            return False
+    return True
+
+
+def _declared_consumer_names(manifest: dict, fallback_id: Optional[str] = None) -> set:
+    """Consumer names a plugin manifest declares as its own (same rules as vault routes)."""
+    names = set()
+
+    def add(value):
+        if isinstance(value, str) and value.strip():
+            names.add(value.strip())
+
+    if isinstance(manifest, dict):
+        add(manifest.get('id'))
+        for field in ('aliases', 'consumer_aliases', 'consumer_names'):
+            value = manifest.get(field)
+            if isinstance(value, str):
+                add(value)
+            elif isinstance(value, (list, tuple, set)):
+                for item in value:
+                    add(item)
+        add(manifest.get('gateway_id'))
+        container = manifest.get('container')
+        if isinstance(container, dict):
+            add(container.get('hostname'))
+            add(container.get('container_name'))
+        lifecycle = manifest.get('lifecycle')
+        if isinstance(lifecycle, dict):
+            for phase, key in (('post_install', 'provision'), ('pre_uninstall', 'deprovision')):
+                step = lifecycle.get(phase)
+                if isinstance(step, dict):
+                    add(step.get(key))
+        for cred in manifest.get('credentials') or []:
+            if not isinstance(cred, dict):
+                continue
+            consumers = cred.get('consumers')
+            if not isinstance(consumers, dict):
+                continue
+            for name, cfg in consumers.items():
+                if isinstance(cfg, dict) and cfg.get('type') == 'env_file':
+                    add(name)
+    if fallback_id:
+        add(fallback_id)
+    return names
+
+
+def _consumer_plugin_owners(consumer: str) -> dict:
+    """Plugin id -> manifest for every plugin that declares this consumer as its own."""
+    owners = {}
+
+    def consider(pid, manifest):
+        if not pid or not isinstance(manifest, dict):
+            return
+        if consumer in _declared_consumer_names(manifest, pid):
+            owners.setdefault(pid, manifest)
+
+    try:
+        from app.plugins import plugins as plugin_mod
+        for pid, manifest in list(getattr(plugin_mod, '_registry', {}).items()):
+            consider(pid, manifest)
+        for pid, manifest in list(getattr(plugin_mod, '_failed_plugins', {}).items()):
+            consider(pid, manifest)
+    except Exception:
+        pass
+    try:
+        if _PLUGINS_DIR.exists():
+            for plugin_dir in _PLUGINS_DIR.iterdir():
+                if not plugin_dir.is_dir():
+                    continue
+                manifest_path = plugin_dir / 'plugin.json'
+                if not manifest_path.exists():
+                    continue
+                try:
+                    manifest = json.loads(manifest_path.read_text())
+                except Exception:
+                    continue
+                pid = manifest.get('id', plugin_dir.name) if isinstance(manifest, dict) else plugin_dir.name
+                consider(pid, manifest)
+    except Exception:
+        pass
+    return owners
+
+
+def _consumer_plugin_active(consumer: str) -> Optional[bool]:
+    """None when no plugin declares this consumer; otherwise whether one is active."""
+    owners = _consumer_plugin_owners(consumer)
+    if not owners:
+        return None
+    return any(_plugin_manifest_is_active(pid, manifest)
+               for pid, manifest in owners.items())
+
+
 # ---------------------------------------------------------------------------
 # Plugin credentials — merge installed plugins' declared credentials
 # ---------------------------------------------------------------------------
@@ -702,6 +806,9 @@ def get_plugin_credentials(include_bundled: bool = True) -> list[dict]:
                     manifest = json.loads(manifest_path.read_text())
                 except Exception:
                     continue
+                plugin_id = manifest.get('id', plugin_dir.name) if isinstance(manifest, dict) else plugin_dir.name
+                if not _plugin_manifest_is_active(plugin_id, manifest):
+                    continue
                 add_manifest(manifest, plugin_dir.name)
     except Exception:
         pass
@@ -712,8 +819,7 @@ def get_plugin_credentials(include_bundled: bool = True) -> list[dict]:
             for plugin_id, manifest in list(getattr(plugin_mod, '_registry', {}).items()):
                 if not isinstance(manifest, dict):
                     continue
-                status = manifest.get('_status')
-                if status is not None and status != 'active':
+                if not _plugin_manifest_is_active(plugin_id, manifest):
                     continue
                 add_manifest(manifest, plugin_id)
         except Exception:
@@ -1876,6 +1982,15 @@ def sync_credential(username: str, cred_id: str,
                 consumer_type = consumer_cfg.get('type', 'env_var')
                 if consumer_type == 'env_file':
                     plugin_id = consumer_name
+                    # Ask again at the moment of delivery: the add-on may be
+                    # switched off even though the catalog still names it.
+                    if _consumer_plugin_active(consumer_name) is False:
+                        missed[plugin_id] = names
+                        logger.info(
+                            "Key %s not delivered to %s: plugin is switched off",
+                            cred_id, consumer_name,
+                        )
+                        continue
                     pushed = _sync_to_plugin_via_provision_service(
                         username, plugin_id, env_vars, consumer_cfg
                     )

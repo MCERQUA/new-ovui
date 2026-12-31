@@ -23,9 +23,12 @@ from app.plugins.plugins import (
     get_plugin,
     install_plugin,
     uninstall_plugin,
+    disable_plugin,
+    enable_plugin,
     get_container_status,
     get_plugin_config,
     update_plugin_config,
+    is_plugin_active,
 )
 
 logger = logging.getLogger(__name__)
@@ -50,6 +53,8 @@ def list_installed():
                 "type": p.get("type"),
                 "author": p.get("author"),
                 "status": p.get("_status", "active"),
+                "error": p.get("_error") or p.get("error"),
+                "reason": p.get("reason") or p.get("_error") or p.get("error"),
                 "faces": [f.get("id") for f in p.get("faces", [])],
                 "pages": [pg.get("name") for pg in p.get("pages", [])],
                 "install_config": p.get("install_config"),
@@ -98,6 +103,8 @@ def plugin_assets():
     styles = []
     for p in get_installed_plugins():
         pid = p.get("id")
+        if p.get("_status", "active") != "active" or not is_plugin_active(pid):
+            continue
         for face in p.get("faces", []):
             script = face.get("script")
             if script:
@@ -177,6 +184,24 @@ def uninstall(plugin_id):
         "ok": True,
         "note": "Restart the container to fully deactivate"
     })
+
+
+@plugins_bp.route("/api/plugins/<plugin_id>/disable", methods=["POST"])
+def disable(plugin_id):
+    """Switch a plugin off in the running app: routes, pages, hooks and background work."""
+    plugin = disable_plugin(current_app._get_current_object(), plugin_id)
+    if plugin is None:
+        return jsonify({"error": f"Plugin '{plugin_id}' not installed"}), 404
+    return jsonify({"ok": True, "id": plugin_id, "status": "disabled"})
+
+
+@plugins_bp.route("/api/plugins/<plugin_id>/enable", methods=["POST"])
+def enable(plugin_id):
+    """Switch a disabled plugin back on in the running app."""
+    plugin = enable_plugin(current_app._get_current_object(), plugin_id)
+    if plugin is None:
+        return jsonify({"error": f"Plugin '{plugin_id}' not installed"}), 404
+    return jsonify({"ok": True, "id": plugin_id, "status": "active"})
 
 
 @plugins_bp.route("/api/plugins/<plugin_id>/container", methods=["GET"])

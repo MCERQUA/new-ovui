@@ -94,7 +94,7 @@ def fal_image():
     if refused:
         return refused
     if not FAL_KEY:
-        return jsonify({'error': 'FAL_KEY not configured on server'}), 500
+        return jsonify({'error': 'FAL_KEY not configured on server'}), 503
 
     body = request.get_json(silent=True) or {}
     prompt = (body.get('prompt') or '').strip()

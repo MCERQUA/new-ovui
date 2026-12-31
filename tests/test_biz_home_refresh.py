@@ -172,13 +172,13 @@ def test_background_passes_are_spread_out(monkeypatch):
     class Stop(BaseException):
         pass
 
-    def fake_sleep(s):
+    def fake_wait(stop, s):
         sleeps.append(s)
         if len(sleeps) > 3:
             raise Stop
 
     monkeypatch.setenv('BIZ_HOME_REFRESH_S', '1800')
-    monkeypatch.setattr(_time, 'sleep', fake_sleep)
+    monkeypatch.setattr(home_refresh, '_wait', fake_wait)
     monkeypatch.setattr(home_refresh, 'run_once', lambda: passes.append(1) or (0, {}))
     monkeypatch.setattr('threading.Thread.start', lambda self: None)
     drawn = []

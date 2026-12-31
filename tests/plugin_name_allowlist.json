@@ -1,0 +1,100 @@
+{
+ "version": 1,
+ "note": "Counts are whole-word ids in app/ and web/; ordinary-word ids are counted only when quoted or used as a file/address path. The list may only shrink: lower max when a mention moves into its plugin, never raise it.",
+ "ordinary_ids": [
+  "browser",
+  "business",
+  "booking",
+  "capture",
+  "images",
+  "maps",
+  "music",
+  "social",
+  "stories",
+  "teleprompter",
+  "terminal",
+  "websites"
+ ],
+ "allow": {
+  "browser": {
+   "max": 9,
+   "reason": "old shipped page name, admin UI labels and browser feature strings; frozen baseline, lower as mentions move into the plugin"
+  },
+  "business": {
+   "max": 15,
+   "reason": "old /business paths, path constants and plain-word uses; frozen baseline, lower as mentions move into the plugin"
+  },
+  "capture": {
+   "max": 9,
+   "reason": "old shipped page names and capture UI strings; frozen baseline, lower as mentions move into the plugin"
+  },
+  "chatgpt-import": {
+   "max": 4,
+   "reason": "old shipped page name chatgpt-import.html and its desktop shortcut; old file name of an existing install may stay"
+  },
+  "emulators": {
+   "max": 5,
+   "reason": "old address/file names in old_addresses.py and static_files.py; old address names of existing installs may stay"
+  },
+  "hermes-agent": {
+   "max": 2,
+   "reason": "core admin service descriptions; frozen baseline, lower as mentions move into the plugin"
+  },
+  "images": {
+   "max": 19,
+   "reason": "old shipped page names, upload paths and UI strings; frozen baseline, lower as mentions move into the plugin"
+  },
+  "jamflow": {
+   "max": 1,
+   "reason": "literal field name in token_history.py; frozen baseline"
+  },
+  "maps": {
+   "max": 6,
+   "reason": "old /api/maps addresses (kept in access_log_redact.py) and shipped page name; old addresses may stay"
+  },
+  "midiviz": {
+   "max": 1,
+   "reason": "canvas CSP string naming the plugin page; frozen baseline, lower as it moves into the plugin"
+  },
+  "music": {
+   "max": 67,
+   "reason": "old music paths, shipped page names, JS imports and UI labels; frozen baseline, lower as mentions move into the plugin"
+  },
+  "openclaw": {
+   "max": 2,
+   "reason": "default gateway config name and desktop shortcut rule; frozen baseline, lower as it moves into the plugin"
+  },
+  "openrouter": {
+   "max": 6,
+   "reason": "connector domain list, CSP origin, prompt rule and UI strings; frozen baseline, lower as mentions move into the plugin"
+  },
+  "skill-runner": {
+   "max": 6,
+   "reason": "old static route/address names in static_files.py; old addresses of existing installs may stay"
+  },
+  "social": {
+   "max": 8,
+   "reason": "old /social paths, shipped page name and category key; frozen baseline, lower as mentions move into the plugin"
+  },
+  "stories": {
+   "max": 8,
+   "reason": "voice tool strings in conversation tool list; frozen baseline, lower as they move into the plugin"
+  },
+  "terminal": {
+   "max": 5,
+   "reason": "old shipped page name terminal.html and desktop shortcut; old file name of an existing install may stay"
+  },
+  "tmux-agent": {
+   "max": 11,
+   "reason": "default gateway id and health/status wording; frozen baseline, lower as mentions move into the plugin"
+  },
+  "voice-supertonic": {
+   "max": 1,
+   "reason": "provider module import string naming plugins.voice-supertonic; old module/address name may stay"
+  },
+  "websites": {
+   "max": 2,
+   "reason": "old shipped page name website-setup.html and category key; old file/address names may stay"
+  }
+ }
+}

@@ -10,8 +10,8 @@
   "pages": [
     {
       "file": "pages/cal-setup.html",
-      "name": "Booking",
-      "title": "Booking",
+      "name": "Calendar Setup",
+      "title": "Calendar Setup",
       "icon": "calendar"
     },
     {

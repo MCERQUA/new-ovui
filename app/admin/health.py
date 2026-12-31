@@ -317,7 +317,7 @@ def _check_gateway() -> CheckResult:
     registered = _check_registered(active)
     if registered is not None:
         return registered
-    return CheckResult(healthy=False, message=f"{active} is not installed")
+    return CheckResult(healthy=False, message="no agent gateway is set up")
 
 
 # Cached TTS provider-id list (module-level, TTL). Readiness must not

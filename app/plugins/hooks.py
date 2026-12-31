@@ -345,6 +345,8 @@ def bind_page_routes(app):
             provider["bind"](app)
             added_rules = [rule for rule in app.url_map.iter_rules() if id(rule) not in before_ids]
             all_owned_ids.update(id(rule) for rule in added_rules)
+            if owner:
+                _plugins.record_plugin_endpoints(app, owner, added_rules)
             added_paths = {rule.rule for rule in added_rules}
             _check_openings(provider, added_paths, before, owner or provider_id)
             exact = set(provider.get("public_exact", ()))
@@ -371,6 +373,8 @@ def bind_page_routes(app):
         except Exception as exc:
             partial = [rule for rule in app.url_map.iter_rules() if id(rule) not in before_ids]
             all_owned_ids.update(id(rule) for rule in partial)
+            if owner:
+                _plugins.record_plugin_endpoints(app, owner, partial)
             message = f"{type(exc).__name__}: {exc}"
             failed[provider_id] = message
             bucket = hook_failures.setdefault(owner or provider_id, [])

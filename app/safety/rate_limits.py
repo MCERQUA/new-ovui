@@ -40,17 +40,6 @@ ENDPOINT_RATE_LIMITS = {
     'groq_stt':                      '60/minute',
     'local_stt':                     '60/minute',
     'external_stt':                  '60/minute',
-    # Google charges per call for these; the day value is what bounds the bill of a loop.
-    'maps.maps_directions':          '30/minute;200/day',
-    'maps.maps_geocode':             '30/minute;500/day',
-    'maps.maps_roof':                '20/minute;200/day',
-    'maps.maps_satellite':           '60/minute;500/day',
-    # Free, but a public service: the day value stops a loop from hammering it.
-    'geo.census_lookup':             '30/minute;500/day',
-    # Reads every post of the business and re-derives each approval; the page asks once a minute.
-    'biz.soc_due':                   '60/minute',
-    'biz.soc_posted':                '60/minute',
-    'biz.soc_unschedule':            '30/minute',
 }
 
 
@@ -101,4 +90,23 @@ def apply_endpoint_rate_limits(app, table=None, anonymous_table=None):
             applied.append(endpoint + ' (anonymous)')
         else:
             logger.warning("Rate limit: endpoint %r not found — skipping", endpoint)
+    return applied
+
+
+def apply_plugin_rate_limits(app, plugin_id, table):
+    """Wrap a plugin's own endpoints with the limits its manifest declares."""
+    limiter = getattr(app, 'limiter', None)
+    if not limiter or not isinstance(table, dict):
+        return []
+    applied = []
+    for endpoint, rate in table.items():
+        if not isinstance(endpoint, str) or not isinstance(rate, str) or not endpoint or not rate:
+            logger.warning("Plugin %s: invalid rate limit entry %r: %r", plugin_id, endpoint, rate)
+            continue
+        view_fn = app.view_functions.get(endpoint)
+        if view_fn:
+            app.view_functions[endpoint] = limiter.limit(rate)(view_fn)
+            applied.append(endpoint)
+        else:
+            logger.warning("Plugin %s: rate limit endpoint %r not found — skipping", plugin_id, endpoint)
     return applied
