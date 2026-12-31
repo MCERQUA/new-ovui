@@ -106,11 +106,27 @@ async function run() {
   const ids = () => Array.from(body(t).matchAll(/data-cf-app="([^"]+)"/g), m => m[1]);
   const seen = ids();
   check('first page contains 24 cards', seen.length === 24);
+  const readyIds = directory.apps.filter(a => a.state === 'ready').map(a => a.id).sort();
+  check('usable apps first, then familiar apps', seen.slice(0, readyIds.length).sort().join() === readyIds.join() &&
+    seen.slice(readyIds.length, readyIds.length + 2).join() === 'gmail,google_drive', seen.join());
+  const ranked = await open([{id: 'github', platform_configured: true}, {id: 'netlify_connect', connected: true}]);
+  check('connected and sign-in rows lead key routes', Array.from(body(ranked).matchAll(/data-cf-app="([^"]+)"/g),
+    m => m[1]).slice(0, 2).join() === 'netlify,github');
+  const restricted = await open([], {canCreate: false});
+  check('without a usable route the first page starts with Gmail', /data-cf-app="gmail"/.test(body(restricted)) &&
+    body(restricted).match(/data-cf-app="([^"]+)"/)[1] === 'gmail' && !body(restricted).includes('Needs a key'));
   for (let i = 24; i < directory.apps.length; i += 24) {
     t.ctrl._cfClick(click({ 'data-cf-page': '1' }));
     seen.push(...ids());
   }
-  check('every app appears once in directory order', JSON.stringify(seen) === JSON.stringify(directory.apps.map(a => a.id)));
+  check('every app appears exactly once', seen.slice().sort().join() === directory.apps.map(a => a.id).sort().join());
+  const featured = [];
+  for (let page = 0; page < 3; page++) {
+    if (page) restricted.ctrl._cfClick(click({ 'data-cf-page': '1' }));
+    featured.push(...Array.from(body(restricted).matchAll(/data-cf-app="([^"]+)"/g), m => m[1]));
+  }
+  check('the first 60 featured apps all have marks', featured.length >= 60 &&
+    featured.slice(0, 60).every(id => !restricted.ctrl._cfIcon({id}).includes('#cat_')));
   check('end of directory', /data-cf-page="1" disabled/.test(body(t)));
   t.ctrl._cfClick(click({ 'data-cf-page': '-1' }));
   check('previous page', ids().length === 24);
@@ -119,7 +135,7 @@ async function run() {
   const filter = (field, value) => t.els['cm-finder'].onchange({ target: { getAttribute: () => field, value } });
   t.ctrl.findType('');
   filter('availability', 'ready');
-  check('only verified key routes', ids().join() === directory.apps.filter(a => a.state === 'ready').map(a => a.id).join());
+  check('only verified key routes', ids().sort().join() === readyIds.join());
   filter('group', app('Stripe').cat);
   check('filters intersect', ids().includes('stripe') && !ids().includes('github'));
   filter('availability', 'connected');
