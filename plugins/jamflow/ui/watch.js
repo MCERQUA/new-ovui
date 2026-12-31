@@ -1,8 +1,8 @@
-/* JamFlow WATCH MODE — live read-only system view ON THE ORIGINAL FLOW-BUILDER CANVAS.
+/* JamFlow WATCH MODE — live system view ON THE ORIGINAL FLOW-BUILDER CANVAS.
    Same node cards, same bezier wiring, same side inspector as Run mode — but the graph
    is the REAL server (auto-built from crontab + tenants + the recording layer) and the
    activity is REAL events streamed over /api/watch/events (SSE).
-   Observes only — never triggers anything.
+   The inspector can change opt-in helper schedules. It never starts a manual run.
 
    Shares app.js globals on purpose: S.view / applyView / portCenter / edgePath /
    render / renderInspector / canvas / edgeLayer / wrap. app.js stands down while
@@ -1444,15 +1444,18 @@
     return { signal: ac.signal, live: () => seq === panelSeq };
   }
   // fetch JSON with a time limit, so nothing in the panel spins for ever
-  async function panelJson(url, signal) {
+  async function panelJson(url, signal, options = {}) {
     const ac = new AbortController(), limit = PANEL_TIMEOUT_MS();
     let timedOut = false;
     const t = setTimeout(() => { timedOut = true; ac.abort(); }, limit);
     const stop = () => ac.abort();
     if (signal) { if (signal.aborted) ac.abort(); else signal.addEventListener("abort", stop); }
     try {
-      const r = await fetch(url, { signal: ac.signal });
-      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))).detail) || `HTTP ${r.status}`);
+      const r = await fetch(url, { ...options, signal: ac.signal });
+      if (!r.ok) {
+        const error = await r.json().catch(() => ({}));
+        throw new Error(error.detail || error.error || `HTTP ${r.status}`);
+      }
       return await r.json();
     } catch (err) {
       throw timedOut ? new Error(`no answer after ${Math.round(limit / 1000)}s`) : err;
@@ -1481,7 +1484,37 @@
       (n.desc ? `<div class="desc">${esc(n.desc)}</div>` : "");
   }
 
-  async function showNodeInfo(nid) {
+  function wireHelperSwitch(box, own, nid) {
+    const control = box.querySelector(".whelper-switch");
+    if (!control) return;
+    const helper = nid.slice("helper:".length);
+    const message = box.querySelector(".whelper-message");
+    control.addEventListener("click", async () => {
+      const enable = control.getAttribute("aria-checked") !== "true";
+      control.disabled = true;
+      message.textContent = "Saving schedule…";
+      try {
+        const result = await panelJson(`${WATCH_API}/helper/${encodeURIComponent(helper)}/toggle`, own.signal, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-JamFlow-Write": "1" },
+          body: JSON.stringify({ enabled: enable, switched_off: !enable }),
+        });
+        if (!own.live()) return;
+        if (!result.ok || result.helper !== helper || result.standing?.schedule_enabled !== enable)
+          throw new Error("No confirmation from the board");
+        refreshStatus();
+        // Re-read health and any unmet requirements. Enabling does not imply a successful run.
+        await showNodeInfo(nid, true);
+      } catch (err) {
+        if (!own.live()) return;
+        message.textContent = `Schedule change unconfirmed. ${err.message}. Try again or reopen this card.`;
+        control.disabled = false;
+        control.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  async function showNodeInfo(nid, focusSwitch = false) {
     const box = $("#watch-inspector");
     const own = panelTake();
     showInsp(true);
@@ -1502,14 +1535,19 @@
     if (!own.live()) return;       // another card was clicked while this was in flight
     const n = d.node;
     const stg = d.standing;
+    const canSwitch = nid.startsWith("helper:") && typeof stg?.schedule_enabled === "boolean";
     let html = inspClose() + `<h3>${esc(n.icon)} ${esc(n.label)}</h3>
       <div class="tid">${n.num ? `<b class="tnum">${esc(n.num)}</b> · ` : ""}${esc(n.id)} · ${esc(n.kind)}</div>
       <div class="badges">
         <span class="badge" style="color:${lineColor(n.line)};border-color:${lineColor(n.line)}">${esc((W.graph.lines[n.line] || {}).label || n.line)}</span>
         ${stg ? `<span class="badge stb-${esc(stg.state)}">${esc(stg.state === "bad" ? "⚠ WRONG-DOWN" : stg.state === "blocked" ? "⛔ BLOCKED — CAN'T WORK" : stg.state === "warn" ? "▲ POSTURE" : stg.state === "idle" ? "💤 SLEEPING" : stg.state === "held" ? (String(stg.why || "").startsWith("PAUSED") ? "⏸ PAUSED" : "⏸ HELD") : stg.state === "ext" ? "EXTERNAL" : stg.state === "unevaluated" ? "? UNEVALUATED" : stg.state === "unknown" ? "? UNKNOWN" : stg.state === "ok" ? "✓ UP" : "? " + String(stg.state).toUpperCase())}</span>` : ""}
         ${d.status ? `<span class="badge st-${esc(d.status)}">${esc(d.status).toUpperCase()}</span>` : ""}
-        <span class="badge">read-only</span>
+        ${canSwitch ? "" : '<span class="badge">read-only</span>'}
       </div>
+      ${canSwitch ? `<div class="whelper-row">Automatic runs
+        <button type="button" class="whelper-switch" role="switch" aria-label="Automatic runs for ${esc(n.label)}"
+          aria-checked="${stg.schedule_enabled}">${stg.schedule_enabled ? "On" : "Off"}</button>
+      </div><div class="whelper-message" role="alert"></div>` : ""}
       ${stg ? `<div class="wnow wnow-${esc(stg.state)}">${esc(stg.why)}</div>` : ""}
       ${stg && stg.state === "blocked" && stg.underlying_state ? `<div class="wnow wnow-${esc(stg.underlying_state)}">underneath (${esc(stg.underlying_state)}): ${esc(stg.underlying_why || "")}</div>` : ""}
       ${stg && stg.can_work && stg.state !== "blocked" && stg.can_work !== "clear" ? `<div class="wnow wnow-cw-${esc(stg.can_work)}">can-work: ${esc(stg.can_work_why || stg.can_work)}</div>` : ""}
@@ -1692,6 +1730,8 @@
     box.innerHTML = html;
     wireClose(box);
     wireLinks(box);
+    wireHelperSwitch(box, own, nid);
+    if (focusSwitch) box.querySelector(".whelper-switch")?.focus({ preventScroll: true });
     box.querySelectorAll(".tick[data-ev]").forEach((el) =>
       el.addEventListener("click", () => openCustody({ id: el.dataset.ev })));
     box.querySelectorAll(".tick[data-tkt]").forEach((el) =>

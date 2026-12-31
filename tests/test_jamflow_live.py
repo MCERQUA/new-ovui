@@ -46,8 +46,12 @@ def test_every_address_the_map_calls_is_answered(board):
         called.add(re.sub(r"\$\{[^}]*\}", "X", tail).split("?")[0])
     assert {"/node/X/history", "/node/X/log", "/node/X/doc", "/custody/X", "/events"} <= called
     known = _make_app(board).url_map.bind("localhost")
+    assert "/helper/X/toggle" in called
     for tail in called:
-        endpoint, _args = known.match(API + (tail + "X" if tail.endswith("/") else tail))
+        method = "POST" if tail == "/helper/X/toggle" else "GET"
+        endpoint, _args = known.match(API + (tail + "X" if tail.endswith("/") else tail), method=method)
+        if method == "POST":
+            assert endpoint == "jamflow.api_helper_toggle"
         assert endpoint != "jamflow.api_watch_node" or tail == "/node/", f"{tail} falls into the node address"
 
 
