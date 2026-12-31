@@ -4,14 +4,14 @@
  * A plain `import ... from '../plugins/...'` in the app stops the WHOLE page when that one file is missing: the
  * page stays blank. The app asks here which add-ons are on, and imports the add-on's files only when it is.
  */
-const assets = await fetch('/api/plugins/assets', { credentials: 'same-origin' })
+// A slow or failed answer must not hold up the page or switch an add-on off: then the page tries the files as before.
+const assets = await fetch('/api/plugins/assets', { credentials: 'same-origin', signal: AbortSignal.timeout(4000) })
     .then((response) => (response.ok ? response.json() : null))
     .catch(() => null);
-const web = Array.isArray(assets?.web) ? assets.web : [];
-const active = Array.isArray(assets?.active) ? assets.active : [];
+const known = Array.isArray(assets?.web) && Array.isArray(assets?.active);
 
-export const musicOn = web.includes('music');
-export const activeAddons = new Set(active);
+export const musicOn = !known || assets.web.includes('music');
+export const addonOn = (id) => !known || assets.active.includes(id);
 
 const folder = '../../plugins/music/web/';
 const take = (file) => import(folder + file).catch(() => null);

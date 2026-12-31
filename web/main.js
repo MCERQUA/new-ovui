@@ -7,7 +7,7 @@
  * Loaded by thin-shell index.html via: <script type="module" src="web/main.js">
  */
 import { inject } from './ui/AppShell.js';
-import { enableMusicPanelDrag, createSongManager, connectAiradio, SongJobs, musicOn, activeAddons } from './core/musicAddon.js';
+import { enableMusicPanelDrag, createSongManager, connectAiradio, SongJobs, musicOn, addonOn } from './core/musicAddon.js';
 import { initUpdateChecker } from './ui/UpdateBanner.js';
 import { safeRedirectTarget } from './core/safeRedirect.js?v=2';
 import { postToCanvasPage, isFromOwnPage, watchOutsidePages } from './core/canvasFrame.js';
@@ -33,7 +33,7 @@ connectAiradio();
 
 // /hub/hotkey belongs to the business add-on (plugins/business/hub.py); ask for it only when that add-on is on.
 const HOTKEY_ADDON = 'business';
-const hotkeyAddonOn = activeAddons.has(HOTKEY_ADDON);
+const hotkeyAddonOn = addonOn(HOTKEY_ADDON);
 
         import { WebSpeechSTT, WakeWordDetector } from '/web/talk/WebSpeechSTT.js?v=6';
         import { GroqSTT, GroqWakeWordDetector } from '/web/talk/GroqSTT.js?v=2';
