@@ -391,3 +391,22 @@ def test_helper_is_registered_and_uses_the_board_switch(tmp_path: Path):
     board.set_helper_state("knowledge-daily-check", switched_off=True)
     standing = board.status_only()["standing"]["helper:knowledge-daily-check"]
     assert standing["helper_state"] == "switched_off"
+
+
+def test_linked_or_too_big_index_is_reported_and_does_not_crash(tmp_path: Path):
+    mod = _load_kc_module()
+    ctx = _ctx(tmp_path)
+    ws = ctx["workspace_dir"]
+    _write_clean_wiki(ws)
+    index = ws / "knowledge" / "index.md"
+    outside = tmp_path / "outside.md"
+    outside.write_text("[[alpha]]", encoding="utf-8")
+    index.rename(tmp_path / "old-index.md")
+    os.symlink(outside, index)
+    linked = mod.check_workspace(ws, now=NOW)
+    assert any("page missing in index.md: pages/alpha.md" in i for i in linked.issues)
+
+    index.rename(tmp_path / "old-link.md")
+    index.write_bytes(b"x" * (mod._READ_MAX_BYTES + 1))
+    big = mod.check_workspace(ws, now=NOW)
+    assert any("index.md is too large" in e for e in big.errors)

@@ -241,12 +241,13 @@ def check_workspace(workspace_dir: str | os.PathLike[str], now: float | None = N
         result.errors.append(f"knowledge/pages folder could not be read: {_one_line(exc)}")
         return result
 
+    index_text = ""
     try:
         index_text = read_beneath(root, "knowledge/index.md", max_bytes=_READ_MAX_BYTES).decode(
             "utf-8", errors="replace"
         )
     except FileNotFoundError:
-        index_text = ""
+        pass
     except UnsafePath as exc:
         if exc.errno == errno.EFBIG:
             result.errors.append("knowledge/index.md is too large to read")
