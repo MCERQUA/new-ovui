@@ -67,6 +67,8 @@
 
 <div id="main">
   <div id="sidebar">
+    <button type="button" id="btn-import-picture" title="Turn a diagram into an editable workflow with the configured vision model">Import picture…</button>
+    <input type="file" id="import-file" accept="image/png,image/jpeg,image/webp" hidden>
     <input id="lib-search" placeholder="Search nodes &amp; helpers…" spellcheck="false">
     <div id="library"></div>
     <div id="watch-rail">
@@ -113,6 +115,7 @@
   <div id="drawer-tabs">
     <button class="dtab active" type="button" data-tab="log">Run log</button>
     <button class="dtab" type="button" data-tab="output">Step output</button>
+    <select id="run-history" title="Inspect a saved run" aria-label="Saved runs" disabled><option>No saved runs</option></select>
     <span id="drawer-watch-title">LIVE EVENT DRAWER</span>
     <span id="drawer-title"></span>
     <button id="drawer-toggle" title="Drop the live drawer down / open it back up">▾</button>

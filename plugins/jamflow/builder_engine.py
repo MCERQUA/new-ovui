@@ -286,6 +286,16 @@ def build_catalog(board: Any) -> dict[str, Any]:
             "params": [],
         },
         {
+            "id": "note:unmapped",
+            "name": "Unmapped block",
+            "desc": "This placeholder has no action. Choose a replacement to make it functional.",
+            "category": "Notes",
+            "icon": "block",
+            "inputs": [{"name": "in"}],
+            "outputs": [{"name": "out"}],
+            "params": [],
+        },
+        {
             "id": "action:summary",
             "name": "Build Status Summary",
             "desc": "Combines outputs from upstream workflow blocks into a plain summary.",
@@ -644,6 +654,9 @@ def run_workflow(
             except KeyError:
                 st = "failed"
                 out = {"error": f"unknown helper {hid}"}
+        elif ntype == "note:unmapped":
+            st = "warn"
+            out = {"note": "Unmapped block. No action taken."}
         elif ntype == "action:summary":
             title = str(params.get("title") or "Workflow Summary")
             ok_steps = sum(1 for x in steps if x["status"] == "ok")

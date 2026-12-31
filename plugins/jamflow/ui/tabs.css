@@ -529,6 +529,15 @@ body.builder-mode #btn-new,
 body.builder-mode #btn-save,
 body.builder-mode #btn-run { padding: 4px 8px; font-size: 12px; }
 body.builder-mode #library { display: block; }
+body.builder-mode #canvas-wrap { overflow: auto; }
+body.builder-mode #canvas { pointer-events: none; }
+body.builder-mode #canvas .bnode { pointer-events: auto; }
+body:not(.builder-mode) #run-history,
+body:not(.builder-mode) #btn-import-picture { display: none; }
+#btn-import-picture { margin: 10px 8px 0; padding: 7px; color: var(--accent); }
+#run-history { max-width: 40vw; padding: 2px 6px; font-size: 12px; }
+body.builder-mode #drawer-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.builder-mode .bnode.unmapped { border-style: dashed; border-color: var(--sw-warn); }
 body.builder-mode #watch-rail,
 body.builder-mode #watch-inspector,
 body.builder-mode #drawer-watch-row,

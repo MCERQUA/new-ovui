@@ -128,7 +128,8 @@
     selEdgeId: null,
     pendingFrom: null,
     drag: null,
-    lastRun: null,
+    runs: [],
+    selectedRun: null,
     bound: false,
   };
 
@@ -248,8 +249,11 @@
 
   function stepStatusMap() {
     const map = new Map();
-    if (B.lastRun && Array.isArray(B.lastRun.steps)) {
-      for (const st of B.lastRun.steps) map.set(st.node_id, st);
+    if (B.selectedRun && Array.isArray(B.selectedRun.steps)) {
+      const types = new Map(B.wf.nodes.map((node) => [node.id, node.type]));
+      for (const st of B.selectedRun.steps) {
+        if (types.get(st.node_id) === st.type) map.set(st.node_id, st);
+      }
     }
     return map;
   }
@@ -264,6 +268,7 @@
       const meta = B.catalogById.get(node.type) || {};
       const st = steps.get(node.id);
       const cls = ["node", "bnode"];
+      if (node.type === "note:unmapped") cls.push("unmapped");
       if (node.type === "trigger:schedule") cls.push("bnode-sched-card");
       if (B.selNodeId === node.id) cls.push("sel");
       if (st) {
@@ -424,14 +429,30 @@
         `</div>`;
     }
 
+    if (node.type === "note:unmapped") {
+      const options = B.catalog.filter((t) => t.id !== node.type)
+        .map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
+      html += `<div class="fld"><label for="b-replace">Replace placeholder</label>` +
+        `<select id="b-replace"><option value="">Choose a block…</option>${options}</select></div>`;
+    }
     if (step) {
-      html += `<div class="fld"><label>Last Run (${esc(step.status)}, ${esc(step.duration_ms)}ms)</label>` +
+      html += `<div class="fld"><label>Selected run (${esc(step.status)}, ${esc(step.duration_ms)}ms)</label>` +
         `<textarea readonly>${esc(JSON.stringify(step.output, null, 2))}</textarea></div>`;
     }
 
     html += `<button type="button" class="b-danger" id="b-del-node">Remove block</button>`;
     body.innerHTML = html;
 
+    const replace = $("#b-replace");
+    if (replace) replace.addEventListener("change", () => {
+      const type = B.catalogById.get(replace.value);
+      if (!type) return;
+      node.type = type.id;
+      node.params = Object.fromEntries((type.params || []).map((p) => [p.name, p.default ?? ""]));
+      if (type.id === "trigger:schedule") node.params.enabled = false;
+      render();
+      renderInspector();
+    });
     const lblInput = $("#b-node-label");
     if (lblInput) {
       lblInput.addEventListener("input", () => {
@@ -504,15 +525,39 @@
   async function openWorkflow(wfId) {
     if (!wfId) return;
     const data = await api(`${API}/builder/workflows/${encodeURIComponent(wfId)}`);
+    showWorkflow(data);
+  }
+
+  function showWorkflow(data) {
+    if (wrap) wrap.scrollTo(0, 0);
     B.wf = data.workflow;
     B.schedule = data.schedule || null;
-    B.lastRun = (data.runs && data.runs[0]) || null;
+    B.pendingFrom = null;
+    B.drag = null;
     B.selNodeId = null;
     B.selEdgeId = null;
     populateSelect();
+    setRuns(data.runs || []);
+    setRunStatus("", "");
+  }
+
+  function setRuns(runs) {
+    B.runs = runs;
+    const history = $("#run-history");
+    history.replaceChildren();
+    history.disabled = !runs.length;
+    if (!runs.length) history.add(new Option("No saved runs", ""));
+    for (const run of runs) {
+      history.add(new Option(`${run.started_at} · ${run.status} · ${run.run_id}`, run.run_id));
+    }
+    selectRun(runs[0]);
+  }
+
+  function selectRun(run) {
+    B.selectedRun = run || null;
     render();
     renderInspector();
-    paintRunDrawer(B.lastRun);
+    paintRunDrawer(B.selectedRun);
   }
 
   async function saveWorkflow() {
@@ -563,18 +608,49 @@
     try {
       const wf = await saveWorkflow();
       const res = await api(`${API}/builder/workflows/${encodeURIComponent(wf.id)}/run`, { method: "POST" });
-      B.lastRun = res.run;
+      if (B.wf.id !== wf.id) return;
       if (res.schedule !== undefined) B.schedule = res.schedule;
-      render();
-      renderInspector();
-      paintRunDrawer(B.lastRun);
+      setRuns([res.run, ...B.runs].slice(0, 10)); // Same recent window as get_workflow.
       await refreshWorkflowList();
-      const st = B.lastRun.status;
+      const st = res.run.status;
       setRunStatus(`Run ${st}`, st === "ok" ? "ok" : (st === "warn" ? "running" : "err"));
       toast(`Workflow finished (${st})`);
     } catch (err) {
       setRunStatus(`Error: ${err.message}`, "err");
       toast(`Run failed: ${err.message}`);
+    }
+  }
+
+  async function importPicture(file) {
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) {
+      toast("Choose a PNG, JPEG or WebP diagram up to 8 MiB.");
+      return;
+    }
+    if (!window.confirm("Send this picture to the configured vision model? The result opens as a new saved workflow. Unsaved edits to the current workflow will be lost.")) return;
+    const button = $("#btn-import-picture");
+    const current = B.wf;
+    const snapshot = JSON.stringify(current);
+    button.disabled = true;
+    button.textContent = "Reading diagram…";
+    try {
+      const result = await api(`${API}/builder/import/image`, {
+        method: "POST", body: file, headers: { "Content-Type": file.type },
+      });
+      const { id, name, nodes } = result.workflow;
+      B.workflows.unshift({ id, name, node_count: nodes.length });
+      if (!B.active || B.wf !== current || snapshot !== JSON.stringify(current)) {
+        populateSelect();
+        toast(`Saved ${result.workflow.name}. Open it from Saved workflows.`, 7000);
+        return;
+      }
+      showWorkflow(result);
+      toast(`Imported ${result.workflow.nodes.length} blocks. Placeholders: ${result.placeholders}. Skipped links: ${result.skipped_links}. Schedules start paused.`, 8000);
+    } catch (err) {
+      toast(`Picture import failed: ${err.message}`, 8000);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Import picture…";
     }
   }
 
@@ -589,6 +665,19 @@
       });
     }
 
+    const history = $("#run-history");
+    history.addEventListener("change", () => selectRun(B.runs.find((run) => run.run_id === history.value)));
+    const file = $("#import-file");
+    $("#btn-import-picture").addEventListener("click", () => file.click());
+    file.addEventListener("change", () => {
+      const picture = file.files[0];
+      file.value = "";
+      importPicture(picture);
+    });
+    $("#wf-name").addEventListener("input", (ev) => {
+      if (B.wf) B.wf.name = ev.target.value;
+    });
+
     const wfSel = $("#wf-select");
     if (wfSel) {
       wfSel.addEventListener("change", () => {
@@ -599,15 +688,7 @@
     const btnNew = $("#btn-new");
     if (btnNew) {
       btnNew.addEventListener("click", () => {
-        B.wf = blankWorkflow();
-        B.schedule = null;
-        B.lastRun = null;
-        B.selNodeId = null;
-        B.selEdgeId = null;
-        populateSelect();
-        render();
-        renderInspector();
-        paintRunDrawer(null);
+        showWorkflow({ workflow: blankWorkflow() });
         setRunStatus("Draft", "");
       });
     }
@@ -662,7 +743,7 @@
     bindEvents();
     B.active = true;
     document.body.classList.add("builder-mode");
-    S.view = { x: 24, y: 24, s: 1 };
+    S.view = { x: 0, y: 0, s: 1 };
     const insp = $("#inspector");
     if (insp) insp.classList.remove("wempty");
     try {
@@ -677,7 +758,7 @@
         }
       } else {
         populateSelect();
-        paintRunDrawer(B.lastRun);
+        paintRunDrawer(B.selectedRun);
       }
       render();
       renderInspector();
@@ -691,6 +772,7 @@
     B.active = false;
     B.pendingFrom = null;
     B.drag = null;
+    if (wrap) wrap.scrollTo(0, 0);
     document.body.classList.remove("builder-mode");
     if (canvas) canvas.innerHTML = "";
     if (edgeLayer) edgeLayer.innerHTML = "";
