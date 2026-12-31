@@ -7,6 +7,26 @@
 
     const API = '/api/vault/apps';
     const ROWS = 24;
+    // Editorial browse order only. Typed searches keep their relevance ranking.
+    const FEATURED = [
+        'gmail', 'google_drive', 'google_calendar', 'outlook', 'microsoft_teams', 'slack',
+        'google_sheets', 'google_docs', 'zoom', 'dropbox', 'onedrive', 'google_meet',
+        'quickbooks', 'stripe', 'paypal', 'github', 'salesforce', 'hubspot',
+        'shopify', 'notion', 'openai', 'google_gemini', 'anthropic', 'zapier',
+        'google_analytics', 'google_ads', 'google_business_profile', 'facebook_pages', 'instagram', 'linkedin',
+        'youtube', 'whatsapp_business', 'tiktok', 'x_twitter', 'discord', 'telegram',
+        'mailchimp', 'canva', 'figma', 'pinterest', 'asana', 'trello',
+        'jira', 'clickup', 'airtable', 'calendly', 'google_forms', 'google_chat',
+        'wordpress', 'squarespace', 'wix', 'square', 'amazon_seller_central', 'cloudflare',
+        'godaddy', 'netlify', 'vercel', 'twilio', 'zendesk', 'spotify',
+    ];
+    const popularity = new Map(FEATURED.map((id, index) => [id, index]));
+    const access = { connected: 0, signin: 1, key: 2, unavailable: 3 };
+    function browseOrder(a, b) {
+        return access[a.action] - access[b.action] ||
+            (popularity.get(a.app.id) ?? FEATURED.length) - (popularity.get(b.app.id) ?? FEATURED.length) ||
+            a.app.name.localeCompare(b.app.name);
+    }
     const PROMPT = 'Browse connectors';
     const LOAD_FAILED = 'The list could not be loaded just now.';
 
@@ -122,8 +142,8 @@
     }
 
     function rowHtml(app, action, icon) {
-        const tile = icon || '<span class="cm-letter" aria-hidden="true">' +
-            esc(String(app.name || '?').charAt(0).toUpperCase()) + '</span>';
+        const tile = icon || '<span class="cm-directory-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor">' +
+            '<use href="/web/static/connector-icons.svg?v=2#cat_puzzlepiece" width="24" height="24"/></svg></span>';
         return '<li><button type="button" class="cm-find-row" data-cf-app="' + esc(app.id) + '">' +
             tile + '<span class="cm-find-name">' + esc(app.name) + '</span>' +
             '<span class="cm-find-line">' + esc(app.does) + '</span>' +
@@ -315,10 +335,12 @@
                     '<select aria-label="Availability" data-cf-filter="availability">' +
                     options([['', 'All apps'], ['ready', 'Ready to connect'], ['connected', LABEL.connected],
                         ['unavailable', LABEL.unavailable]], f.availability) + '</select></div>';
-                const results = norm(f.query) ? search(index, f.query) : apps;
+                const browsing = !norm(f.query);
+                const results = browsing ? apps : search(index, f.query);
                 const hits = results.filter(a => !f.group || a.cat === f.group)
                     .map(a => ({ app: a, action: actionFor(a, rowFor(a, connectors), this.canCreate) }))
                     .filter(item => matches(item.action, f.availability));
+                if (browsing) hits.sort(browseOrder);
                 if (!hits.length) {
                     return controls + '<div class="cm-notice" role="status">Nothing in the list fits that.</div>' +
                         (f.group || f.availability ? '<button type="button" class="cm-btn" data-cf-reset="1">Clear filters</button>' : '') +

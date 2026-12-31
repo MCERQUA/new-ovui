@@ -34,6 +34,7 @@
     };
 
     const ICON_BY_ID = {
+        google: 'google',
         google_business_profile: 'google',
         facebook_pages: 'facebook',
         google_business: 'google',
@@ -62,25 +63,80 @@
         twitch: '#BD90FF', vimeo: '#1AB7EA', webflow: '#72A8F9', whatsapp_business: '#36D690',
         wix: '#6DA8FD', wordpress: '#79ACC3', x_twitter: '#E6EDF3', yelp: '#FF7575',
         youtube: '#FF6666',
+        amazon_seller_central: '#FF9900', microsoft: '#70B9FF', adp: '#D95048', aircall: '#00B388',
+        airtable: '#18BFFF', anthropic: '#E6EDF3', apple_business_connect: '#E6EDF3', apple_music: '#FA243C',
+        asana: '#F06A6A', autodesk_construction_cloud: '#E6EDF3', basecamp: '#798387', bigcommerce: '#E6EDF3',
+        box: '#317FDD', braintree: '#E6EDF3', brevo: '#0B996E', brex: '#E6EDF3',
+        cal_com: '#E6EDF3', calendly: '#1A7AFF', canva: '#00C4CC', clerk: '#E6EDF3',
+        clickup: '#E6EDF3', clockify: '#03A9F4', coda: '#F46A54', coinbase: '#3173FF',
+        distrokid: '#E6EDF3', elevenlabs: '#E6EDF3', expensify: '#0185FF', framer: '#3175FF',
+        gmail: '#EA4335', godaddy: '#1BDBDB', google_ads: '#4285F4', google_calendar: '#4285F4',
+        google_chat: '#34A853', google_docs: '#4285F4', google_drive: '#4285F4', google_forms: '#E6EDF3',
+        google_gemini: '#E6EDF3', google_meet: '#00897B', google_sheets: '#34A853', google_tag_manager: '#3A7DDF',
+        gumroad: '#E6EDF3', gusto: '#F45D48', hearth: '#BC696B', help_scout: '#1292EE',
+        hootsuite: '#FF4C46', hostinger: '#E6EDF3', hugging_face: '#FFD21E', indeed: '#587EBD',
+        linear: '#E6EDF3', mailgun: '#F06B66', make: '#E6EDF3', meta_ads: '#1D76E2',
+        mixpanel: '#E6EDF3', n8n: '#EA4B71', namecheap: '#DE3723', nextdoor: '#8ED500',
+        obs_studio: '#E6EDF3', obsidian: '#E6EDF3', paychex: '#467CAB', perplexity: '#1FB8CD',
+        posthog: '#E6EDF3', replicate: '#E6EDF3', resend: '#E6EDF3', sage: '#00D639',
+        semrush: '#FF642D', sendgrid: '#51A9E3', sentry: '#E6EDF3', sketchup: '#317DB1',
+        square: '#808486', substack: '#FF6719', suno: '#E6EDF3', thumbtack: '#009FD9',
+        todoist: '#E44332', toggl: '#FFDE91', trustpilot: '#00B67A', twenty_crm: '#E6EDF3',
+        twilio: '#F22F46', typeform: '#E6EDF3', venmo: '#008CFF', vercel: '#E6EDF3',
+        vonage: '#E6EDF3', when_i_work: '#51A33D', woocommerce: '#E6EDF3', xero: '#13B5EA',
+        zapier: '#FF4F00', zelle: '#E6EDF3', zendesk: '#6A888D', zoho_crm: '#E73B3D',
+        zoom: '#236CFF',
+    };
+
+    // Products without a distinct local mark can share their provider's mark.
+    const PROVIDERS = {
+        microsoft_advertising: 'microsoft', microsoft_clarity: 'microsoft', microsoft_dynamics_365: 'microsoft',
+        microsoft_teams: 'microsoft', onedrive: 'microsoft', outlook: 'microsoft',
+        outlook_calendar: 'microsoft', sharepoint: 'microsoft', bing_places: 'microsoft',
+        linkedin_ads: 'linkedin', tiktok_ads: 'tiktok', google_voice: 'google',
+        google_local_services_ads: 'google_ads', quickbooks_time: 'quickbooks', zoho_books: 'zoho_crm',
+    };
+
+    const CATEGORY_MARKS = {
+        'Accounting and bookkeeping': 'cat_calculator',
+        'Ads and analytics': 'cat_chartcolumn',
+        'CRM and sales': 'cat_handshake',
+        'Construction, roofing and insulation': 'cat_helmetsafety',
+        'Design, music, video and creator tools': 'cat_palette',
+        'E-signature': 'cat_filesignature',
+        'Email marketing': 'cat_envelopesbulk',
+        'Email, chat and team': 'cat_comments',
+        'Field service': 'cat_screwdriverwrench',
+        'Files, documents and notes': 'cat_folderopen',
+        'Fleet and GPS': 'cat_truck',
+        'Insurance agency': 'cat_shieldhalved',
+        'Online stores and ecommerce': 'cat_cartshopping',
+        'Payments and banking': 'cat_creditcard',
+        'Payroll, HR and time tracking': 'cat_userclock',
+        'Phone, SMS and meetings': 'cat_phone',
+        'Project and task management': 'cat_listcheck',
+        'Quoting and proposals': 'cat_fileinvoice',
+        'Reviews and listings': 'cat_star',
+        'Scheduling and booking': 'cat_calendardays',
+        'Social media': 'cat_sharenodes',
+        'Suppliers and materials': 'cat_boxesstacked',
+        'Websites, hosting and domains': 'cat_globe',
     };
 
     function logoTile(item, cls) {
         const id = typeof item.id === 'string' ? item.id : '';
+        const provider = Object.hasOwn(PROVIDERS, id) ? PROVIDERS[id] : id;
         const icon = typeof item.icon === 'string' && Object.hasOwn(BRAND_ICONS, item.icon)
-            ? item.icon : Object.hasOwn(ICON_BY_ID, id) && ICON_BY_ID[id];
+            ? item.icon : Object.hasOwn(ICON_BY_ID, provider) && ICON_BY_ID[provider];
         const brand = icon && BRAND_ICONS[icon];
-        const tone = Object.hasOwn(DIRECTORY_MARKS, id) && DIRECTORY_MARKS[id];
-        const start = '<span class="' + escapeHtml(cls) + '" aria-hidden="true"';
-        if (brand || tone) {
-            const shape = brand ? '<path d="' + brand.d + '"/>'
-                : '<use href="/web/static/connector-icons.svg#' + id + '" width="24" height="24"/>';
-            return start + ' style="--cm-mark:' + (brand ? brand.c : tone) + '">' +
-                '<svg viewBox="0 0 24 24" fill="currentColor" focusable="false">' + shape + '</svg></span>';
-        }
-        // Skip punctuation, whitespace and combining marks. Preserve complete Unicode code points.
-        const name = typeof item.name === 'string' ? item.name : '';
-        const first = name.match(/[\p{L}\p{N}]/u) || id.match(/[\p{L}\p{N}]/u);
-        return start + '>' + (first ? escapeHtml(Array.from(first[0].toUpperCase())[0]) : '?') + '</span>';
+        const tone = Object.hasOwn(DIRECTORY_MARKS, provider) && DIRECTORY_MARKS[provider];
+        const category = typeof item.cat === 'string' && Object.hasOwn(CATEGORY_MARKS, item.cat)
+            ? CATEGORY_MARKS[item.cat] : 'cat_puzzlepiece';
+        const shape = brand ? '<path d="' + brand.d + '"/>'
+            : '<use href="/web/static/connector-icons.svg?v=2#' + (tone ? provider : category) + '" width="24" height="24"/>';
+        return '<span class="' + escapeHtml(cls) + '" aria-hidden="true" style="--cm-mark:' +
+            (brand ? brand.c : tone || '#76C9FC') + '"><svg viewBox="0 0 24 24" fill="currentColor" focusable="false">' +
+            shape + '</svg></span>';
     }
 
     const LOGINS = 'Logins and keys';

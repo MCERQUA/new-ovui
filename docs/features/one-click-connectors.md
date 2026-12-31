@@ -114,17 +114,34 @@ Where the app cannot reach an env file (a hosted container sees only the vault) 
 
 ## Connector icons
 
-The directory and connector menu share a local icon renderer. Each tile shows a known mark or the first
-letter or number in the display name. A mark identifies an app, regardless of whether its account is connected.
+Browse orders the filtered cards by what the current account can do, with connected apps first,
+then sign-in, key entry and unavailable apps. In each group the 60 editorial picks in
+`FindApp.js` lead, followed by the remaining names alphabetically. Typed searches keep their
+relevance order. A mark identifies an app or its provider. Only the status describes availability.
 
-The additional symbols in `web/static/connector-icons.svg` are paths from
-[Font Awesome Free 7.1.0](https://github.com/FortAwesome/Font-Awesome/tree/7.1.0/svgs/brands)
-by Fonticons, Inc. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The sprite groups the
-original paths under directory IDs, with colors supplied by the menu.
-Brand rights remain with the respective owners. To add a mark, check the provider and its brand guidance,
-add the path under the directory ID and register its color in `DIRECTORY_MARKS` in `ConnectorsMenu.js`.
-Keep the default initial if the match or permission is uncertain.
-Run `node tests/js/connectors-plus-menu.test.js` to check coverage.
+The menu uses a local sprite at `web/static/connector-icons.svg`. Brand and solid category paths
+come from [Font Awesome Free 7.1.0](https://github.com/FortAwesome/Font-Awesome/tree/7.1.0/svgs)
+by Fonticons, Inc. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+The second brand block uses [Simple Icons 15.0.0](https://github.com/simple-icons/simple-icons/tree/15.0.0/icons)
+([CC0 collection](https://github.com/simple-icons/simple-icons/blob/15.0.0/LICENSE.md)).
+The sprite groups unchanged path data under local IDs and the menu sets colors for dark tiles.
+[Individual brand rights](https://github.com/simple-icons/simple-icons/blob/15.0.0/DISCLAIMER.md) remain with their owners.
+Check the exact service and brand guidance before adding a path. Register its color in
+`DIRECTORY_MARKS` in `ConnectorsMenu.js`, or map a product to its parent in `PROVIDERS`.
+Use a category when identity or permission is uncertain.
+
+### Add a matching category icon
+
+1. Pick a distinct, recognizable object from [Free Solid 7.1.0](https://github.com/FortAwesome/Font-Awesome/tree/7.1.0/svgs/solid).
+   Choose one filled path that stays legible at the smallest menu size.
+2. Copy only its original viewBox and path data to the Font Awesome block as
+   `<symbol id="cat_example" viewBox="0 0 W H"><path d="…"/></symbol>`. Keep the attribution.
+   Leave color, sizing and accessibility to the shared tile renderer.
+3. Map the exact directory category name to that symbol in `CATEGORY_MARKS`.
+   Each category uses its own shape in the same light blue. Unknown groups get the puzzle piece.
+4. Run `node tests/js/connectors-plus-menu.test.js`, `node tests/js/find-app.test.js`
+   and `python3 -m pytest -q tests/test_connectors_menu_browser.py -k directory` with Chromium installed.
+   Check that the symbol draws without clipping and is distinct beside its nearest neighbor.
 
 ## Housecall Pro offline replay
 

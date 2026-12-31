@@ -290,7 +290,7 @@ def test_a_removal_the_server_has_still_to_finish_is_noted_on_the_row(browser, s
     app.context.close()
 
 
-def test_directory_tiles_render_local_marks_and_readable_initials(browser, server):
+def test_directory_tiles_render_local_marks_and_categories(browser, server):
     app = Menu(browser, server.url, 'desktop')
     directory = json.loads((ROOT / 'app/config/app-directory.json').read_text())['apps']
     app.page.evaluate("""apps => {
@@ -301,10 +301,11 @@ def test_directory_tiles_render_local_marks_and_readable_initials(browser, serve
     }""", directory)
     tiles = app.page.locator('#directory-tiles .cm-directory-logo')
     assert tiles.count() == len(directory)
-    assert tiles.locator('use').count() > 0
+    assert tiles.locator('svg').count() == len(directory)
+    assert tiles.locator('use[href*="#cat_"]').count() > 0
     app.page.wait_for_function("""() => Array.from(document.querySelectorAll('#directory-tiles svg'))
         .every(svg => svg.getBBox().width > 0 && svg.getBBox().height > 0)""", timeout=5000)
     assert tiles.evaluate_all("""nodes => nodes.every(node =>
-        node.offsetWidth && node.offsetHeight && (node.querySelector('svg') || node.innerText.trim()))""")
+        node.offsetWidth && node.offsetHeight && node.querySelector('svg') && !node.innerText.trim())""")
     assert not app.errors
     app.context.close()

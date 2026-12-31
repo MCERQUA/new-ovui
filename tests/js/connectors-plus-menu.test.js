@@ -70,7 +70,7 @@ async function run() {
     !bannedHueRe.test(menuCss + '\n' + menuJs),
     'disallowed hue token detected');
 
-  // All directory entries need a visible inline path, a real local symbol, or a single initial.
+  // All directory entries need a visible inline path, a real local symbol, or a category symbol.
   const directory = JSON.parse(read('app/config/app-directory.json')).apps;
   const sprite = read('web/static/connector-icons.svg');
   const symbols = new Set(Array.from(sprite.matchAll(/<symbol id="([a-z0-9_]+)" viewBox="0 0 \d+ \d+"><path d="[Mm][^"]+"\/><\/symbol>/g), m => m[1]));
@@ -81,22 +81,25 @@ async function run() {
     const tile = renderer._cfIcon(app);
     if (!tile.startsWith('<span class="cm-directory-logo" aria-hidden="true"')) return true;
     if (/<path d="M[^"]+"/.test(tile)) { inlineCount++; return false; }
-    const use = tile.match(/<use href="\/web\/static\/connector-icons\.svg#([a-z0-9_]+)" width="24" height="24"\/>/);
-    if (!use) return !/>[\p{L}\p{N}]<\/span>$/u.test(tile);
+    const use = tile.match(/<use href="\/web\/static\/connector-icons\.svg\?v=2#([a-z0-9_]+)" width="24" height="24"\/>/);
+    if (!use) return true;
     used.add(use[1]);
-    return use[1] !== app.id || !symbols.has(use[1]);
+    return !symbols.has(use[1]) || use[1] === 'cat_puzzlepiece';
   });
-  check('All ' + directory.length + ' directory apps have icons or initials', directory.length > 0 && !missing.length,
+  check('All ' + directory.length + ' apps have a mark or a specific category', directory.length > 0 && !missing.length,
     missing.map(app => app.id).join(', '));
-  check('Every local symbol is used and inline marks still render', used.size === symbols.size && used.size > 0 && inlineCount > 0,
-    JSON.stringify({ used: used.size, symbols: symbols.size, inlineCount }));
-  check('Unknown names keep a complete initial without injecting markup or prototype properties',
-    ['constructor', 'toString', '__proto__', 'stripe"><script>'].every(id =>
-      renderer._cfIcon({ id, icon: id, name: ' <img onerror=alert(1)>' }) ===
-        '<span class="cm-directory-logo" aria-hidden="true">I</span>') &&
-    renderer._cfIcon({ name: '🚚 𠮷田' }).endsWith('>𠮷</span>') &&
-    renderer._cfIcon({ name: '  ', id: 'custom' }).endsWith('>C</span>') &&
-    renderer._cfIcon({ name: {} }).endsWith('>?</span>'), 'unsafe or blank initial');
+  const categories = new Set(directory.map(app => renderer._cfIcon({ cat: app.cat })));
+  check('Each category has a distinct symbol', categories.size === new Set(directory.map(app => app.cat)).size &&
+    [...categories].every(tile => tile.includes('#cat_') && !tile.includes('cat_puzzlepiece')));
+  check('Every local symbol is used and inline marks still render', used.size + 1 === symbols.size &&
+    symbols.has('cat_puzzlepiece') && inlineCount > 0, JSON.stringify({ used: used.size, symbols: symbols.size, inlineCount }));
+  check('Gmail and Drive use their own marks', ['gmail', 'google_drive'].every(id =>
+    renderer._cfIcon({ id }).includes('connector-icons.svg?v=2#' + id + '"')));
+  check('Unknown names and prototype keys use only the generic local symbol',
+    ['constructor', 'toString', '__proto__', 'stripe"><script>', {}, null].every(id => {
+      const tile = renderer._cfIcon({ id, icon: id, cat: id, name: '<img onerror=alert(1)>' });
+      return tile.includes('connector-icons.svg?v=2#cat_puzzlepiece"') && !/script|onerror/.test(tile);
+    }));
 
   // ---- 2. Pure transform & security checks ----
   check('safeExternalUrl allows https and rejects javascript:/http:/data:',
