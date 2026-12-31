@@ -79,8 +79,11 @@ _hooks: Dict[str, object] = {}
 # Single-provider hooks stay in _hooks for backward compatibility.
 _hook_providers: Dict[str, List[object]] = {}
 _hook_provider_keys: Dict[str, Dict[str, object]] = {}
-_hook_provider_owners: Dict[int, str] = {}
-_hook_provider_orders: Dict[str, Dict[int, int]] = {}
+# Each id() key keeps the provider object itself beside its owner/order value,
+# so a stale entry cannot pass its owner or token to a new object at the same
+# address (the object stays alive while the entry exists).
+_hook_provider_owners: Dict[int, tuple] = {}
+_hook_provider_orders: Dict[str, Dict[int, tuple]] = {}
 _hook_provider_order_seq: int = 0
 _hook_orders: Dict[str, int] = {}
 _hook_order_seq: int = 0
@@ -124,6 +127,42 @@ def _next_startup_order() -> int:
     return _startup_hook_order_seq
 
 
+def _provider_order_token(orders: dict, provider) -> Optional[int]:
+    entry = orders.get(id(provider))
+    if isinstance(entry, tuple) and len(entry) == 2 and entry[0] is provider:
+        return entry[1]
+    return None
+
+
+def _set_provider_order(orders: dict, provider, token: int) -> None:
+    orders[id(provider)] = (provider, token)
+
+
+def _pop_provider_order(orders: dict, provider) -> Optional[int]:
+    token = _provider_order_token(orders, provider)
+    if token is not None:
+        orders.pop(id(provider), None)
+    return token
+
+
+def _provider_owner_value(provider) -> Optional[str]:
+    entry = _hook_provider_owners.get(id(provider))
+    if isinstance(entry, tuple) and len(entry) == 2 and entry[0] is provider:
+        return entry[1]
+    return None
+
+
+def _set_provider_owner(provider, owner: str) -> None:
+    _hook_provider_owners[id(provider)] = (provider, owner)
+
+
+def _pop_provider_owner(provider) -> Optional[str]:
+    owner = _provider_owner_value(provider)
+    if owner is not None:
+        _hook_provider_owners.pop(id(provider), None)
+    return owner
+
+
 def _is_worker_handle(value) -> bool:
     return callable(getattr(value, "is_alive", None))
 
@@ -139,7 +178,12 @@ def _restore_provider_order(name: str) -> None:
     if not bucket:
         return
     orders = _hook_provider_orders.get(name) or {}
-    bucket.sort(key=lambda p: orders.get(id(p), _ORDER_END))
+
+    def order_key(provider):
+        token = _provider_order_token(orders, provider)
+        return token if token is not None else _ORDER_END
+
+    bucket.sort(key=order_key)
 
 
 def _restore_startup_order() -> None:
@@ -269,36 +313,39 @@ def register_hook_provider(name: str, provider, key: Optional[str] = None,
         keys = _hook_provider_keys.setdefault(name, {})
         previous = keys.get(key)
         if previous is not None:
-            token = orders.pop(id(previous), None) if previous is not provider else orders.get(id(previous))
+            token = (_provider_order_token(orders, previous)
+                     if previous is provider else _pop_provider_order(orders, previous))
             if previous is not provider:
-                _hook_provider_owners.pop(id(previous), None)
+                _pop_provider_owner(previous)
             for i, existing in enumerate(bucket):
                 if existing is previous:
                     bucket[i] = provider
                     break
             else:
                 bucket.append(provider)
-            _hook_provider_owners[id(provider)] = owner or "<unknown>"
-            orders[id(provider)] = token if token is not None else _next_provider_order()
+            _set_provider_owner(provider, owner or "<unknown>")
+            _set_provider_order(orders, provider,
+                                token if token is not None else _next_provider_order())
             keys[key] = provider
             return
         keys[key] = provider
         bucket.append(provider)
-        _hook_provider_owners[id(provider)] = owner or "<unknown>"
-        orders[id(provider)] = _next_provider_order()
+        _set_provider_owner(provider, owner or "<unknown>")
+        _set_provider_order(orders, provider, _next_provider_order())
         return
     if not any(existing is provider for existing in bucket):
         bucket.append(provider)
-    orders.setdefault(id(provider), _next_provider_order())
-    _hook_provider_owners[id(provider)] = owner or "<unknown>"
+    if _provider_order_token(orders, provider) is None:
+        _set_provider_order(orders, provider, _next_provider_order())
+    _set_provider_owner(provider, owner or "<unknown>")
 
 
 def hook_provider_owner(name: str, provider) -> Optional[str]:
     """Plugin id that registered this provider, if known."""
     for known in _hook_providers.get(name, ()):
         if known is provider:
-            owner = _hook_provider_owners.get(id(provider))
-            return None if owner == "<unknown>" else owner
+            owner = _provider_owner_value(provider)
+            return None if owner in (None, "<unknown>") else owner
     return None
 
 
@@ -599,17 +646,16 @@ def _switch_off_plugin_runtime(app, plugin_id: str) -> dict:
     for hname, bucket in list(_hook_providers.items()):
         keys = _hook_provider_keys.get(hname, {})
         orders = _hook_provider_orders.get(hname, {})
-        key_by_provider = {id(v): k for k, v in list(keys.items())}
         kept = []
         for provider in bucket:
-            owner = _hook_provider_owners.get(id(provider))
+            owner = _provider_owner_value(provider)
             if owner == plugin_id:
-                key = key_by_provider.get(id(provider))
-                token = orders.pop(id(provider), None)
+                key = next((k for k, v in list(keys.items()) if v is provider), None)
+                token = _pop_provider_order(orders, provider)
                 saved["providers"].append((hname, provider, key, owner, token))
                 if key is not None and keys.get(key) is provider:
                     keys.pop(key, None)
-                _hook_provider_owners.pop(id(provider), None)
+                _pop_provider_owner(provider)
             else:
                 kept.append(provider)
         _hook_providers[hname] = kept
@@ -658,6 +704,11 @@ def _switch_off_plugin_runtime(app, plugin_id: str) -> dict:
 
 def disable_plugin(app, plugin_id: str) -> Optional[dict]:
     """Switch a loaded plugin off in the running app: routes, hooks, pages, background work."""
+    with _url_map_lock:
+        return _disable_plugin_locked(app, plugin_id)
+
+
+def _disable_plugin_locked(app, plugin_id: str) -> Optional[dict]:
     manifest = _registry.get(plugin_id)
     if manifest is None:
         return None
@@ -677,6 +728,11 @@ def disable_plugin(app, plugin_id: str) -> Optional[dict]:
 
 def enable_plugin(app, plugin_id: str) -> Optional[dict]:
     """Switch a previously disabled plugin back on with the same routes, hooks, pages and background work."""
+    with _url_map_lock:
+        return _enable_plugin_locked(app, plugin_id)
+
+
+def _enable_plugin_locked(app, plugin_id: str) -> Optional[dict]:
     manifest = _registry.get(plugin_id)
     if manifest is None:
         return None
@@ -716,8 +772,9 @@ def enable_plugin(app, plugin_id: str) -> Optional[dict]:
             keys[key] = provider
         if not any(existing is provider for existing in bucket):
             bucket.append(provider)
-        orders[id(provider)] = token if token is not None else _next_provider_order()
-        _hook_provider_owners[id(provider)] = owner or plugin_id
+        _set_provider_order(orders, provider,
+                            token if token is not None else _next_provider_order())
+        _set_provider_owner(provider, owner or plugin_id)
         _restore_provider_order(hname)
     disabled_eps = app.extensions.setdefault("_disabled_plugin_endpoints", set())
     changed_routes = False
@@ -1624,6 +1681,12 @@ def plugin_static_blueprint(plugin_id: str, plugin_dir, faces):
 
 
 def load_plugins(app, sock=None, include_bundled: bool = False):
+    """Load plugins under the one URL-map lock, so a load cannot race off/on."""
+    with _url_map_lock:
+        return _load_plugins_locked(app, sock=sock, include_bundled=include_bundled)
+
+
+def _load_plugins_locked(app, sock=None, include_bundled: bool = False):
     """
     Called at Flask startup. Scans PLUGIN_DIR (and BUNDLED_PLUGIN_DIR when
     include_bundled=True) and loads each plugin:
@@ -1868,7 +1931,14 @@ def load_plugins(app, sock=None, include_bundled: bool = False):
             prefixes = (f"/plugins/{plugin_id}/", f"/plugins/{plugin_dir.name}/")
             path_rules = [rule for rule in app.url_map.iter_rules()
                           if any(rule.rule.startswith(prefix) for prefix in prefixes)]
-            record_plugin_endpoints(app, plugin_id, added_rules + path_rules)
+            loaded_rules = added_rules + path_rules
+            record_plugin_endpoints(app, plugin_id, loaded_rules)
+            disabled_eps = app.extensions.get("_disabled_plugin_endpoints")
+            if disabled_eps:
+                # A plugin that failed earlier left its endpoints disabled; a
+                # load that succeeds now puts those routes back in service.
+                for rule in loaded_rules:
+                    disabled_eps.discard(rule.endpoint)
             _registry[plugin_id] = manifest
             count += 1
             logger.info(f"[Plugin:{plugin_id}] Loaded successfully (v{manifest.get('version', '?')})")
