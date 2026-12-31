@@ -1249,7 +1249,8 @@ _PLUGIN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 
 def _copy_into(src: Path, root, dst) -> None:
     """Copy a plugin-shipped file (server-owned src) to `dst` under an agent-writable
-    `root`, creating parents, with every component of dst walked no-follow."""
+    `root`, creating root and parents, with every component of dst walked no-follow."""
+    Path(root).mkdir(parents=True, exist_ok=True)
     Anchored(root, dst).write_bytes(Path(src).read_bytes(), create_dirs=True)
 
 
@@ -1885,7 +1886,7 @@ def _load_plugins_locked(app, sock=None, include_bundled: bool = False):
                     src = plugin_dir / profile_rel
                     dst = profiles_dir / Path(profile_rel).name
                     if src.is_file() and not dst.exists():
-                        shutil.copy2(str(src), str(dst))
+                        _copy_into(src, profiles_dir, dst)
                         logger.info(f"[Plugin:{plugin_id}] Copied profile: {Path(profile_rel).name}")
 
             # ── Deploy lore/knowledge files to an add-on workspace ──

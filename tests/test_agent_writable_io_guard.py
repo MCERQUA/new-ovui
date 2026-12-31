@@ -46,9 +46,6 @@ ALLOWLIST = {
     'app/main.py::_open_trusted_catalog::open':
         'only ever given _GAME_CATALOG_PATH (/app/runtime/game-catalog.json, a host bind '
         'mount); the uploads fallback in the caller goes through Anchored',
-    'app/plugins/plugins.py::load_plugins::shutil.copy2':
-        'copies a plugin-shipped profile into /app/runtime/profiles (the server\'s own mount, '
-        'not agent-writable); src is in the plugin dir',
     # ── review 3 of PR #597 (wider engine: plugins/, providers, aliases, request paths,
     #    unlink/remove/link, archive/db openers, Anchored laundering, dynamic calls) ──
     'plugins/booking/routes/booking.py::_root_fd::os.open':
