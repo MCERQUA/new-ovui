@@ -62,6 +62,12 @@ _DR_SPEC = importlib.util.spec_from_file_location("plugin_jamflow_day_reflection
 _DR_MOD = importlib.util.module_from_spec(_DR_SPEC)
 _DR_SPEC.loader.exec_module(_DR_MOD)
 
+_LAYOUT_SPEC = importlib.util.spec_from_file_location(
+    "plugin_jamflow_layouts", str(Path(__file__).resolve().parent / "layouts.py")
+)
+_layouts = importlib.util.module_from_spec(_LAYOUT_SPEC)
+_LAYOUT_SPEC.loader.exec_module(_layouts)
+
 NOTIFY_PER_DAY = 3
 NOT_BACKED_UP = frozenset({".server-keys", ".server-private", "__pycache__"})
 BACKUPS_KEPT = 7
@@ -1169,25 +1175,84 @@ class JamFlowBoard:
         return {"positions": {}, "locked": True, "saved": None}
 
     def save_layout(self, positions: dict[str, Any]) -> dict[str, Any]:
-        cur = self.get_layout()
-        clean: dict[str, dict[str, float]] = {}
-        for k, v in (positions or {}).items():
-            if isinstance(k, str) and isinstance(v, dict) and "x" in v and "y" in v:
-                try:
-                    clean[k] = {"x": float(v["x"]), "y": float(v["y"])}
-                except (TypeError, ValueError):
-                    continue
-        cur["positions"] = clean
-        cur["saved"] = _utc_now()
-        _atomic_write_json(self.layout_file, cur)
-        return cur
+        with self._lock:
+            cur = self.get_layout()
+            if not all(map(_layouts.valid_position, positions.values())):
+                raise ValueError("Invalid card coordinates")
+            cur["positions"] = positions
+            cur["saved"] = _utc_now()
+            _atomic_write_json(self.layout_file, cur)
+            return cur
 
     def set_lock(self, locked: bool) -> dict[str, Any]:
-        cur = self.get_layout()
-        cur["locked"] = bool(locked)
-        cur["saved"] = _utc_now()
-        _atomic_write_json(self.layout_file, cur)
-        return {"locked": cur["locked"], "saved": cur["saved"]}
+        with self._lock:
+            cur = self.get_layout()
+            cur["locked"] = bool(locked)
+            cur["saved"] = _utc_now()
+            _atomic_write_json(self.layout_file, cur)
+            return {"locked": cur["locked"], "saved": cur["saved"]}
+
+    def _generated(self, view, graph, mine, *, reset=False, cards=None):
+        # Each generated view keeps its own arrangement across Mine edits and restarts.
+        if view not in _layouts.VIEWS:
+            raise ValueError("Unknown view")
+        path = self.state_dir / f"layout-{view}.json"
+        saved = {}
+        if not reset and path.is_file():
+            saved = json.loads(path.read_text(encoding="utf-8"))
+        ids = {n["id"] for n in graph["nodes"]}
+        if not isinstance(saved, dict) or not isinstance(saved.get("moves", {}), dict):
+            raise ValueError("Unreadable layout")
+        moves = {i: p for i, p in saved.get("moves", {}).items() if i in ids}
+        if not all(map(_layouts.valid_position, moves.values())):
+            raise ValueError("Invalid saved moves")
+        made = saved.get("made")
+        rebuild = (not isinstance(made, dict) or not isinstance(made.get("positions"), dict)
+                   or set(made["positions"]) != ids or not isinstance(made.get("titles"), list)
+                   or not all(map(_layouts.valid_position, made["positions"].values())))
+        if rebuild:
+            made = _layouts.generate(view, graph, mine)
+        if cards:
+            moves.update(cards)
+        if rebuild or cards:
+            made["positions"].update(moves)
+            _atomic_write_json(path, {"made": made, "moves": moves})
+        return made
+
+    def watch_layouts(self):
+        with self._lock:
+            mine = self.get_layout()
+            graph = self.build_graph()
+            made, errors = {}, {}
+            for view in _layouts.VIEWS:
+                try:
+                    made[view] = self._generated(view, graph, mine["positions"])
+                except (OSError, ValueError):
+                    logger.exception("Cannot read Watch layout %s", view)
+                    errors[view] = "Layout unavailable"
+            return {**mine, "views": ["mine", *_layouts.VIEWS], "made": made, "error": errors}
+
+    def edit_view(self, view, data):
+        with self._lock:
+            mine = self.get_layout()
+            if mine["locked"]:
+                return {"error": "Layout locked"}, 423
+            if view == "mine":
+                return self.save_layout({}), 200
+            graph = self.build_graph()
+            if set(data) == {"view", "reset"} and data["reset"] is True:
+                made = self._generated(view, graph, mine["positions"], reset=True)
+                return {"view": view, "reset": True, "made": made}, 200
+            cards = data.get("cards")
+            ids = {n["id"] for n in graph["nodes"]}
+            if (set(data) != {"view", "cards"} or not isinstance(cards, dict) or not cards
+                    or not ids.issuperset(cards) or not all(map(_layouts.valid_position, cards.values()))):
+                return {"error": "Expected known cards with finite coordinates or reset"}, 400
+            try:
+                self._generated(view, graph, mine["positions"], cards=cards)
+            except (OSError, ValueError):
+                return {"error": "Cannot save layout"}, 503
+            return {"view": view, "saved": len(cards)}, 200
 
     def snapshot(self) -> dict[str, Any]:
         core_st, core_ns = self._eval_core()
