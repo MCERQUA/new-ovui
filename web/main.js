@@ -7,16 +7,13 @@
  * Loaded by thin-shell index.html via: <script type="module" src="web/main.js">
  */
 import { inject } from './ui/AppShell.js';
-import { enableMusicPanelDrag } from '../plugins/music/web/music-panel-drag.js';
-import { createSongManager } from '../plugins/music/web/SongManager.js';
+import { enableMusicPanelDrag, createSongManager, connectAiradio, SongJobs } from './core/musicAddon.js';
 import { initUpdateChecker } from './ui/UpdateBanner.js';
-import { connectAiradio } from '../plugins/music/web/airadio-bridge.js';
 import { safeRedirectTarget } from './core/safeRedirect.js?v=2';
 import { postToCanvasPage, isFromOwnPage, watchOutsidePages } from './core/canvasFrame.js';
 import { PushChannel, PushWakeGuard, makeProactiveDeduper } from './core/pushChannel.js?v=2';
 import { runAppControl } from './core/appControl.js';
 import { character, runCharacterTags, CHARACTER_TAGS } from './core/characterMoves.js';
-import { SongJobs } from '../plugins/music/web/songJobs.js';
 import { isOwnVoice } from './core/ownVoice.js';
 import './core/uploadsMediaRecover.js';   // classic script: defines globalThis.ovuInstallUploadsMediaRecover
 

@@ -1600,7 +1600,8 @@ def get_container_status(plugin_id: str) -> Optional[dict]:
 # plugin's Python source, its example character profiles and its lore transcripts (measured on
 # two accounts). Now only the face assets are public: the files a `faces[]` entry names
 # (script / css / preview) plus static-asset files inside the folders those files live in,
-# never the plugin root itself. Everything else answers the owner gate every other private
+# never the plugin root itself, plus static-asset files in the add-on's `web/` folder: that is browser
+# code by definition, and web/main.js imports from it before sign-in. Everything else answers the owner gate every other private
 # read uses (app/pages/canvas.py::_private_canvas_api_denied: CANVAS_REQUIRE_AUTH off -> open; else
 # the tenant agent key or a verified Clerk session). Files are opened no-follow beneath the
 # plugin dir (app/files/safe_open.py::send_file_beneath).
@@ -1643,6 +1644,8 @@ def face_public_paths(faces) -> tuple:
 def is_public_face_asset(rel: str, files, folders) -> bool:
     if rel in files:
         return True
+    if rel.startswith("web/"):
+        return Path(rel).suffix.lower() in _FACE_FOLDER_EXTS
     if "/" not in rel:
         return False
     folder = rel.rsplit("/", 1)[0]
@@ -1872,12 +1875,12 @@ def _load_plugins_locked(app, sock=None, include_bundled: bool = False):
                         except Exception as e:
                             logger.warning(f"[Plugin:{plugin_id}] Manifest registration failed: {e}")
 
-            # ── Serve face scripts + CSS as static assets under /plugins/<id>/ ──
+            # ── Serve face scripts + CSS and the web/ folder as static assets under /plugins/<id>/ ──
             faces = manifest.get("faces", [])
-            if faces:
+            if faces or (plugin_dir / "web").is_dir():
                 app.register_blueprint(plugin_static_blueprint(plugin_id, plugin_dir, faces))
                 logger.info(f"[Plugin:{plugin_id}] Static assets at /plugins/{plugin_id}/ "
-                            f"(face assets public, rest of the plugin dir owner-only)")
+                            f"(face assets and web/ public, rest of the plugin dir owner-only)")
 
             # ── Copy example profiles (only if they don't exist yet) ──
             profiles_dir = Path("/app/runtime/profiles")
