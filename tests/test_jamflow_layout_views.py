@@ -105,9 +105,16 @@ def test_graph_growth_and_damaged_view_are_isolated(tmp_path, monkeypatch):
     cards = {"core:app": {"x": -320, "y": 80}}
     url = URL + "?view=flow"
     assert client.put(url, json={"view": "flow", "cards": cards}).status_code == 200
+    before = client.get(URL).get_json()["made"]
     graph["nodes"].append({"id": "helper:new", "zone": "helpers", "x": 0, "y": 0})
     made = client.get(URL).get_json()["made"]
-    assert all("helper:new" in v["positions"] for v in made.values())
+    for name, view in made.items():
+        assert before[name]["positions"].items() <= view["positions"].items()
+        new = view["positions"]["helper:new"]
+        assert any("helper:new" in t["ids"] for t in view["titles"] if t["id"] == "helpers")
+        for old in before[name]["positions"].values():
+            assert abs(new["x"] - old["x"]) >= 190 or abs(new["y"] - old["y"]) >= 64
+    assert client.get(URL).get_json()["made"] == made
     assert made["flow"]["positions"]["core:app"] == cards["core:app"]
     path = board.state_dir / "layout-flow.json"
     path.write_text("{", encoding="utf-8")

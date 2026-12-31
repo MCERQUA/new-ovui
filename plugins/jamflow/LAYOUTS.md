@@ -12,5 +12,7 @@ only the open view. A shared link with `?view=flow` selects Flow on entry.
 
 The add-on stores Mine and the lock state in `runtime/jamflow/layout.json`.
 Generated layouts live alongside it in `layout-tidy.json` and
-`layout-flow.json`. When helpers appear or disappear, the add-on rebuilds
-both views and retains manual moves for cards still on the map.
+`layout-flow.json`. New helpers fill free slots under the existing heading
+without moving other cards. Removing a helper rebuilds both views and
+preserves manual moves for the remaining cards. The lock also protects
+Mine from a save sent by a tab that still thinks the map is unlocked.
