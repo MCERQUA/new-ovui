@@ -1,0 +1,3 @@
+# Test environment only. Authlib is BSD-3-Clause (https://pypi.org/project/Authlib/1.10.0/).
+Authlib==1.10.0
+requests==2.34.2

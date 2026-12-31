@@ -73,9 +73,15 @@ Both relay env vars must be identical on every instance, because they are read w
 
 The plus menu of the chat always has the Connectors part. Under **Logins and keys** it lists what the owner types in themselves (the same entries as Connections in `/admin`, without model and voice keys or keys the platform provides). A row opens a form; the values go to `PUT /api/vault/credentials/<id>` and saved values are not shown again. A saved entry reads "Saved", never "Connected"; an entry nothing reads says so. Where there is nothing to list, the part says that nothing can be connected yet.
 
-The connectors menu has one field at "Add a connector", **Search 360 apps** (also "Find an app" under "See all"). It searches `app/config/app-directory.json` by name, other common names and purpose, forgiving a typo, 8 rows at a time. The file is loaded only when the search is opened (`GET /api/vault/apps`). It shows where the owner could create a connector.
+Under **Add a connector**, choose **Browse connectors**. The first visit loads
+`app/config/app-directory.json` through `GET /api/vault/apps`. Search checks names,
+aliases and purposes across the full directory and allows for typos. Choose a category
+and an availability filter to narrow the results. Each page shows up to 24 cards.
 
-Each app has one state. None of them says "connected": for an app that already has a row in the list, the search only offers to open that row.
+**Ready to connect** includes **Needs a key** and **Sign in**. Sign-in requires a configured
+provider. Only an existing account reported as connected can show **Connected**.
+Other entries show **Not available yet**. Open a card to see its details or request help.
+The directory states below describe the detail view when there is no existing connector.
 
 | `state` | Shown as | What can be pressed |
 |---|---|---|
@@ -105,3 +111,25 @@ Files: `app/pages/app_directory.py`, `app/pages/app_directory_routes.py`, `web/u
 A saved entry has **Remove** (also on its row in `/admin`), which asks first and calls `DELETE /api/vault/credentials/<id>`. It takes the value out of the vault and out of `.env` / `.openclaw.env`, puts back what the file said before the first save, and restarts what a save restarts. Only a line that still holds what was saved is touched; keys the platform set and sign-ins (they have Disconnect) are refused. `removed: false` means something may still hold the value: an add-on, a settings folder the app cannot reach, or a file that could not be written (then the entry stays, to try again). Entries saved before this existed have no note of what stood in the file before, so their line is taken out without putting anything back.
 
 Where the app cannot reach an env file (a hosted container sees only the vault) the vault keeps `not_removed`: `{<id>: {<consumer>: {since, told, names: {<ENV_NAME>: {sha, older?, before?}}}}}`. `sha`/`older` are SHA-256 fingerprints of what was saved, never a value; `before` is what the file said before the first save, only when known, and can itself be a secret, kept with the same protection as other vault values. The host is asked with `POST /key-not-removed/<tenant>` (id and consumer names only) and, after measuring that the running container no longer has the value, calls `services.vault.mark_removed`. Saving the login again takes the mark back.
+
+## Connector icons
+
+The directory and connector menu share a local icon renderer. Each tile shows a known mark or the first
+letter or number in the display name. A mark identifies an app, regardless of whether its account is connected.
+
+The additional symbols in `web/static/connector-icons.svg` are paths from
+[Font Awesome Free 7.1.0](https://github.com/FortAwesome/Font-Awesome/tree/7.1.0/svgs/brands)
+by Fonticons, Inc. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The sprite groups the
+original paths under directory IDs, with colors supplied by the menu.
+Brand rights remain with the respective owners. To add a mark, check the provider and its brand guidance,
+add the path under the directory ID and register its color in `DIRECTORY_MARKS` in `ConnectorsMenu.js`.
+Keep the default initial if the match or permission is uncertain.
+Run `node tests/js/connectors-plus-menu.test.js` to check coverage.
+
+## Housecall Pro offline replay
+
+Run `python3 -m pytest -q tests/test_housecall_replay.py` to replay synthetic
+Get Jobs pages. The reader in `app/connect/housecall_replay.py` lists scheduled
+and in-progress visits by local start date. It checks company and page coverage
+and returns only job ID, start time with offset and status. It makes no network
+requests. Live account access and directory readiness remain unchanged.
