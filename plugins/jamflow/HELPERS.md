@@ -31,6 +31,7 @@ requirements or a failed run. A schedule can be on while Reflection waits for a 
 |---|---|---|
 | Backup of the workspace | the storage folder | awake |
 | Knowledge check (old pages, dead links, facts without a source) | nothing, no model | awake |
+| Knowledge daily check (writes knowledge/to-do.md) | nothing, no model | asleep |
 | Reminders and promises | nothing | asleep |
 | Reflection of the day | a model and the timezone in day-reflection.json | asleep |
 | Learning from corrections | a model | not built yet |

@@ -62,6 +62,10 @@ _DR_SPEC = importlib.util.spec_from_file_location("plugin_jamflow_day_reflection
 _DR_MOD = importlib.util.module_from_spec(_DR_SPEC)
 _DR_SPEC.loader.exec_module(_DR_MOD)
 
+_KC_SPEC = importlib.util.spec_from_file_location("plugin_jamflow_knowledge_check", str(Path(__file__).resolve().parent / "knowledge_check.py"))
+_KC_MOD = importlib.util.module_from_spec(_KC_SPEC)
+_KC_SPEC.loader.exec_module(_KC_MOD)
+
 _LAYOUT_SPEC = importlib.util.spec_from_file_location(
     "plugin_jamflow_layouts", str(Path(__file__).resolve().parent / "layouts.py")
 )
@@ -252,6 +256,18 @@ BUILTIN_HELPERS: list[dict[str, Any]] = [
         "default_awake": False,
     },
     {
+        "id": "knowledge-daily-check",
+        "name": "Knowledge daily check",
+        "what": "Once a day reads workspace/knowledge and writes knowledge/to-do.md with stale pages, dead links, index gaps, missing sources, duplicate about lines, big pages and the startup budget.",
+        "needs": [],
+        "when": "daily or by hand",
+        "every_s": 86400,
+        "model": "none",
+        "limits": {"runs_per_day": 4, "max_s": 60},
+        "writes": "runtime/jamflow/helper-runs.jsonl, workspace/knowledge/to-do.md, runtime/jamflow/knowledge-check-state.json",
+        "default_awake": False,
+    },
+    {
         "id": "day-reflection",
         "name": "Reflection of the day",
         "what": "After the local day ends, a tool-free model returns a reflection. JamFlow appends it to notes/YYYY/MM-DD.md and saves sourced facts in knowledge/pages.",
@@ -408,6 +424,7 @@ class JamFlowBoard:
             "workspace-backup": self._run_workspace_backup,
             "knowledge-check": self._run_knowledge_check,
             "reminders": self._run_reminders,
+            "knowledge-daily-check": self._run_knowledge_daily_check,
             "day-reflection": self._run_day_reflection,
         }
 
@@ -1736,6 +1753,9 @@ class JamFlowBoard:
 
     def _run_reminders(self) -> tuple[bool, str]:
         return _REM_MOD.run(self._helper_context("reminders"))
+
+    def _run_knowledge_daily_check(self) -> tuple[bool, str]:
+        return _KC_MOD.run(self._helper_context("knowledge-daily-check"))
 
     def _run_day_reflection(self) -> tuple[bool, str]:
         return _DR_MOD.run(self._helper_context("day-reflection"))
