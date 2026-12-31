@@ -614,7 +614,7 @@
 ["/plugins/jamflow/api/watch/helper/<helper_id>/run", ["POST"], "jamflow.api_helper_run"],
 ["/plugins/jamflow/api/watch/helper/<helper_id>/toggle", ["POST"], "jamflow.api_helper_toggle"],
 ["/plugins/jamflow/api/watch/history/summary", ["GET"], "jamflow.api_watch_history_summary"],
-["/plugins/jamflow/api/watch/layout", ["GET", "PUT"], "jamflow.api_watch_layout"],
+["/plugins/jamflow/api/watch/layout", ["DELETE", "GET", "PUT"], "jamflow.api_watch_layout"],
 ["/plugins/jamflow/api/watch/layout/lock", ["GET", "POST"], "jamflow.api_watch_layout_lock"],
 ["/plugins/jamflow/api/watch/node/<path:node_id>", ["GET"], "jamflow.api_watch_node"],
 ["/plugins/jamflow/api/watch/node/<path:node_id>/doc", ["GET"], "jamflow.api_watch_node_doc"],
