@@ -1726,7 +1726,10 @@ const hotkeyAddonOn = addonOn(HOTKEY_ADDON);
 
             // -> {ok, title} once it plays, else {ok: false, why}. A failure is also shown on screen.
             async play(trackName) {
-                if (!musicOn) return { ok: false, why: 'music add-on is off' };
+                if (!musicOn) {
+                    this._tell('Music: music add-on is off');
+                    return { ok: false, why: 'music add-on is off' };
+                }
                 // Switching to library/generated — tear down any SC/BC external embed
                 // that may still be on-screen from a prior [SOUNDCLOUD:...] / [BANDCAMP:...]
                 this._clearExternalEmbed();
