@@ -209,7 +209,7 @@ export const FORMS = {
     fields: [
       { name: 'what', label: 'What do you want', type: 'textarea', required: true }
     ],
-    text: d => `Ads request from JamDash: ${d.what}`
+    text: d => `Ads request from Dashboard: ${d.what}`
   },
   report: {
     title: 'Ask for a report', special: 'ask', view: 'found.reports', submit: 'Send',

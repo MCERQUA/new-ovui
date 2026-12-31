@@ -287,7 +287,7 @@ export async function tax({ api } = {}) {
   const live = Boolean(api && api.isLive);
   const head = pageHead({ eyebrow: 'Finances', title: 'Tax & compliance',
     sub: 'Recorded sales tax totals and filing deadline reminders.' });
-  const trackingBanner = note('Tracking only — JamDash summarizes your recorded tax totals and filing reminders, and never files or pays anything on its own.');
+  const trackingBanner = note('Tracking only — Dashboard summarizes your recorded tax totals and filing reminders, and never files or pays anything on its own.');
   if (!live) {
     return `
     ${head}

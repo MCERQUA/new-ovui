@@ -9,7 +9,7 @@
 <script>(function(){try{var a=document.documentElement.getAttribute('data-theme');var d=a?a==='dark':window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',d?'#0a0a0c':'#f6f1ea');var q=new URLSearchParams(location.search).get('embed');var f=false;try{f=window.self!==window.top;}catch(_){f=true;}if(q==='1'||q==='true'||f)document.documentElement.setAttribute('data-embed','1');}catch(_){}})();</script>
 <!-- Fade between separately loaded dashboard pages; ignored where unknown. Inline: Chrome did not honour it from app.css. -->
 <style>@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}</style>
-<title>JamDash — your business, one place</title>
+<title>Dashboard — your business, one place</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Epilogue:wght@600;700;800&display=swap" rel="stylesheet">
@@ -27,7 +27,7 @@
     <div class="rail__brand">
       <div class="rail__mark"><img src="assets/img/jambot-mark.jpg" alt="Jam-Bot" width="38" height="38"></div>
       <div>
-        <div class="rail__name">JamDash</div>
+        <div class="rail__name">Dashboard</div>
         <div class="rail__sub" id="railTenant">&nbsp;</div>
       </div>
     </div>
@@ -43,9 +43,9 @@
   <!-- ===== topbar ===== -->
   <header class="topbar">
     <button type="button" class="iconbtn" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="rail"><span class="material-symbols-outlined">menu</span></button>
-    <a class="topbar__brand" id="topbarBrand" href="#/home" aria-label="JamDash Home">
+    <a class="topbar__brand" id="topbarBrand" href="#/home" aria-label="Dashboard Home">
       <img class="topbar__logo" src="assets/img/jambot-mark.jpg" alt="Jam-Bot" width="28" height="28">
-      <span class="topbar__brand-name">JamDash</span>
+      <span class="topbar__brand-name">Dashboard</span>
     </a>
     <nav class="topbar__crumbs" id="topbarBreadcrumbs" aria-label="Breadcrumb"></nav>
     <div class="topbar__search" id="topbarSearchTrigger">
@@ -70,7 +70,7 @@
   </header>
 
   <!-- ===== compact embedded header (shown ONLY when ?embed=1 or inside an iframe) ===== -->
-  <header class="embedbar" id="embedBar" aria-label="JamDash">
+  <header class="embedbar" id="embedBar" aria-label="Dashboard">
     <div class="embedbar__left">
       <span class="embedbar__mark"><img class="embedbar__logo" src="assets/img/jambot-mark.jpg" alt="Jam-Bot" width="28" height="28"></span>
       <span class="embedbar__title" id="embedTitle">Home</span>

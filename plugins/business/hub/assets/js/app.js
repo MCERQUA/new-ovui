@@ -446,7 +446,7 @@ document.addEventListener('click', async e => {
     if (msg) msg.textContent = 'Sending request to your assistant…';
     let r = await api.requestConnect(id);
     if (!r.ok && r.status === 404) {
-      r = await api.sendHubAsk(`Please help me connect ${title} in my JamDash.`, 'account.platforms');
+      r = await api.sendHubAsk(`Please help me connect ${title} in my Dashboard.`, 'account.platforms');
     }
     reqBtn.disabled = false;
     if (msg) msg.textContent = r.ok
@@ -1874,7 +1874,7 @@ async function liveShell() {
   const prof = await api.get('business.profile');
   const label = prof.ok && prof.data.name ? prof.data.name : api.tenant();
   sayBusiness(label, (prof.ok && prof.data.initials) || label.slice(0, 2).toUpperCase());
-  document.title = `${label} — JamDash`;
+  document.title = `${label} — Dashboard`;
 }
 
 /* the menu again, once something it shows has arrived; before the first page there is no menu to redraw */

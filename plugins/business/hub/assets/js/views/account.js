@@ -28,7 +28,7 @@ export async function business() {
     <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
       <div>
         <div style="font-weight:600;color:var(--primary);font-size:14.5px">Theme</div>
-        <div style="font-size:13px;color:var(--outline);margin-top:2px">Follow your device setting, or lock JamDash to Light or Dark mode.</div>
+        <div style="font-size:13px;color:var(--outline);margin-top:2px">Follow your device setting, or lock Dashboard to Light or Dark mode.</div>
       </div>
       ${themePicker(getTheme())}
     </div>` })}
