@@ -53,13 +53,25 @@ def client(tmp_path, monkeypatch):
     (folder / "web" / "deep" / "b.css").write_text("b{}")
     (folder / "web" / "notes.json").write_text('{"k": "private-json"}')
     (folder / "routes" / "a.py").write_text("# private-source")
+    music = tmp_path / "plugins" / "music"
+    (music / "web").mkdir(parents=True)
+    (music / "web" / "a.js").write_text("export const m = 1;")
+    (music / "plugin.json").write_text(json.dumps({"id": "music", "name": "Music"}))
+    plain = tmp_path / "plugins" / "plain"
+    plain.mkdir()
+    (plain / "plugin.json").write_text(json.dumps({"id": "plain", "name": "Plain"}))
     monkeypatch.setattr(plugins, "PLUGIN_DIR", tmp_path / "plugins")
     monkeypatch.setattr(plugins, "_registry", {})
+    monkeypatch.setattr(plugins, "_disabled_plugins", set())
+    monkeypatch.setattr(plugins, "_disabled_saved", {})
     monkeypatch.setattr(canvas, "CANVAS_REQUIRE_AUTH", True)
     monkeypatch.delenv("AGENT_API_KEY", raising=False)
     monkeypatch.setattr(auth, "get_token_from_request", lambda: None)
     from app.factory import create_app
     app, _ = create_app(config_override={"TESTING": True})
+    from app.plugins.plugins_routes import plugins_bp
+    if "plugins" not in app.blueprints:
+        app.register_blueprint(plugins_bp)
     plugins.load_plugins(app)
     return app.test_client()
 
@@ -74,6 +86,22 @@ def test_browser_files_of_an_addon_without_a_face_are_served_before_sign_in(clie
 def test_the_rest_of_the_addon_stays_private(client, rel):
     answer = client.get("/plugins/no-face/" + rel)
     assert answer.status_code in (401, 404) and b"private" not in answer.data and b"No face" not in answer.data
+
+
+def test_music_is_in_the_web_list_only_while_its_addon_is_on(client):
+    import app.plugins.plugins as plugins
+    app = client.application
+    on = client.get("/api/plugins/assets").get_json()
+    assert "music" in on["web"]
+    assert "no-face" in on["web"]
+    assert "plain" not in on["web"] and "plain" in on["active"]
+    plugins.disable_plugin(app, "music")
+    off = client.get("/api/plugins/assets").get_json()
+    assert "music" not in off["web"]
+    assert "music" not in off["active"]
+    assert "no-face" in off["web"]
+    plugins.enable_plugin(app, "music")
+    assert "music" in client.get("/api/plugins/assets").get_json()["web"]
 
 
 def test_menu_groups_name_no_page_of_an_addon_that_is_off(monkeypatch):

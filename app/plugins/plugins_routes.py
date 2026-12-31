@@ -15,6 +15,7 @@ import logging
 import os
 import signal
 import threading
+from pathlib import Path
 from flask import Blueprint, current_app, has_app_context, jsonify, request
 
 from app.plugins.plugins import (
@@ -96,15 +97,26 @@ def list_available():
 @plugins_bp.route("/api/plugins/assets", methods=["GET"])
 def plugin_assets():
     """
-    Return script and CSS URLs for installed face plugins.
-    Used by index.html to dynamically inject plugin scripts.
+    Return script and CSS URLs for installed face plugins, the active add-ons that have browser files
+    (a web/ folder), and all active add-on ids. Used by index.html before sign-in, and by the page to
+    know which add-ons may be asked for their own files and routes.
     """
     scripts = []
     styles = []
+    web = []
+    active = []
     for p in get_installed_plugins():
         pid = p.get("id")
-        if p.get("_status", "active") != "active" or not is_plugin_active(pid):
+        if not pid or p.get("_status", "active") != "active" or not is_plugin_active(pid):
             continue
+        active.append(pid)
+        folder = p.get("_path")
+        if folder:
+            try:
+                if (Path(folder) / "web").is_dir():
+                    web.append(pid)
+            except OSError:
+                pass
         for face in p.get("faces", []):
             script = face.get("script")
             if script:
@@ -112,7 +124,7 @@ def plugin_assets():
             css = face.get("css")
             if css:
                 styles.append(f"/plugins/{pid}/{css}")
-    return jsonify({"scripts": scripts, "styles": styles})
+    return jsonify({"scripts": scripts, "styles": styles, "web": web, "active": active})
 
 
 def _schedule_restart(delay=2):
