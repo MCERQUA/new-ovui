@@ -1,9 +1,7 @@
 # Choosing a connector package
 
-**Evaluate Authlib first for new provider sign-ins.** Its Flask client fits the existing Python
-server and lets the operator keep tokens in the [local vault](../features/one-click-connectors.md).
-Each provider still needs an app registration, scopes, API calls and tests. If maintaining those
-integrations becomes the main expense, compare the same providers against Nango before adding a service.
+**Use Authlib for OAuth sign-ins.** Its Python client runs inside the existing Flask server.
+The vault keeps each account's tokens locally and handles renewal without another service.
 
 OpenVoiceUI already exposes tools through an [internal Model Context Protocol (MCP) endpoint](../../app/connect/mcp_connectors.py).
 MCP standardizes how an agent finds and calls tools. Each tool still needs permission to use the
@@ -27,7 +25,22 @@ Choose the MCP SDK if the task is to call an external MCP server. Consider Activ
 need to build multistep workflows themselves. For managed sign-in, check who holds tokens and
 whether the license permits the proposed deployment before adopting a hosted service.
 
-For a first Authlib trial, use one read-only calendar connection and two test accounts. Check
-consent, token renewal, a denied request, account isolation and revocation. Keep the directory
-entry unavailable until the supported action works and disconnect stops access. This comparison
-adds no dependency or service.
+## Enable Authlib for connectors
+
+Install the updated `requirements.txt` or rebuild the app image. Set `CONNECTORS_AUTHLIB=1`
+in the server environment and restart the app. Only the exact value `1` enables the switch.
+To return to the original client, set it to `0` and restart. The vault format stays the same.
+
+The built-in GitHub connector uses Authlib for the authorization URL, code exchange and
+token refresh. The operator still needs to [register the provider](../features/one-click-connectors.md).
+State checks, relay handling, account policy, storage and disconnect stay with the app.
+Each request uses a new session. A failed exchange ends the attempt.
+
+An operator-supplied `google_calendar` entry also qualifies if it uses provider `google`
+and only `https://www.googleapis.com/auth/calendar.events.readonly`. Both profiles require
+PKCE and form-based client authentication. Other profiles use the original client.
+This switch adds no directory listing, permissions or Calendar actions.
+
+Run `python3 -m pytest -q tests/test_connector_authlib.py` to check both clients through the
+vault routes with simulated responses. The [offline trial](../../tests/calendar_trial/README.md)
+also checks event reads and revocation. Neither check requires a live account.

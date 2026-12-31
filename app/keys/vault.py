@@ -28,6 +28,7 @@ from typing import Any, Optional
 import requests
 
 from app.admin import host_broker
+from app.connect import authlib_oauth
 from app.config.restart_services import read_restart_services
 
 logger = logging.getLogger(__name__)
@@ -2835,6 +2836,9 @@ def build_oauth_url(cred_id: str, username: str, domain: str) -> Optional[str]:
             'd': domain,
         })
 
+    if authlib_oauth.enabled(cred_id, oauth_cfg):
+        return authlib_oauth.authorization_url(oauth_cfg, app_creds, state_val, code_verifier)
+
     params = {
         'client_id': app_creds['client_id'],
         'redirect_uri': app_creds['redirect_uri'],
@@ -2856,7 +2860,7 @@ def build_oauth_url(cred_id: str, username: str, domain: str) -> Optional[str]:
     return oauth_cfg['auth_url'] + '?' + urllib.parse.urlencode(params)
 
 
-def _token_request(oauth_cfg: dict, app_creds: dict, data: dict) -> dict:
+def _token_request(cred_id: str, oauth_cfg: dict, app_creds: dict, data: dict) -> dict:
     """POST to the provider's token endpoint. Returns the parsed token dict,
     or {'error': ...}.
 
@@ -2866,6 +2870,9 @@ def _token_request(oauth_cfg: dict, app_creds: dict, data: dict) -> dict:
     Netlify). Accept: application/json because GitHub answers form-encoded
     without it. GitHub also reports a bad code as 200 + {"error": ...}.
     """
+    if authlib_oauth.enabled(cred_id, oauth_cfg):
+        return authlib_oauth.token_request(oauth_cfg, app_creds, data)
+
     data = dict(data)
     kwargs = {'headers': {'Accept': 'application/json'}, 'timeout': 15}
     if oauth_cfg.get('token_auth') == 'basic':
@@ -2934,7 +2941,7 @@ def exchange_oauth_code(cred_id: str, code: str, username: str,
     }
     if code_verifier:
         data['code_verifier'] = code_verifier
-    token_data = _token_request(oauth_cfg, app_creds, data)
+    token_data = _token_request(cred_id, oauth_cfg, app_creds, data)
     if token_data.get('error') and not token_data.get('access_token'):
         return {'ok': False, 'error': token_data['error']}
 
@@ -3122,7 +3129,7 @@ def _refresh_oauth_token(cred_id: str, refresh_token: str) -> Optional[dict]:
     if not app_creds:
         return None
 
-    data = _token_request(oauth_cfg, app_creds, {
+    data = _token_request(cred_id, oauth_cfg, app_creds, {
         'refresh_token': refresh_token,
         'grant_type': 'refresh_token',
     })

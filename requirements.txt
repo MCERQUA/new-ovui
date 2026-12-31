@@ -8,6 +8,7 @@ flask-sock==1.0.0
 # WebSocket & HTTP
 websockets==17.4
 requests==2.34.2
+Authlib==1.10.0               # Opt-in connector OAuth client
 PySocks==1.7.1                 # SOCKS5 proxy support for requests (residential IP routing)
 # httpx is imported directly by several providers (tts_providers/{hume,elevenlabs,resemble,
 # qwen3,qwen3_local}_provider.py, routes/story.py, providers/stt/grok_provider.py). It was
