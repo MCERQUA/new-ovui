@@ -6,7 +6,7 @@ import { FORMS } from '../../plugins/business/hub/assets/js/create.js';
 import { createRecord } from '../../plugins/business/hub/assets/js/api.js';
 
 // 1. every create:'<kind>' used in any view has a form (a button for a kind with no form would be dead)
-const dir = new URL('../../hub/assets/js/views/', import.meta.url);
+const dir = new URL('../../plugins/business/hub/assets/js/views/', import.meta.url);
 const used = new Set();
 for (const f of readdirSync(dir)) {
   for (const m of readFileSync(new URL(f, dir), 'utf8').matchAll(/create:\s*'([a-z_]+)'/g)) used.add(m[1]);
