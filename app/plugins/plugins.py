@@ -100,6 +100,9 @@ _hook_owners: Dict[str, str] = {}
 _disabled_plugins: set = set()
 _disabled_saved: Dict[str, dict] = {}
 _failed_plugins: Dict[str, dict] = {}
+_DISABLED_STORE_FILENAME = "disabled-plugins.json"
+_disabled_store_error: Optional[str] = None
+_disabled_store_aside: Optional[str] = None
 _plugin_pages: Dict[str, set] = {}
 _loaded_modules: Dict[str, object] = {}
 _hooks_bootstrapped: bool = False
@@ -702,6 +705,123 @@ def _switch_off_plugin_runtime(app, plugin_id: str) -> dict:
     return saved
 
 
+class DisabledPluginsWriteError(RuntimeError):
+    """The switched-off plugin list could not be saved; running state was not changed."""
+
+
+def disabled_plugins_file() -> Path:
+    """Path of the one small JSON file that keeps the switched-off plugin list.
+
+    It lives in the same durable data folder as the other settings files
+    (the folder that holds usage.db / OVUI_DB_PATH).
+    """
+    from app.files import paths
+    return Path(paths.DB_PATH).parent / _DISABLED_STORE_FILENAME
+
+
+def get_disabled_plugins_error() -> Optional[str]:
+    """Why the switched-off plugin list could not be read, or None if it was fine."""
+    return _disabled_store_error
+
+
+def _read_disabled_plugins() -> set:
+    """Read the switched-off plugin list before plugins load.
+
+    A missing file means no plugin is switched off. Any read or format problem
+    is logged and kept in _disabled_store_error so the API can say so; it is
+    never silently treated as "all on".
+    """
+    global _disabled_store_error, _disabled_store_aside
+    path = disabled_plugins_file()
+    _disabled_store_error = None
+    _disabled_store_aside = None
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return set()
+    except Exception as exc:
+        _disabled_store_error = f"cannot read {path}: {type(exc).__name__}: {exc}"
+        logger.warning(
+            "Plugin system: %s; no plugin is treated as switched off",
+            _disabled_store_error,
+        )
+        return set()
+    try:
+        data = json.loads(raw)
+    except Exception as exc:
+        _disabled_store_error = f"cannot read {path}: invalid JSON ({exc})"
+        logger.warning(
+            "Plugin system: %s; no plugin is treated as switched off",
+            _disabled_store_error,
+        )
+        return set()
+    if not isinstance(data, list):
+        _disabled_store_error = (
+            f"cannot read {path}: expected a JSON list of plugin ids"
+        )
+        logger.warning(
+            "Plugin system: %s; no plugin is treated as switched off",
+            _disabled_store_error,
+        )
+        return set()
+    valid = {item for item in data if isinstance(item, str) and item}
+    bad = [item for item in data if not (isinstance(item, str) and item)]
+    if bad:
+        _disabled_store_error = (
+            f"cannot read {path}: expected a JSON list of plugin ids; "
+            f"kept {len(valid)} valid id(s), ignored {len(bad)} bad entry/entries"
+        )
+        logger.warning("Plugin system: %s", _disabled_store_error)
+    return valid
+
+
+def _move_unreadable_store_aside(path: Path) -> Path:
+    """Rename a damaged or unreadable list beside itself so a later write never overwrites it."""
+    aside = path.with_name(f"{path.name}.damaged")
+    n = 1
+    while aside.exists():
+        aside = path.with_name(f"{path.name}.damaged.{n}")
+        n += 1
+    path.rename(aside)
+    logger.warning(
+        "Plugin system: moved unreadable %s aside to %s before writing a new list",
+        path.name, aside.name,
+    )
+    return aside
+
+
+def _write_disabled_plugins(plugin_ids) -> None:
+    """Write the switched-off plugin list in one step: temp file beside it, then rename."""
+    global _disabled_store_error, _disabled_store_aside
+    path = disabled_plugins_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(sorted(plugin_ids), fh, indent=2)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.chmod(tmp_name, 0o644)
+        if _disabled_store_error and path.exists() and not _disabled_store_aside:
+            prior = _disabled_store_error
+            aside = _move_unreadable_store_aside(path)
+            _disabled_store_aside = aside.name
+            _disabled_store_error = (
+                f"{prior}; damaged list moved aside to {aside.name} (kept, not deleted)"
+            )
+        os.replace(tmp_name, path)
+    finally:
+        if os.path.exists(tmp_name):
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+    if not _disabled_store_aside:
+        _disabled_store_error = None
+
+
 def disable_plugin(app, plugin_id: str) -> Optional[dict]:
     """Switch a loaded plugin off in the running app: routes, hooks, pages, background work."""
     with _url_map_lock:
@@ -714,6 +834,13 @@ def _disable_plugin_locked(app, plugin_id: str) -> Optional[dict]:
         return None
     if plugin_id in _disabled_plugins:
         return manifest
+    new_ids = set(_disabled_plugins) | {plugin_id}
+    try:
+        _write_disabled_plugins(new_ids)
+    except Exception as exc:
+        raise DisabledPluginsWriteError(
+            f"could not save switched-off plugins: {type(exc).__name__}: {exc}"
+        ) from exc
     try:
         from app.talk.gateway_manager import gateway_manager
         gateway_manager.deactivate_plugin(plugin_id)
@@ -738,6 +865,13 @@ def _enable_plugin_locked(app, plugin_id: str) -> Optional[dict]:
         return None
     if plugin_id not in _disabled_plugins:
         return manifest
+    new_ids = set(_disabled_plugins) - {plugin_id}
+    try:
+        _write_disabled_plugins(new_ids)
+    except Exception as exc:
+        raise DisabledPluginsWriteError(
+            f"could not save switched-off plugins: {type(exc).__name__}: {exc}"
+        ) from exc
     saved = _disabled_saved.pop(plugin_id, {})
     _disabled_plugins.discard(plugin_id)
     manifest["_status"] = "active"
@@ -1435,6 +1569,19 @@ def uninstall_plugin(plugin_id: str) -> bool:
     if dest is None or not dest.is_dir():
         return False
 
+    # If this plugin is in the switched-off list, prune it BEFORE removing
+    # anything: a failed list write must leave the installed plugin untouched.
+    was_disabled = plugin_id in _disabled_plugins
+    if was_disabled:
+        remaining = set(_disabled_plugins) - {plugin_id}
+        try:
+            _write_disabled_plugins(remaining)
+        except Exception as exc:
+            raise DisabledPluginsWriteError(
+                f"could not save switched-off plugins after uninstalling {plugin_id}: "
+                f"{type(exc).__name__}: {exc}"
+            ) from exc
+
     # Run pre_uninstall lifecycle hook (container deprovisioning)
     manifest_path = dest / "plugin.json"
     if manifest_path.is_file():
@@ -1448,6 +1595,8 @@ def uninstall_plugin(plugin_id: str) -> bool:
 
     shutil.rmtree(str(dest))
     _registry.pop(plugin_id, None)
+    _disabled_plugins.discard(plugin_id)
+    _disabled_saved.pop(plugin_id, None)
     from app.connect.live_connections import forget_plugin
     forget_plugin(plugin_id)
     logger.info(f"Plugin uninstalled: {plugin_id}")
@@ -1701,7 +1850,9 @@ def _load_plugins_locked(app, sock=None, include_bundled: bool = False):
       - Builds the plugin registry
     """
     global _plugins_loaded_roots, _loaded_registry_id, _current_plugin_id
+    persisted_disabled = _read_disabled_plugins()
     _disabled_plugins.clear()
+    _disabled_plugins.update(persisted_disabled)
     _disabled_saved.clear()
     _failed_plugins.clear()
     _plugin_pages.clear()
@@ -1944,8 +2095,15 @@ def _load_plugins_locked(app, sock=None, include_bundled: bool = False):
                 for rule in loaded_rules:
                     disabled_eps.discard(rule.endpoint)
             _registry[plugin_id] = manifest
+            if plugin_id in persisted_disabled:
+                _disabled_saved[plugin_id] = _switch_off_plugin_runtime(app, plugin_id)
+                manifest["_status"] = "disabled"
+                logger.info(
+                    f"[Plugin:{plugin_id}] Loaded from the switched-off list (v{manifest.get('version', '?')})"
+                )
+            else:
+                logger.info(f"[Plugin:{plugin_id}] Loaded successfully (v{manifest.get('version', '?')})")
             count += 1
-            logger.info(f"[Plugin:{plugin_id}] Loaded successfully (v{manifest.get('version', '?')})")
 
         except Exception as e:
             message = f"{type(e).__name__}: {e}"
