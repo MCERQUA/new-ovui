@@ -12,6 +12,7 @@ from tests.test_biz_wave1b_social_brand import B, KEY_A, KEY_B, OWNER_A, OWNER_B
 CH = 'cmfakechannel000000000001'
 CH_IG = 'cmfakechannel000000000002'
 CH_OTHER = 'cmforeignchannel00000000009'
+CH_TT = 'cmfakechannel000000000003'
 
 
 def _iso(dt):
@@ -48,22 +49,25 @@ def _get_cal(client, days=10):
     return r.get_json()['postiz_items']
 
 
-def test_calendar_returns_own_facebook_items_only(tmp_path, monkeypatch):
+def test_calendar_returns_own_items_for_the_three_default_platforms_only(tmp_path, monkeypatch):
+    monkeypatch.delenv('SOC_CALENDAR_PLATFORMS', raising=False)
     app, c, db, _ = _make_app(tmp_path, monkeypatch, 'acme', OWNER_A, KEY_A)
     try:
         _channels(db, 'acme', [{'id': CH, 'platform': 'social', 'status': 'connected'},
-                               {'id': CH_IG, 'platform': 'instagram', 'status': 'connected'}])
+                               {'id': CH_IG, 'platform': 'instagram', 'status': 'connected'},
+                               {'id': CH_TT, 'platform': 'tiktok', 'status': 'connected'}])
         _calendar(db, 'acme', [
             _item(),                                        # own facebook: kept
-            _item(cid=CH_IG, platform='instagram', iid='p2'),  # own but not facebook: filtered
+            _item(cid=CH_IG, platform='instagram', iid='p2'),  # own instagram: kept
+            _item(cid=CH_TT, platform='tiktok', iid='p5'),  # own tiktok, not a default platform: filtered
             _item(cid=CH_OTHER, iid='p3'),                  # facebook but NOT this tenant's channel: dropped
             _item(days=900, iid='p4'),                      # outside the window: dropped
         ])
         pi = _get_cal(c)
         assert pi['state'] == 'connected'
-        assert pi['platforms'] == ['facebook']
-        assert [i['id'] for i in pi['items']] == ['p1']
-        it = pi['items'][0]
+        assert pi['platforms'] == ['facebook', 'instagram', 'google_business']
+        assert {i['id'] for i in pi['items']} == {'p1', 'p2'}
+        it = [i for i in pi['items'] if i['id'] == 'p1'][0]
         assert it['state'] == 'scheduled' and it['platform'] == 'facebook' and it['channel_id'] == CH
         assert it['preview'] == 'Winter special & more'     # tags stripped, entities decoded
         assert list(pi['days'].values())[0][0]['id'] == 'p1'
@@ -143,13 +147,17 @@ def test_garbage_slice_is_a_clean_answer_not_a_500(tmp_path, monkeypatch):
 
 
 def test_platform_setting_extends_the_filter(tmp_path, monkeypatch):
-    monkeypatch.setenv('SOC_CALENDAR_PLATFORMS', 'facebook,instagram')
+    monkeypatch.setenv('SOC_CALENDAR_PLATFORMS', 'facebook,instagram,tiktok')
     app, c, db, _ = _make_app(tmp_path, monkeypatch, 'acme', OWNER_A, KEY_A)
     try:
         _channels(db, 'acme', [{'id': CH, 'platform': 'facebook', 'status': 'connected'},
-                               {'id': CH_IG, 'platform': 'instagram', 'status': 'connected'}])
-        _calendar(db, 'acme', [_item(), _item(cid=CH_IG, platform='instagram', iid='p2')])
-        assert {i['id'] for i in _get_cal(c)['items']} == {'p1', 'p2'}
+                               {'id': CH_IG, 'platform': 'instagram', 'status': 'connected'},
+                               {'id': CH_TT, 'platform': 'tiktok', 'status': 'connected'}])
+        _calendar(db, 'acme', [_item(), _item(cid=CH_IG, platform='instagram', iid='p2'),
+                               _item(cid=CH_TT, platform='tiktok', iid='p5')])
+        pi = _get_cal(c)
+        assert pi['platforms'] == ['facebook', 'instagram', 'tiktok']
+        assert {i['id'] for i in pi['items']} == {'p1', 'p2', 'p5'}
     finally:
         _close_store(app)
 

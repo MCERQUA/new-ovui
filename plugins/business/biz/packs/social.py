@@ -108,7 +108,7 @@ VIEWS = ('needs_me', 'waiting', 'changes', 'approved', 'scheduled', 'published',
 VIEW_ALIASES = {'needs_you': 'needs_me'}
 SETTINGS_DEFAULT = {'approval_authority': 'owner_only', 'delegates': [], 'approvers': [], 'approvers_rule': 'any',
                     'after_approve': 'postiz_draft', 'meta_visibility': 'dev_mode',
-                    'platforms_enabled': ['facebook'], 'publisher_mode': 'off',   # real default = allowed_platforms()
+                    'platforms_enabled': ['facebook', 'instagram', 'google_business'], 'publisher_mode': 'off',   # real default = allowed_platforms()
                     'undo_window_min': 10, 'pause_all': False, 'owner_may_approve_own': False,
                     'overview_simple': False}   # per-business: simple Social Overview (no dials/cadence/donut)
 ADMIN_ONLY_SETTINGS = ('owner_may_approve_own',)
@@ -227,8 +227,8 @@ def _settings_rec(store, *, conn=None):
 
 
 def allowed_platforms() -> list:
-    """The ONE list of platforms this service lets a post name (Facebook only for now). Same source as the
-    Postiz calendar filter: widen it in plugins/social/postiz_calendar.py::DEFAULT_PLATFORMS or env SOC_CALENDAR_PLATFORMS."""
+    """The ONE list of platforms this service lets a post name (Facebook, Instagram, Google Business). Same source as
+    the Postiz calendar filter: widen it in plugins/social/postiz_calendar.py::DEFAULT_PLATFORMS or env SOC_CALENDAR_PLATFORMS."""
     return [p for p in PLATFORMS if p in enabled_platforms()] or ['facebook']
 
 
@@ -309,7 +309,7 @@ def _check_platforms(platforms, settings):
         raise _err(422, 'bad_platforms', 'Unknown platform: ' + ', '.join(unknown), allowed=list(PLATFORMS))
     barred = sorted(set(platforms) - set(allowed_platforms()))
     if barred:
-        raise _err(422, 'platform_not_allowed', 'Posts go to Facebook only for now; not: ' + ', '.join(barred),
+        raise _err(422, 'platform_not_allowed', 'Posts can go to Facebook, Instagram and Google Business; not: ' + ', '.join(barred),
                    allowed=allowed_platforms())
     off = sorted(set(platforms) - set(settings.get('platforms_enabled') or PLATFORMS))
     if off:
@@ -1132,7 +1132,7 @@ def _postiz_items(store, f, t, own=None, recalled=()):
     recalled: Postiz ids taken out of the schedule here; their leftover drafts there are not shown.
 
     Every item must sit on a channel in THIS tenant's own channel slice; the platform filter is
-    enabled_platforms() (Facebook only for now).
+    enabled_platforms() (Facebook, Instagram and Google Business by default).
     """
     plats = list(enabled_platforms())
     base = {'platforms': plats, 'items': [], 'days': {}}

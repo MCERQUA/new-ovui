@@ -26,9 +26,9 @@ const results = [];
 async function test(name, fn) {
     try { await fn(); results.push([name, true]); console.log('PASS', name); } catch (e) { results.push([name, false]); console.log('FAIL', name, '\n  ', e && e.stack || e); }
 }
-function load(fetchImpl) {
-    const ctx = { console, location: { pathname: '/pages/post-feed.html' }, Date, Math, JSON, Promise, setTimeout, clearTimeout, encodeURIComponent, Intl,
-        FormData: function () { this.append = () => {}; } };
+function load(fetchImpl, extra) {
+    const ctx = Object.assign({ console, location: { pathname: '/pages/post-feed.html' }, Date, Math, JSON, Promise, setTimeout, clearTimeout, encodeURIComponent, Intl,
+        FormData: function () { this.append = () => {}; } }, extra || {});
     ctx.window = ctx;
     ctx.fetch = fetchImpl || (() => Promise.reject(new Error('no fetch')));
     vm.createContext(ctx);
@@ -163,6 +163,22 @@ const LIST = 'GET /api/biz/v1/soc/posts?view=all';
         assert.ok(soc.cardHtml(c, {}).includes('Each tab is the words for that platform'), 'the tabs say what they do');
         const plain = soc.normalizeCard(post({ content: { caption: 'Plain one.\nNote: call us', per_platform: {}, platforms: ['facebook', 'instagram'], media: [] } }));
         assert.strictEqual(soc.captionFor(plain, 'instagram').text, 'Plain one.\nNote: call us', 'negative: no headings, shared caption stays whole');
+    });
+
+    await test('an INSTAGRAM: caption inside a Facebook-only post is not hidden from the approver', () => {
+        const soc = load();
+        const cap = 'INSTAGRAM:\nig-only words\n\nFACEBOOK:\nfb-only words';
+        const onlyFb = soc.normalizeCard(post({ content: { caption: cap, per_platform: {}, platforms: ['facebook'], media: [] } }));
+        assert.deepStrictEqual([...soc.captionPlatforms(onlyFb)], ['facebook', 'instagram'], 'Instagram is named by the split caption even though the post is Facebook only');
+        const html = soc.cardHtml(onlyFb, {});
+        assert.ok(html.includes('data-jbs-platform="facebook"') && html.includes('data-jbs-platform="instagram"'), 'both tabs are offered to the approver');
+        assert.ok(soc.cardHtml(onlyFb, { platform: 'instagram' }).includes('ig-only words'), 'the Instagram tab shows its words');
+        assert.ok(soc.cardHtml(onlyFb, { platform: 'facebook' }).includes('fb-only words'));
+        const ppOnly = soc.normalizeCard(post({ content: { caption: 'Shared words.', per_platform: { google_business: { raw_text: 'Google own words' } }, platforms: ['facebook'], media: [] } }));
+        assert.deepStrictEqual([...soc.captionPlatforms(ppOnly)], ['facebook', 'google_business'], 'a per-platform caption on a Facebook-only post is not hidden either');
+        assert.ok(soc.cardHtml(ppOnly, { platform: 'google_business' }).includes('Google own words'));
+        const one = soc.normalizeCard(post({ content: { caption: 'Plain words.', per_platform: {}, platforms: ['facebook'], media: [] } }));
+        assert.deepStrictEqual([...soc.captionPlatforms(one)], ['facebook'], 'negative: no extra platform is invented');
     });
 
     await test('a post whose date passed says it was NOT posted and offers a new date', () => {
@@ -506,32 +522,38 @@ const LIST = 'GET /api/biz/v1/soc/posts?view=all';
     });
 
     // ── the composer ──────────────────────────────────────────────────────────────────────────────
-    await test('Facebook only for now: Instagram and Google are never offered, however connected or switched on', () => {
+    await test('Facebook, Instagram and Google Business are always offered for a caption each, even when not connected', () => {
         const soc = load();
-        const connected = soc.channelsOf({ accounts: [{ platform: 'facebook', name: 'Example Client', connected: true }, { platform: 'instagram', name: '@example', connected: true },
-            { platform: 'google_business', name: 'Example Client', connected: true }] });
-        // the server says Facebook only (or says nothing: an older server) even though the business switched the others on
-        const wide = ['facebook', 'instagram', 'google_business'];
-        for (const settings of [{ platforms_enabled: wide, allowed_platforms: ['facebook'] }, { platforms_enabled: wide }]) {
-            assert.deepStrictEqual([...soc.composePlatforms(connected, settings)], ['facebook']);
-            const html = soc.composeHtml({ loaded: true, role: 'team', compose: { open: true }, channels: connected, settings });
-            assert.ok(html.includes('value="facebook"'), 'Facebook is offered');
-            assert.ok(!html.includes('value="instagram"') && !html.includes('value="google_business"') && !/Instagram|Google/.test(html), 'no other platform is shown in the composer');
+        const settings = { platforms_enabled: ['facebook', 'instagram', 'google_business'], allowed_platforms: ['facebook', 'instagram', 'google_business'] };
+        for (const channels of [soc.channelsOf({ accounts: [] }), soc.channelsOf(null)]) {
+            assert.deepStrictEqual([...soc.composePlatforms(channels, settings)], ['facebook', 'instagram', 'google_business']);
+            const html = soc.composeHtml({ loaded: true, role: 'team', compose: { open: true }, channels, settings });
+            for (const p of ['facebook', 'instagram', 'google_business']) {
+                assert.ok(html.includes('value="' + p + '"'), p + ' is offered even when not connected');
+                assert.ok(html.includes('data-jbs-pp="' + p + '"') && html.includes('name="pp_' + p + '"'), p + ' has its own caption box');
+            }
+            assert.ok(html.includes('Caption for each platform'));
+            if (channels.known) assert.ok(html.includes('Facebook is not connected yet'));
+            assert.ok(html.includes('Not connected yet') || html.includes('Connection not checked'));
+            assert.ok(!/LinkedIn|TikTok|YouTube/.test(html), 'a platform that is not allowed yet is not shown');
         }
+        assert.deepStrictEqual([...soc.composePlatforms(soc.channelsOf({ accounts: [] }), null)], ['facebook', 'instagram', 'google_business'], 'an older server that says nothing still offers the hand-post three');
+        const html = soc.composeHtml({ loaded: true, role: 'team', compose: { open: true }, channels: soc.channelsOf({ accounts: [] }), settings });
+        assert.ok(html.includes('Nothing goes out until the owner approves it'));
     });
 
-    await test('the composer offers Facebook first, and another platform only once it is connected', () => {
+    await test('the server\'s allowed list still caps the composer; other platforms join once allowed, switched on and connected', () => {
         const soc = load();
-        // the server widens the list in ONE place (allowed_platforms); the composer follows it
-        const settings = { platforms_enabled: ['facebook', 'instagram', 'google_business'], allowed_platforms: ['facebook', 'instagram', 'google_business'] };
-        assert.deepStrictEqual([...soc.composePlatforms(soc.channelsOf({ accounts: [] }), settings)], ['facebook']);
-        assert.deepStrictEqual([...soc.composePlatforms(soc.channelsOf(null), settings)], ['facebook']);
+        const narrow = { platforms_enabled: ['facebook', 'instagram', 'google_business'], allowed_platforms: ['facebook'] };
+        assert.deepStrictEqual([...soc.composePlatforms(soc.channelsOf({ accounts: [{ platform: 'instagram', connected: true }] }), narrow)], ['facebook']);
+        const off = { platforms_enabled: ['facebook'], allowed_platforms: ['facebook', 'instagram', 'google_business'] };
+        assert.deepStrictEqual([...soc.composePlatforms(soc.channelsOf({ accounts: [] }), off)], ['facebook'], 'a switched-off platform is not offered');
+        const settings = { platforms_enabled: ['facebook', 'instagram', 'google_business', 'linkedin'], allowed_platforms: ['facebook', 'instagram', 'google_business', 'linkedin'] };
         const two = soc.channelsOf({ accounts: [{ platform: 'Facebook', name: 'Example Client', connected: true }, { platform: 'instagram', name: '@example', connected: true },
             { platform: 'linkedin', name: 'x', connected: true }, { platform: 'google_business', name: 'gone', connected: false }] });
-        assert.deepStrictEqual([...soc.composePlatforms(two, settings)], ['facebook', 'instagram'], 'linkedin is not switched on; the Google one is not connected');
-        const html = soc.composeHtml({ loaded: true, role: 'team', compose: { open: true }, channels: soc.channelsOf({ accounts: [] }), settings });
-        assert.ok(html.includes('value="facebook"') && !html.includes('value="instagram"'));
-        assert.ok(html.includes('Facebook is not connected yet') && html.includes('Nothing goes out until the owner approves it'));
+        assert.deepStrictEqual([...soc.composePlatforms(two, settings)], ['facebook', 'instagram', 'google_business', 'linkedin'], 'the three always, plus another when allowed and connected');
+        const html = soc.composeHtml({ loaded: true, role: 'team', compose: { open: true }, channels: two, settings });
+        assert.ok(html.includes('value="linkedin"') && html.includes('data-jbs-pp="linkedin"') && html.includes('Example Client'));
         assert.strictEqual(soc.composeHtml({ loaded: true, role: 'agent', compose: { open: true }, channels: two, settings }), '', 'an agent key gets no composer');
         assert.ok(!soc.headHtml({ loaded: true, role: 'agent', counts: {}, compose: {} }, 'page').includes('New post'));
         assert.ok(soc.headHtml({ loaded: true, role: 'owner', counts: {}, compose: {} }, 'hub').includes('New post'));
@@ -564,6 +586,116 @@ const LIST = 'GET /api/biz/v1/soc/posts?view=all';
             await o.ctl.create({ title: 'T', caption: '', platforms: ['facebook'] }, true);
             assert.strictEqual(o.ctl.state.flash, words);
         }
+    });
+
+    await test('a new post can carry a caption per platform; empty boxes are left out and the shared words are sent once', async () => {
+        const made = post({ id: 'n3', title: 'Spring tune-up', view: 'waiting' });
+        const w = calWorld({ [LIST]: [200, list([post()], 'team')], 'POST /api/biz/v1/soc/posts': [201, made], [CAL]: [200, calAnswer({})],
+            [INTEG]: [200, { accounts: [] }] });
+        await w.ctl.load(false);
+        await w.ctl.openCompose('');
+        const html = w.last();
+        for (const p of ['facebook', 'instagram', 'google_business']) assert.ok(html.includes('data-jbs-pp="' + p + '"'), p + ' box is drawn');
+        assert.ok(html.includes('Leave a platform empty to use the shared words'));
+        await w.ctl.create({ title: 'Spring tune-up', caption: 'Shared words.', platforms: ['facebook', 'instagram', 'google_business'], send: true,
+            perPlatform: { facebook: '', instagram: '  IG only.  ', google_business: '   ' } }, true);
+        const sent = w.calls.find((c) => c.method === 'POST' && c.url.endsWith('/soc/posts')).body;
+        assert.deepStrictEqual(sent.per_platform, { instagram: { raw_text: 'IG only.' } }, 'only the written platform caption is sent, trimmed');
+        assert.strictEqual(sent.caption, 'Shared words.');
+        assert.deepStrictEqual(sent.platforms, ['facebook', 'instagram', 'google_business']);
+        // negative: when every platform box is empty, no per_platform field is sent at all
+        const w2 = calWorld({ [LIST]: [200, list([post()], 'team')], 'POST /api/biz/v1/soc/posts': [201, made], [INTEG]: [200, { accounts: [] }] });
+        await w2.ctl.load(false);
+        await w2.ctl.openCompose('');
+        await w2.ctl.create({ title: 'T', caption: 'Only shared.', platforms: ['facebook'], perPlatform: { facebook: '  ' } }, true);
+        assert.ok(!('per_platform' in w2.calls.find((c) => c.method === 'POST').body));
+    });
+
+    await test('an approved post offers Copy the words, Download the picture and I posted it; it is shown only to a person', async () => {
+        const soc = load();
+        const approved = (over) => soc.normalizeCard(post(Object.assign({ state: 'approved', effective_state: 'approved', view: 'approved',
+            you: { role: 'owner', can_approve: false, can_edit: true } }, over || {})));
+        const html = soc.cardHtml(approved(), {});
+        assert.ok(html.includes('data-jbs-hand="p1"') && html.includes('Post it yourself'));
+        assert.ok(html.includes('data-jbs-copywords="facebook"') && html.includes('data-jbs-copywords="instagram"'));
+        assert.ok(html.includes('Copy the words') && html.includes('I posted it on Facebook') && html.includes('I posted it on Instagram'));
+        assert.ok(html.includes('Download the picture') && html.includes('href="/uploads/a.jpg"') && html.includes('download="winter-special-1.jpg"'));
+        // the copy button follows the platform tab shown: its own words on Instagram, shared on Facebook
+        assert.strictEqual(soc.captionFor(approved(), 'instagram').text, 'IG words');
+        assert.strictEqual(soc.captionFor(approved(), 'facebook').text, 'Stay warm this winter.');
+        // negative: not on a post still waiting for approval; not for an agent key; not on a view-only row
+        assert.ok(!soc.cardHtml(soc.normalizeCard(post()), {}).includes('data-jbs-hand'));
+        assert.ok(!soc.cardHtml(approved({ you: { role: 'agent', can_approve: false, can_edit: true } }), {}).includes('data-jbs-hand'));
+        const ro = soc.normalizeCard({ id: 'feed:1', title: 'Imported', state: 'approved', effective_state: 'approved', view: 'approved',
+            platforms: ['facebook'], caption: 'x', media: [], read_only: true });
+        assert.ok(!soc.cardHtml(ro, {}).includes('data-jbs-hand'));
+        // a post marked by hand shows its platform and date, can be undone, and offers no copy/download any more
+        const marked = approved({ by_hand: { facebook: { at: '2026-01-05T12:00:00Z', by: 'clerk:user_x' } } });
+        const mh = soc.cardHtml(marked, {});
+        assert.ok(mh.includes('Posted on Facebook') && mh.includes('data-jbs-unposted="facebook"') && mh.includes('Undo'));
+        assert.ok(mh.includes('data-jbs-posted="instagram"') && mh.includes('data-jbs-copywords="instagram"'));
+        assert.ok(!mh.includes('data-jbs-posted="facebook"') && !mh.includes('data-jbs-copywords="facebook"'));
+        // the Published list keeps a hand-posted card only as its posted rows with Undo
+        const published = approved({ state: 'published', effective_state: 'published', view: 'published',
+            by_hand: { facebook: { at: '2026-01-05T12:00:00Z', by: 'clerk:user_x' } }, you: { role: 'owner', can_approve: false, can_edit: false } });
+        const ph = soc.cardHtml(published, {});
+        assert.ok(ph.includes('Posted by hand') && ph.includes('Posted on Facebook') && ph.includes('data-jbs-unposted="facebook"'));
+        assert.ok(!ph.includes('Download the picture') && !ph.includes('data-jbs-copywords='));
+        // several pictures: the download says which one is shown
+        const many = approved({ content: Object.assign({}, post().content, { media: [{ src: '/uploads/a.jpg', kind: 'image' }, { src: '/uploads/b.jpg', kind: 'image' }] }) });
+        const dh = soc.cardHtml(many, { slide: 1 });
+        assert.ok(dh.includes('Download the picture 2') && dh.includes('download="winter-special-2.jpg"') && dh.includes('href="/uploads/b.jpg"'));
+    });
+
+    await test('I posted it sends the version and platform, shows the date row, and Undo puts it back', async () => {
+        const approved = post({ state: 'approved', effective_state: 'approved', view: 'approved', you: { role: 'owner', can_approve: false, can_edit: true } });
+        const marked = post({ state: 'approved', effective_state: 'approved', view: 'approved', you: { role: 'owner', can_approve: false, can_edit: true },
+            by_hand: { instagram: { at: '2026-01-05T12:00:00Z', by: 'clerk:user_x' } } });
+        const putBack = post({ state: 'approved', effective_state: 'approved', view: 'approved', you: { role: 'owner', can_approve: false, can_edit: true } });
+        let listCard = approved;
+        const w = world({ [LIST]: () => [200, list([listCard])],
+            'POST /api/biz/v1/soc/posts/p1/posted': (c) => {
+                if (c.body.undo) { listCard = putBack; return [200, putBack]; }
+                listCard = marked; return [200, marked];
+            } });
+        await w.ctl.load(false);
+        await w.ctl.act('p1', 'posted', { platform: 'instagram' });
+        assert.deepStrictEqual(w.calls.find((c) => c.url.endsWith('/posted')).body, { version: 2, platform: 'instagram' });
+        assert.strictEqual(w.ctl.state.ui.p1.notice, '"Winter special" is marked as posted on Instagram.');
+        assert.ok(w.last().includes('Posted on Instagram') && w.last().includes('data-jbs-unposted="instagram"'));
+        await w.ctl.act('p1', 'unposted', { platform: 'instagram' });
+        assert.deepStrictEqual(w.calls.filter((c) => c.url.endsWith('/posted'))[1].body, { version: 2, platform: 'instagram', undo: true });
+        assert.strictEqual(w.ctl.state.ui.p1.notice, 'Put back. It is not marked as posted on Instagram.');
+        // a refusal keeps the server's sentence on the card
+        const bad = world({ [LIST]: [200, list([approved])], 'POST /api/biz/v1/soc/posts/p1/posted': [409, { error: 'This one goes out by itself.', code: 'goes_by_itself' }] });
+        await bad.ctl.load(false);
+        await bad.ctl.act('p1', 'posted', { platform: 'facebook' });
+        assert.ok(bad.last().includes('This one goes out by itself.') && !bad.last().includes('goes_by_itself'));
+    });
+
+    await test('Copy the words puts that platform\'s words and hashtags on the clipboard and says so; a refusal is said', async () => {
+        const approved = post({ state: 'approved', effective_state: 'approved', view: 'approved', you: { role: 'owner', can_approve: false, can_edit: true } });
+        const copied = [];
+        let rejectCopy = false;
+        const clip = { clipboard: { writeText: (t) => { if (rejectCopy) return Promise.reject(new Error('no')); copied.push(t); return Promise.resolve(); } } };
+        const frames = [];
+        const f = () => resp(200, list([approved]));
+        const soc = load(f, { navigator: clip });
+        const ctl = soc.createController(soc.socBackend(f), (S) => frames.push(soc.listHtml(S)));
+        await ctl.load(false);
+        assert.ok(frames[frames.length - 1].includes('Copy the words'));
+        await ctl.copyWords('p1', 'instagram');
+        assert.deepStrictEqual(copied, ['IG words\n\n#Insulation']);
+        assert.strictEqual(ctl.state.ui.p1.copiedWords, 'instagram');
+        assert.ok(frames[frames.length - 1].includes('Copied'));
+        await ctl.copyWords('p1', 'facebook');
+        assert.deepStrictEqual(copied[1], 'Stay warm this winter.\n\n#Insulation');
+        rejectCopy = true;
+        const soc2 = load(f, { navigator: clip });
+        const ctl2 = soc2.createController(soc2.socBackend(f), () => {});
+        await ctl2.load(false);
+        await ctl2.copyWords('p1', 'instagram');
+        assert.strictEqual(ctl2.state.ui.p1.fail, 'This browser did not let the page copy. Press and hold the words to copy them.');
     });
 
     await test('a draft is saved as a draft; a post with no title or no platform is not sent at all; a refusal is said', async () => {
@@ -916,6 +1048,28 @@ const LIST = 'GET /api/biz/v1/soc/posts?view=all';
         assert.deepStrictEqual(w.calls.find((c) => c.method === 'PUT').body, { pause_all: true, record_version: 4 });
         const team = w.soc.headHtml(Object.assign({}, w.ctl.state, { role: 'team' }), 'page');
         assert.ok(!team.includes('data-jbs-pause'), 'only the owner pauses posting');
+    });
+
+    await test('the review link carries an INSTAGRAM: caption from a Facebook-only post, so the approver sees it', async () => {
+        const cap = 'FACEBOOK:\nfb words\n\n#tag\n\nINSTAGRAM:\nig words';
+        const onlyFb = post({ content: { caption: cap, hashtags: [], per_platform: {}, platforms: ['facebook'], media: [] } });
+        const w = world({ [LIST]: [200, list([onlyFb])],
+            'POST /api/review-links': [201, { token: 'T', token_id: 'rl_1', post_id: 'p1', link_path: '/review#t=T', expires_at: '2026-12-30T00:00:00Z' }] });
+        await w.ctl.load(false);
+        w.ctl.openForm('p1', 'share');
+        await w.ctl.mintShare('p1');
+        const b = w.calls.find((c) => c.url === '/api/review-links').body;
+        assert.strictEqual(b.captions.facebook, 'fb words\n\n#tag');
+        assert.strictEqual(b.captions.instagram, 'ig words', 'the Instagram caption is not hidden');
+        assert.ok(!('google_business' in b.captions), 'negative: no caption is invented for a platform the post never named');
+        const perOwn = post({ content: { caption: 'Shared.', hashtags: [], per_platform: { google_business: { raw_text: 'Google words' } }, platforms: ['facebook'], media: [] } });
+        const w2 = world({ [LIST]: [200, list([perOwn])],
+            'POST /api/review-links': [201, { token: 'T', token_id: 'rl_2', post_id: 'p1', link_path: '/review#t=T', expires_at: '2026-12-30T00:00:00Z' }] });
+        await w2.ctl.load(false);
+        w2.ctl.openForm('p1', 'share');
+        await w2.ctl.mintShare('p1');
+        const b2 = w2.calls.find((c) => c.url === '/api/review-links').body;
+        assert.strictEqual(b2.captions.google_business, 'Google words', 'a per-platform caption on a Facebook-only post is not hidden');
     });
 
     await test('the owner switches approved posts to go to Postiz as drafts, and back off', async () => {

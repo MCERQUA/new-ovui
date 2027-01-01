@@ -26,6 +26,13 @@
              changes_requested: 'You asked for changes', commented: 'You left a comment' }[s] || '';
   }
 
+  var PLATFORM_LABEL = { facebook: 'Facebook', instagram: 'Instagram', google_business: 'Google Business',
+    youtube: 'YouTube', tiktok: 'TikTok', linkedin: 'LinkedIn', x: 'X' };
+  function platformLabel(k) {
+    var key = String(k || '').trim();
+    return PLATFORM_LABEL[key.toLowerCase()] || key;
+  }
+
   function render(d) {
     state.postId = String(d.post_id || '');
     setText($('title'), d.title || 'Your post');
@@ -55,7 +62,7 @@
     var c = d.captions || {};
     Object.keys(c).forEach(function (k) {
       any = true;
-      var h = document.createElement('h2'); setText(h, k);
+      var h = document.createElement('h2'); setText(h, platformLabel(k));
       var body = document.createElement('p'); body.className = 'caption'; setText(body, c[k]);
       caps.appendChild(h); caps.appendChild(body);
     });
