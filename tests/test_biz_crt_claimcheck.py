@@ -8,7 +8,7 @@ the engine no longer produces those Meets, so they are kept here in their intend
 refuses the Meets, AND a forged Meets in the same world is FAILed by the watcher's own rules (stored review
 and live claim). Plus the M1 field-coverage witness and one test per fix.
 """
-from datetime import timedelta
+from datetime import date, timedelta
 
 from tests.test_biz_crt_pack import (  # noqa: F401  (fixtures)
     M, NAMED, SBX, STAFF_1, TODAY, codes, dirs, h, iso, world,
@@ -296,11 +296,14 @@ def test_w1_engine_refuses_and_watcher_fails_a_forged_meets_on_certificate_backe
 
 
 def test_w2_engine_refuses_and_watcher_fails_a_forged_meets_on_a_policy_not_in_force(h, dirs):
-    pols = {'gl': {'line': 'gl', 'policy_number': 'GL-F', 'effective': iso(TODAY + timedelta(days=45)),
-                   'expiration': iso(TODAY + timedelta(days=410)),
+    # The watcher dates a forged review by the day it is written, so the policy must be in the future
+    # both for the fixture date TODAY and for the real current date.
+    future = max(TODAY, date.today()) + timedelta(days=45)
+    pols = {'gl': {'line': 'gl', 'policy_number': 'GL-F', 'effective': iso(future),
+                   'expiration': iso(future + timedelta(days=365)),
                    'limits': {'each_occurrence': 2 * M, 'general_aggregate': 2 * M}},
-            'umbrella': {'line': 'umbrella', 'policy_number': 'UM-F', 'effective': iso(TODAY + timedelta(days=45)),
-                         'expiration': iso(TODAY + timedelta(days=410)), 'limits': {'each_occurrence': 5 * M}}}
+            'umbrella': {'line': 'umbrella', 'policy_number': 'UM-F', 'effective': iso(future),
+                         'expiration': iso(future + timedelta(days=365)), 'limits': {'each_occurrence': 5 * M}}}
     w = world(h, policies=pols)
     assert h.state(w['asg']['id'])['state'] == 'missing'
     _forge(h, w)
