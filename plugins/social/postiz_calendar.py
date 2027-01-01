@@ -7,7 +7,7 @@ fail-closed, exactly like ``load_social_channels_slice``:
 
 * symlink / unreadable / invalid JSON / wrong schema / tenant mismatch / stale = refused;
 * every item is dropped unless its channel belongs to THIS tenant's channel slice;
-* platform filter (Facebook only for now; extend ``DEFAULT_PLATFORMS`` or env ``SOC_CALENDAR_PLATFORMS``);
+* platform filter (Facebook, Instagram and Google Business; extend ``DEFAULT_PLATFORMS`` or env ``SOC_CALENDAR_PLATFORMS``);
 * nothing is cached in the browser; the server file is the source of truth.
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from plugins.social.postiz_proxy import _parse_iso_utc
 
 SLICE_REL = 'feed-inbound/social-calendar.json'
-DEFAULT_PLATFORMS = ('facebook',)
+DEFAULT_PLATFORMS = ('facebook', 'instagram', 'google_business')
 DEFAULT_MAX_AGE_S = 6 * 3600
 MAX_ITEMS = 2000
 PREVIEW_CHARS = 280

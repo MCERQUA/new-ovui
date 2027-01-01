@@ -293,29 +293,37 @@ def test_the_hub_mounts_the_same_component_for_approvals_and_the_calendar():
         assert pin['sha256'][rel] == hashlib.sha256((HUB / rel).read_bytes()).hexdigest(), f'{rel} differs from the vendored pin'
 
 
-# ── Facebook only for now: ONE list of allowed platforms, enforced by the server, not just the page ──────────
-def test_facebook_only_the_server_refuses_any_other_platform(world, monkeypatch):  # noqa: F811
+# ── Three hand-post platforms by default: ONE list of allowed platforms, enforced by the server, not just the page ──
+def test_three_platforms_by_default_the_server_refuses_any_other_platform(world, monkeypatch):  # noqa: F811
     a = world['a']
     monkeypatch.delenv('SOC_CALENDAR_PLATFORMS', raising=False)
-    ok = a.team('POST', f'{S}/posts', json={'title': 'Facebook post', 'caption': 'Hi', 'platforms': ['facebook'], 'send': False})
-    assert ok.status_code == 201 and ok.get_json()['content']['platforms'] == ['facebook'], ok.get_json()
-    for bad in (['instagram'], ['facebook', 'instagram'], ['google_business'], ['linkedin']):
+    three = ['facebook', 'instagram', 'google_business']
+    for p in three:
+        ok = a.team('POST', f'{S}/posts', json={'title': 'Post for ' + p, 'caption': 'Hi', 'platforms': [p], 'send': False})
+        assert ok.status_code == 201 and ok.get_json()['content']['platforms'] == [p], (p, ok.get_json())
+    ok = a.team('POST', f'{S}/posts', json={'title': 'All three', 'caption': 'Hi', 'platforms': three, 'send': False})
+    assert ok.status_code == 201 and ok.get_json()['content']['platforms'] == three, ok.get_json()
+    for bad in (['linkedin'], ['facebook', 'youtube']):
         r = a.team('POST', f'{S}/posts', json={'title': 'No', 'caption': 'x', 'platforms': bad, 'send': False})
         assert r.status_code == 422 and r.get_json()['code'] == 'platform_not_allowed', (bad, r.get_json())
-        assert r.get_json()['allowed'] == ['facebook']
-    # a post that names nothing defaults to Facebook, and the settings the composer reads say the same
+        assert r.get_json()['allowed'] == three and 'Facebook, Instagram and Google Business' in r.get_json()['error']
+    # a post that names nothing defaults to the three, and the settings the composer reads say the same
     d = a.team('POST', f'{S}/posts', json={'title': 'Default', 'caption': 'x', 'send': False})
-    assert d.status_code == 201 and d.get_json()['content']['platforms'] == ['facebook']
+    assert d.status_code == 201 and d.get_json()['content']['platforms'] == three
     lst = a.owner('GET', f'{S}/posts?view=all').get_json()['settings']
-    assert lst['allowed_platforms'] == ['facebook'] and lst['platforms_enabled'] == ['facebook']
-    # the owner cannot switch another one on either
+    assert lst['allowed_platforms'] == three and lst['platforms_enabled'] == three
+    # the owner may switch one of the three off, but cannot switch on a platform outside the allowed list
     r = a.owner('PUT', f'{S}/settings', json={'platforms_enabled': ['facebook', 'instagram'], 'record_version': 0})
+    assert r.status_code == 200 and r.get_json()['platforms_enabled'] == ['facebook', 'instagram'], r.get_json()
+    r = a.owner('PUT', f'{S}/settings', json={'platforms_enabled': ['facebook', 'linkedin'], 'record_version': 1})
     assert r.status_code == 422 and r.get_json()['code'] == 'bad_platforms', r.get_json()
+    assert r.get_json()['allowed'] == three
     # widening is ONE setting (the same one the Postiz calendar filter reads)
-    monkeypatch.setenv('SOC_CALENDAR_PLATFORMS', 'facebook,instagram')
-    r = a.team('POST', f'{S}/posts', json={'title': 'Wide', 'caption': 'x', 'platforms': ['instagram'], 'send': False})
+    monkeypatch.setenv('SOC_CALENDAR_PLATFORMS', 'facebook,linkedin')
+    b = world['b']
+    r = b.team('POST', f'{S}/posts', json={'title': 'Wide', 'caption': 'x', 'platforms': ['linkedin'], 'send': False})
     assert r.status_code == 201, r.get_json()
-    assert a.owner('GET', f'{S}/posts?view=all').get_json()['settings']['allowed_platforms'] == ['facebook', 'instagram']
+    assert b.owner('GET', f'{S}/posts?view=all').get_json()['settings']['allowed_platforms'] == ['facebook', 'linkedin']
 
 
 def test_the_composer_follows_the_servers_allowed_list_and_the_tab_row_wraps():

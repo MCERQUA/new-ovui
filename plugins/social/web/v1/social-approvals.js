@@ -18,13 +18,13 @@
  *   the feed      posts by stage, picture first, with Approve / Ask for changes / Edit the words / Change the
  *                 picture (upload a new one, or ask for a new or changed one) / Add a note / Set a date (+ a note)
  *   the calendar  month and week, every post with a date, plus what the scheduler holds once it is connected
- *   the composer  "New post": words, a picture, where, when -> a draft or straight to the owner for approval
+ *   the composer  "New post": words (shared, plus a caption per platform), a picture, where, when -> a draft or straight to the owner for approval
  * A post reaches a platform only after the owner approves it: the composer never publishes.
  *
  * API contract used (all same-origin, under /api/biz/v1/soc unless shown):
  *   GET  /posts?view=all                  { posts[], counts{}, you{role}, settings{pause_all, platforms_enabled} }
  *   GET  /posts/<id>                      a post + requests[] + comments[]
- *   POST /posts                           { title, caption, media:[{url,kind}], platforms[], scheduled_at?, tz?, send }
+ *   POST /posts                           { title, caption, per_platform?, media:[{url,kind}], platforms[], scheduled_at?, tz?, send }
  *   POST /posts/<id>/approve              { version }
  *   POST /posts/<id>/send                 {}
  *   POST /posts/<id>/request-changes      { version, kind, notes }
@@ -37,6 +37,7 @@
  *   POST /posts/<id>/unapprove            {}                         the approver takes it back inside the undo window
  *   POST /posts/<id>/withdraw | /restore  {}                         take a post out / put it back as a draft
  *   POST /posts/<id>/release              {}                         the final click (after_approve = final_click)
+ *   POST /posts/<id>/posted               { version, platform, undo? }  said to be posted by hand (undo puts it back)
  *   POST /posts/approve-bulk              { items:[{id,version}] }   each its own approval
  *   GET  /checks/<id>                     { checks:[{platform, check, level, says}], advisory:true }
  *   GET|PUT /settings                     pause_all (owner), record_version
@@ -51,8 +52,10 @@
  *                                         business's scheduler holds. They are drawn apart ("In your scheduler").
  *   GET  /integrations                    { state?, connected, accounts:[{id,name,platform,handle,status}], says }
  *   POST /api/upload (multipart `file`)   { url:'/uploads/...' }   a picture is on the server before it is shown
- * A platform is offered in the composer only when it is connected (Facebook is always offered: it is the first
- * one wired). A platform or a scheduler that is not connected is SAID, per platform; nothing is ever made up.
+ * Facebook, Instagram and Google Business are always offered in the composer (people post those by hand in Meta
+ * Business Suite or Google Business Profile even when no account is connected); any other allowed platform is
+ * offered when it is connected. A platform or a scheduler that is not connected is SAID, per platform; nothing
+ * is ever made up.
  *
  * Look: the JamDash design tokens only (var(--surface), var(--accent), var(--radius) ... from
  * hub/assets/css/jamdash.css) and the same component shapes as the Hub (card, btn, pill, filterbar chip, note,
@@ -80,6 +83,8 @@
     facebook: 'Facebook', instagram: 'Instagram', google_business: 'Google Business', youtube: 'YouTube',
     tiktok: 'TikTok', linkedin: 'LinkedIn', x: 'X'
   };
+  /* Platforms a person may post by hand: always offered, connected or not. */
+  var HAND_POST = ['facebook', 'instagram', 'google_business'];
   /* state -> [pill kind, label]. Kinds are the Hub's verdict pills: always a word, never colour alone. */
   var STAGE = {
     draft: ['neutral', 'Draft'], awaiting_approval: ['warn', 'Waiting for approval'],
@@ -211,16 +216,19 @@
     });
     return { known: true, byPlatform: by };
   }
-  /** Platforms the composer offers: the connected ones the business has switched on, and Facebook always. */
+  /** Platforms the composer offers: Facebook, Instagram and Google Business always (post by hand), plus any
+      other platform the business allows, has switched on and has connected. One list, from the server. */
   function composePlatforms(channels, settings) {
-    // ONE list of allowed platforms, from the server (settings.allowed_platforms); Facebook only until it says more.
-    var allowed = (settings && settings.allowed_platforms) || ['facebook'];
-    var enabled = ((settings && settings.platforms_enabled) || ['facebook']).filter(function (p) { return has(allowed, p); });
-    var out = ['facebook'];
-    Object.keys((channels && channels.byPlatform) || {}).forEach(function (p) {
-      if (p !== 'facebook' && has(enabled, p)) out.push(p);
+    // ONE list of allowed platforms, from the server (settings.allowed_platforms); without it, the hand-post three.
+    var allowed = (settings && settings.allowed_platforms) || HAND_POST.slice();
+    var enabled = ((settings && settings.platforms_enabled) || allowed).filter(function (p) { return has(allowed, p); });
+    var connected = Object.keys((channels && channels.byPlatform) || {});
+    var out = [];
+    HAND_POST.concat(connected).forEach(function (p) {
+      if (has(out, p) || !has(enabled, p)) return;
+      if (has(HAND_POST, p) || has(connected, p)) out.push(p);
     });
-    return out.filter(function (p) { return has(enabled, p) || p === 'facebook'; });
+    return out;
   }
 
   // ── the contract, normalised ─────────────────────────────────────────────────────────────────────
@@ -246,7 +254,8 @@
       approvals: raw.approvals || [], updatedAt: raw.updated_at || '', readOnly: readOnly,
       role: you.role || null, canApprove: !readOnly && !!you.can_approve, canEdit: !readOnly && !!you.can_edit,
       publishedAt: raw.published_at || null, liveUrl: liveLink(raw.live_url), liveVerified: raw.live_verified === true,
-      metrics: cleanMetrics(raw.metrics), postizError: !!raw.postiz_error
+      metrics: cleanMetrics(raw.metrics), postizError: !!raw.postiz_error,
+      byHand: raw.by_hand && typeof raw.by_hand === 'object' ? raw.by_hand : {}
     };
   }
   /** The post's own page on the platform, as the server recorded it from the scheduler. https and a known platform only. */
@@ -313,6 +322,22 @@
     });
     return n >= 2 ? out : {};
   }
+  /** The platforms whose words this post carries: where it goes, plus any named in a split caption or a
+      per-platform field, so "INSTAGRAM:" inside a Facebook-only post is never hidden from the approver. */
+  function captionPlatforms(card) {
+    var out = (card.platforms || []).slice();
+    var split = splitCaption(card.caption), extra = [];
+    Object.keys(split).concat(Object.keys(card.perPlatform || {})).forEach(function (p) {
+      if (!PLATFORM[p] || has(out, p) || has(extra, p)) return;
+      var own = (card.perPlatform || {})[p] || {};
+      var ownText = own.raw_text || [own.hook, own.copy, own.comment_question, own.contact_line].filter(Boolean).join('\n\n');
+      if (split[p] || ownText) extra.push(p);
+    });
+    var order = Object.keys(PLATFORM);
+    extra.sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
+    out = out.concat(extra);
+    return out.length ? out : ['facebook'];
+  }
   function captionFor(card, platform) {
     var p = (card.perPlatform || {})[platform] || {};
     var text = p.raw_text || [p.hook, p.copy, p.comment_question, p.contact_line].filter(Boolean).join('\n\n') ||
@@ -322,7 +347,7 @@
   }
   /** The words "Edit the words" changes: the shown platform's own text when it has one, else the shared caption. */
   function editTarget(card, U) {
-    var plats = card.platforms.length ? card.platforms : ['facebook'];
+    var plats = captionPlatforms(card);
     var cur = has(plats, (U || {}).platform) ? U.platform : plats[0];
     var own = (card.perPlatform || {})[cur];
     if ((own && Object.keys(own).length) || splitCaption(card.caption)[cur]) return { platform: cur, text: captionFor(card, cur).text };
@@ -395,7 +420,9 @@
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
-    feed: '<rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/>'
+    feed: '<rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+    download: '<path d="M12 4v11M7 11l5 5 5-5"/><path d="M4 20h16"/>'
   };
   function svg(name) {
     return '<svg class="jbs-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (IC[name] || '') + '</svg>';
@@ -452,9 +479,32 @@
   function tagLine(tags) {
     return tags.map(function (t) { return t.charAt(0) === '#' ? t : '#' + t; }).join(' ');
   }
+  /** A file name a person finds back in their downloads. */
+  function fileName(title, i, src) {
+    var ext = (/\.([a-z0-9]{2,4})(?:\?|$)/i.exec(src) || [])[1];
+    return (String(title || 'post').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'post') +
+      '-' + (i + 1) + (ext ? '.' + ext.toLowerCase() : '');
+  }
+  /** Copy words to this computer's clipboard; false when the browser does not allow it. */
+  function copyText(text) {
+    if (global.navigator && global.navigator.clipboard && global.navigator.clipboard.writeText) {
+      return global.navigator.clipboard.writeText(text).then(function () { return true; }, function () { return legacyCopy(text); });
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+  function legacyCopy(text) {
+    if (!global.document || !global.document.createElement || !global.document.body) return false;
+    var ta = global.document.createElement('textarea'), ok = false;
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+    global.document.body.appendChild(ta);
+    if (ta.select) ta.select();
+    try { ok = !!global.document.execCommand('copy'); } catch (e) { ok = false; }
+    if (ta.parentNode) ta.parentNode.removeChild(ta);
+    return ok;
+  }
 
   function captionHtml(card, U) {
-    var plats = card.platforms.length ? card.platforms : ['facebook'];
+    var plats = captionPlatforms(card);
     var cur = has(plats, U.platform) ? U.platform : plats[0];
     var cap = captionFor(card, cur);
     var seg = plats.length > 1 ? '<div class="jbs-seg" role="tablist" aria-label="Platform">' + plats.map(function (p) {
@@ -475,6 +525,53 @@
     var editLink = has(verbsFor(card), 'edit') ? '<button type="button" class="jbs-link jbs-link--row" data-jbs-verb="edit" data-jbs-id="' + esc(card.id) + '">' +
       svg('edit') + '<span>Edit the words' + (plats.length > 1 ? ' for ' + esc(PLATFORM[cur] || cur) : '') + '</span></button>' : '';
     return seg + hint + body + toggle + tags + editLink;
+  }
+
+  /** Posting by hand on an approved post: copy the words, download the picture, mark it posted (with its date and
+      platform), and undo that mark. Shown only when every target platform has not already gone out by itself. */
+  function handHtml(card, U, now) {
+    if (U.form) return '';
+    var person = card.role && card.role !== 'agent';
+    if (!person || card.readOnly) return '';
+    var marks = card.byHand || {};
+    var targets = card.platforms || [];
+    var marked = targets.filter(function (p) { return marks[p]; });
+    var approved = card.state === 'approved';
+    if (!approved && !(card.state === 'published' && marked.length)) return '';
+    var id = esc(card.id), busy = U.busy;
+    var plats = approved ? captionPlatforms(card) : marked;
+    var rows = plats.map(function (p) {
+      var name = PLATFORM[p] || p, mark = marks[p];
+      if (mark) {
+        var undoBusy = busy === 'unposted:' + p;
+        return '<div class="jbs-hand__row"><span class="jbs-hand__name">' + esc(name) + '</span>' +
+          '<span class="jbs-hand__done">' + svg('done') + '<span>Posted on ' + esc(name) +
+          (mark.at ? ', ' + esc(timeLabel(mark.at, now)) : '') + '</span></span>' +
+          '<button type="button" class="jbs-btn jbs-btn--ghost" data-jbs-unposted="' + esc(p) + '" data-jbs-id="' + id + '"' +
+          (busy ? ' disabled' : '') + (undoBusy ? ' aria-busy="true"' : '') + '><span>' + (undoBusy ? 'Undoing' : 'Undo') + '</span></button></div>';
+      }
+      if (!approved) return '';
+      var copied = U.copiedWords === p, postBusy = busy === 'posted:' + p;
+      return '<div class="jbs-hand__row"><span class="jbs-hand__name">' + esc(name) + '</span>' +
+        '<button type="button" class="jbs-btn jbs-btn--ghost" data-jbs-copywords="' + esc(p) + '" data-jbs-id="' + id + '">' +
+        svg('copy') + '<span>' + (copied ? 'Copied' : 'Copy the words') + '</span></button>' +
+        (has(targets, p) ? '<button type="button" class="jbs-btn jbs-btn--primary" data-jbs-posted="' + esc(p) + '" data-jbs-id="' + id + '"' +
+          (busy ? ' disabled' : '') + (postBusy ? ' aria-busy="true"' : '') + '>' + svg('check') + '<span>' +
+          (postBusy ? 'Saving' : 'I posted it on ' + esc(name)) + '</span></button>' : '') + '</div>';
+    }).join('');
+    if (!rows) return '';
+    var dl = '';
+    if (approved && card.media.length) {
+      var n = card.media.length, si = Math.min(Math.max((U.slide || 0), 0), n - 1), m = card.media[si];
+      var what = (m.kind === 'video' ? 'video' : 'picture') + (n > 1 ? ' ' + (si + 1) : '');
+      dl = '<div class="jbs-hand__row"><a class="jbs-btn jbs-btn--ghost" href="' + esc(m.src) + '" download="' +
+        esc(fileName(card.title, si, m.src)) + '">' + svg('download') + '<span>Download the ' + what + '</span></a></div>';
+    }
+    var title = approved ? 'Post it yourself' : 'Posted by hand';
+    var hint = approved
+      ? '<p class="jbs-hint">Copy the words and download the picture, post them on the platform yourself, then mark it posted here. It leaves the Approved list once every platform is marked.</p>'
+      : '';
+    return '<div class="jbs-hand" data-jbs-hand="' + id + '"><p class="jbs-hand__title">' + esc(title) + '</p>' + hint + dl + rows + '</div>';
   }
 
   function factsHtml(card, now) {
@@ -735,7 +832,7 @@
       '<div class="jbs-post__badges">' + badges + '</div></header>' +
       gone + pastDate + captionHtml(card, U) + mediaHtml(card, U) + factsHtml(card, now) + liveHtml(card) + dateLinkHtml(card, U) +
       (card.note ? '<p class="jbs-teamnote"><b>From the team</b> ' + esc(card.note) + '</p>' : '') +
-      next + msg + actionsHtml(card, U) + (U.form === 'edit' ? '' : formHtml(card, U)) +
+      next + msg + handHtml(card, U, now) + actionsHtml(card, U) + (U.form === 'edit' ? '' : formHtml(card, U)) +
       (card.readOnly ? '' : threadHtml(card, U, now)) +
       '</div></article>';
   }
@@ -872,12 +969,21 @@
       '<p class="jbs-hint">A short name so you can find it. Only your team sees it.</p>' +
       '<label class="jbs-label" for="jbs-c-caption">Words</label>' +
       '<textarea id="jbs-c-caption" name="caption" rows="6" maxlength="60000" placeholder="What should the post say?"></textarea>' +
+      '<fieldset class="jbs-pp"><legend class="jbs-label">Caption for each platform</legend>' +
+      plats.map(function (p) {
+        var pn = PLATFORM[p] || p;
+        return '<label class="jbs-label" for="jbs-c-pp-' + esc(p) + '">' + esc(pn) + '</label>' +
+          '<textarea id="jbs-c-pp-' + esc(p) + '" name="pp_' + esc(p) + '" data-jbs-pp="' + esc(p) + '" rows="3" maxlength="10000" placeholder="' +
+          esc('What should the post say on ' + pn + '? Leave empty to use the shared words.') + '"></textarea>';
+      }).join('') +
+      '<p class="jbs-hint">Leave a platform empty to use the shared words. Facebook, Instagram and Google Business are offered even when they are not connected, so you can post them by hand once approved.</p>' +
+      '</fieldset>' +
       '</div><div class="jbs-compose__side">' +
       '<div class="jbs-label">Picture</div>' + media +
       (C.uploadFail ? noteHtml(C.uploadFail, 'bad') + (C.unsent ? retryHtml('') : '') : '') +
       '<fieldset class="jbs-kinds"><legend>Where</legend>' + where + '</fieldset>' +
-      (fbOff ? '<p class="jbs-hint">Facebook is not connected yet. You can plan the post now; it waits here until Facebook is connected.</p>' : '') +
-      '<p class="jbs-hint">More platforms show here as they are connected.</p>' +
+      (fbOff ? '<p class="jbs-hint">Facebook is not connected yet. You can still plan the post now and post it by hand once it is approved.</p>' : '') +
+      '<p class="jbs-hint">Facebook, Instagram and Google Business are always offered; other platforms show here as they are connected.</p>' +
       '<div class="jbs-when"><div><label class="jbs-label" for="jbs-c-date">Day</label>' +
       '<input type="date" id="jbs-c-date" name="date" value="' + esc(C.date || '') + '"></div>' +
       '<div><label class="jbs-label" for="jbs-c-time">Time</label>' +
@@ -1031,6 +1137,11 @@
       seriesBulk: function (ids, action) { return call('POST', '/series/bulk', { ids: ids, action: action }); },
       restore: function (id) { return call('POST', '/posts/' + enc(id) + '/restore', {}); },
       release: function (id) { return call('POST', '/posts/' + enc(id) + '/release', {}); },
+      posted: function (id, version, platform, undo) {
+        var b = { version: version, platform: platform };
+        if (undo) b.undo = true;
+        return call('POST', '/posts/' + enc(id) + '/posted', b);
+      },
       approveBulk: function (items) { return call('POST', '/posts/approve-bulk', { items: items }); },
       checks: function (id) { return call('GET', '/checks/' + enc(id)); },
       settings: function () { return call('GET', '/settings'); },
@@ -1288,10 +1399,16 @@
       else if (verb === 'repost') p = backend.reuse(id, { mode: 'repost', version: c.version, scheduled_at: extra.when, tz: tzName() });
       else if (verb === 'remix') p = backend.reuse(id, { mode: 'remix', version: c.version, notes: extra.notes });
       else if (verb === 'unapprove' || verb === 'withdraw' || verb === 'restore' || verb === 'release') p = backend[verb](id);
+      else if (verb === 'posted' || verb === 'unposted') p = backend.posted(id, c.version, extra.platform, verb === 'unposted');
       else return Promise.resolve();
-      u.busy = verb; u.fail = null; u.notice = null; draw();
+      var busyKey = (verb === 'posted' || verb === 'unposted') ? verb + ':' + (extra.platform || '') : verb;
+      u.busy = busyKey; u.fail = null; u.notice = null; draw();
       return p.then(function (raw) {
-        u.busy = null; u.form = null; u.notice = DONE[verb]; u.detail = null;
+        var pname = PLATFORM[extra.platform] || extra.platform || '';
+        u.busy = null; u.form = null;
+        u.notice = verb === 'posted' ? ('"' + c.title + '" is marked as posted on ' + pname + '.')
+          : verb === 'unposted' ? ('Put back. It is not marked as posted on ' + pname + '.') : DONE[verb];
+        u.detail = null;
         if (raw && raw.id) put(raw);
         return recount().then(function () {
           if (u.thread) openThread(id, true);
@@ -1330,6 +1447,14 @@
       if (!title) { C.fail = 'Give the post a short title.'; draw(); return Promise.resolve(); }
       if (!(fields.platforms || []).length) { C.fail = 'Choose where the post should go.'; draw(); return Promise.resolve(); }
       var body = { title: title, caption: String(fields.caption || '').trim(), platforms: fields.platforms, send: !!send };
+      if (fields.perPlatform) {
+        var pp = {};
+        Object.keys(fields.perPlatform).forEach(function (p) {
+          var t = String(fields.perPlatform[p] || '').trim();
+          if (t) pp[p] = { raw_text: t };
+        });
+        if (Object.keys(pp).length) body.per_platform = pp;
+      }
       if (C.media) body.media = [{ url: C.media.url, kind: C.media.kind }];
       if (fields.date) {
         var when = toIso(fields.date, fields.time || '09:00');
@@ -1446,7 +1571,7 @@
         return chars.slice(0, LIM).join('');
       }
       var caps = {}, tooLong = false;
-      (c.platforms.length ? c.platforms : ['facebook']).forEach(function (p) {
+      captionPlatforms(c).forEach(function (p) {
         var cap = captionFor(c, p);
         if (!cap.tags.length) { caps[p] = fit(cap.text); return; }
         caps[p] = [cap.text, tagLine(cap.tags)].filter(Boolean).join('\n\n');
@@ -1471,6 +1596,25 @@
             : (skipped > 0 ? skipped + ' picture' + (skipped === 1 ? ' is' : 's are') + ' not on this server and not in the link.' : '') };
         draw();
       }, function (err) { u.busy = null; u.fail = err.message; draw(); });
+    }
+    /** Copy one platform's words (with its hashtags) for posting by hand. */
+    function copyWords(id, platform) {
+      var c = card(id), u = ui(id);
+      if (!c) return Promise.resolve();
+      var cap = captionFor(c, platform);
+      var text = [cap.text, cap.tags.length ? tagLine(cap.tags) : ''].filter(Boolean).join('\n\n');
+      if (!text) { u.fail = 'No words are written for ' + (PLATFORM[platform] || platform) + ' yet.'; draw(); return Promise.resolve(); }
+      return copyText(text).then(function (ok) {
+        if (!ok) { u.fail = 'This browser did not let the page copy. Press and hold the words to copy them.'; draw(); return; }
+        u.fail = null; u.copiedWords = platform; draw();
+        if (global.setTimeout) {
+          var t = global.setTimeout(function () {
+            var uu = ui(id);
+            if (uu.copiedWords === platform) { uu.copiedWords = null; draw(); }
+          }, 4000);
+          if (t && t.unref) t.unref();
+        }
+      });
     }
     function loadSeries() {
       var SU = S.series;
@@ -1551,6 +1695,7 @@
     return {
       state: S, load: load, poll: poll, act: act, openThread: openThread, create: create, upload: upload,
       replacePicture: replacePicture, retryUpload: retryUpload, bulkApprove: bulkApprove, togglePause: togglePause, togglePractice: togglePractice, mintShare: mintShare,
+      copyWords: copyWords,
       slide: function (id, dir) { var u = ui(id), c = card(id); if (!c) return; u.slide = Math.min(Math.max((u.slide || 0) + dir, 0), c.media.length - 1); draw(); },
       copied: function (id) { ui(id).copied = true; draw(); },
       setMode: function (m) {
@@ -1700,6 +1845,14 @@
     '.jbs-next .jbs-i{width:18px;height:18px;margin-top:2px}',
     '.jbs-post .jbs-note{margin:0}',
     '.jbs-actions{display:flex;flex-direction:column;gap:8px}',
+    /* post it yourself: copy words, save the picture, mark posted */
+    '.jbs-hand{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:var(--radius-control);background:var(--surface-container-low);border:1px solid var(--outline-variant)}',
+    '.jbs-hand__title{font-size:13.5px;font-weight:700;color:var(--on-surface);margin:0}',
+    '.jbs-hand__row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}',
+    '.jbs-hand__row .jbs-btn{white-space:normal;text-align:center;max-width:100%}',
+    '.jbs-hand__name{font-weight:600;font-size:13.5px;color:var(--on-surface);min-width:110px}',
+    '.jbs-hand__done{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:var(--on-surface-variant)}',
+    '.jbs-hand__done .jbs-i{width:18px;height:18px;color:var(--ok)}',
     /* forms */
     '.jbs-form{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:var(--radius-control);background:var(--surface-container-low);border:1px solid var(--outline-variant)}',
     '.jbs-label,.jbs-kinds legend{font-size:13.5px;font-weight:700;color:var(--on-surface);padding:0}',
@@ -1756,6 +1909,8 @@
     '.jbs-pick img,.jbs-pick video{width:100%;max-height:240px;object-fit:cover;border-radius:var(--radius-control);border:1px solid var(--outline-variant);display:block}',
     '.jbs-kind--wide span{flex-direction:column;align-items:flex-start;justify-content:center;gap:0;padding:6px 14px;min-height:52px}',
     '.jbs-kind--wide small{font-size:12px;font-weight:500;opacity:.85}',
+    '.jbs-pp{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}',
+    '.jbs-compose .jbs-pp textarea{min-height:88px}',
     /* calendar */
     '.jbs-cal__bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}',
     '.jbs-cal__nav{display:flex;align-items:center;gap:8px}',
@@ -1881,7 +2036,7 @@
     function cssId(id) { return global.CSS && global.CSS.escape ? global.CSS.escape(id) : id; }
     function focusIn(sel) { var f = el.querySelector(sel); if (f && f.focus) f.focus(); }
     el.addEventListener('click', function (e) {
-      var t = e.target.closest && e.target.closest('[data-jbs-view],[data-jbs-verb],[data-jbs-platform],[data-jbs-expand],[data-jbs-cancel],[data-jbs-thread],[data-jbs-refresh],[data-jbs-mode],[data-jbs-compose],[data-jbs-compose-close],[data-jbs-unpick],[data-jbs-cal],[data-jbs-span],[data-jbs-evpick],[data-jbs-day],[data-jbs-pick],[data-jbs-slide],[data-jbs-bulk],[data-jbs-pause],[data-jbs-practice],[data-jbs-cleardate],[data-jbs-mint],[data-jbs-copy],[data-jbs-sact],[data-jbs-ssort],[data-jbs-sbulk],[data-jbs-retry]');
+      var t = e.target.closest && e.target.closest('[data-jbs-view],[data-jbs-verb],[data-jbs-platform],[data-jbs-expand],[data-jbs-cancel],[data-jbs-thread],[data-jbs-refresh],[data-jbs-mode],[data-jbs-compose],[data-jbs-compose-close],[data-jbs-unpick],[data-jbs-cal],[data-jbs-span],[data-jbs-evpick],[data-jbs-day],[data-jbs-pick],[data-jbs-slide],[data-jbs-bulk],[data-jbs-pause],[data-jbs-practice],[data-jbs-cleardate],[data-jbs-mint],[data-jbs-copy],[data-jbs-copywords],[data-jbs-posted],[data-jbs-unposted],[data-jbs-sact],[data-jbs-ssort],[data-jbs-sbulk],[data-jbs-retry]');
       if (!t || t === el || !el.contains(t)) return;
       var d = t.dataset;
       if (d.jbsSact) return d.jbsSact === 'reload' ? ctl.loadSeries() : ctl.seriesAct(d.jbsSid, d.jbsSact);
@@ -1914,6 +2069,9 @@
       if (d.jbsPause) return ctl.togglePause(d.jbsPause === 'pause' || d.jbsPause === 'resume' ? d.jbsPause : undefined);
       if (d.jbsPractice) return ctl.togglePractice();
       if (d.jbsMint) return ctl.mintShare(d.jbsMint);
+      if (d.jbsCopywords) return ctl.copyWords(d.jbsId, d.jbsCopywords);
+      if (d.jbsPosted) return ctl.act(d.jbsId, 'posted', { platform: d.jbsPosted });
+      if (d.jbsUnposted) return ctl.act(d.jbsId, 'unposted', { platform: d.jbsUnposted });
       if (d.jbsCopy) {
         var box = el.querySelector('[data-jbs-share="' + cssId(d.jbsCopy) + '"] input');
         if (box && global.navigator && global.navigator.clipboard) global.navigator.clipboard.writeText(box.value).then(function () { ctl.copied(d.jbsCopy); }, function () { box.select(); });
@@ -1972,8 +2130,12 @@
       function val(name) { var x = f.querySelector('[name="' + name + '"]'); return x ? x.value : ''; }
       if (kind === 'compose') {
         var plats = Array.prototype.map.call(f.querySelectorAll('input[name="platform"]:checked'), function (x) { return x.value; });
+        var ppv = {};
+        Array.prototype.forEach.call(f.querySelectorAll('[data-jbs-pp]'), function (x) {
+          if (x.value && x.value.trim()) ppv[x.getAttribute('data-jbs-pp')] = x.value;
+        });
         var send = !(e.submitter && e.submitter.value === '0');
-        ctl.create({ title: val('title'), caption: val('caption'), platforms: plats, date: val('date'), time: val('time') }, send);
+        ctl.create({ title: val('title'), caption: val('caption'), platforms: plats, date: val('date'), time: val('time'), perPlatform: ppv }, send);
       } else if (kind === 'schedule') {
         var sbad = momentProblem(val('date'), val('time'));
         if (sbad) { ctl.formFail(id, sbad, { date: val('date'), time: val('time') }); return; }
@@ -2024,7 +2186,7 @@
 
   global.jbSoc = {
     contract: 'v1', VIEWS: VIEWS, PLATFORM: PLATFORM, STAGE: STAGE, CSS: CSS, esc: esc, safePath: safePath,
-    normalizeCard: normalizeCard, normalizeList: normalizeList, captionFor: captionFor, verbsFor: verbsFor, editTarget: editTarget, annotate: annotate,
+    normalizeCard: normalizeCard, normalizeList: normalizeList, captionFor: captionFor, captionPlatforms: captionPlatforms, verbsFor: verbsFor, editTarget: editTarget, annotate: annotate,
     firstView: firstView, cardHtml: cardHtml, listHtml: listHtml, tabsHtml: tabsHtml, headHtml: headHtml,
     momentProblem: momentProblem, bodyHtml: bodyHtml, calendarHtml: calendarHtml, composeHtml: composeHtml, connHtml: connHtml,
     gridDays: gridDays, calendarItems: calendarItems, channelsOf: channelsOf, composePlatforms: composePlatforms,

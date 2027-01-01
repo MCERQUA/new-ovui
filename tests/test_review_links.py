@@ -336,6 +336,14 @@ def test_script_in_comment_is_data_never_html(env):
         assert sink not in js, sink
 
 
+def test_review_page_shows_platform_caption_headings_in_plain_words(env):
+    js = Path(env['rl']._ASSET_DIR / 'review.js').read_text()
+    for key, label in (('facebook', 'Facebook'), ('instagram', 'Instagram'), ('google_business', 'Google Business')):
+        assert f"{key}: '{label}'" in js, key
+    assert "setText(h, platformLabel(k));" in js, 'the heading uses the friendly platform label'
+    assert "setText(h, k)" not in js, 'a raw platform key is never shown as a heading'
+
+
 def test_query_string_token_refused(env):
     c = env['client']
     m = _minted(c)
