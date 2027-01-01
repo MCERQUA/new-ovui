@@ -102,6 +102,7 @@ _disabled_saved: Dict[str, dict] = {}
 _failed_plugins: Dict[str, dict] = {}
 _DISABLED_STORE_FILENAME = "disabled-plugins.json"
 _disabled_store_error: Optional[str] = None
+_disabled_store_aside: Optional[str] = None
 _plugin_pages: Dict[str, set] = {}
 _loaded_modules: Dict[str, object] = {}
 _hooks_bootstrapped: bool = False
@@ -730,9 +731,10 @@ def _read_disabled_plugins() -> set:
     is logged and kept in _disabled_store_error so the API can say so; it is
     never silently treated as "all on".
     """
-    global _disabled_store_error
+    global _disabled_store_error, _disabled_store_aside
     path = disabled_plugins_file()
     _disabled_store_error = None
+    _disabled_store_aside = None
     try:
         raw = path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -790,7 +792,7 @@ def _move_unreadable_store_aside(path: Path) -> Path:
 
 def _write_disabled_plugins(plugin_ids) -> None:
     """Write the switched-off plugin list in one step: temp file beside it, then rename."""
-    global _disabled_store_error
+    global _disabled_store_error, _disabled_store_aside
     path = disabled_plugins_file()
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(
@@ -802,8 +804,13 @@ def _write_disabled_plugins(plugin_ids) -> None:
             fh.flush()
             os.fsync(fh.fileno())
         os.chmod(tmp_name, 0o644)
-        if _disabled_store_error and path.exists():
-            _move_unreadable_store_aside(path)
+        if _disabled_store_error and path.exists() and not _disabled_store_aside:
+            prior = _disabled_store_error
+            aside = _move_unreadable_store_aside(path)
+            _disabled_store_aside = aside.name
+            _disabled_store_error = (
+                f"{prior}; damaged list moved aside to {aside.name} (kept, not deleted)"
+            )
         os.replace(tmp_name, path)
     finally:
         if os.path.exists(tmp_name):
@@ -811,7 +818,8 @@ def _write_disabled_plugins(plugin_ids) -> None:
                 os.unlink(tmp_name)
             except OSError:
                 pass
-    _disabled_store_error = None
+    if not _disabled_store_aside:
+        _disabled_store_error = None
 
 
 def disable_plugin(app, plugin_id: str) -> Optional[dict]:
@@ -1561,6 +1569,19 @@ def uninstall_plugin(plugin_id: str) -> bool:
     if dest is None or not dest.is_dir():
         return False
 
+    # If this plugin is in the switched-off list, prune it BEFORE removing
+    # anything: a failed list write must leave the installed plugin untouched.
+    was_disabled = plugin_id in _disabled_plugins
+    if was_disabled:
+        remaining = set(_disabled_plugins) - {plugin_id}
+        try:
+            _write_disabled_plugins(remaining)
+        except Exception as exc:
+            raise DisabledPluginsWriteError(
+                f"could not save switched-off plugins after uninstalling {plugin_id}: "
+                f"{type(exc).__name__}: {exc}"
+            ) from exc
+
     # Run pre_uninstall lifecycle hook (container deprovisioning)
     manifest_path = dest / "plugin.json"
     if manifest_path.is_file():
@@ -1574,17 +1595,8 @@ def uninstall_plugin(plugin_id: str) -> bool:
 
     shutil.rmtree(str(dest))
     _registry.pop(plugin_id, None)
-    was_disabled = plugin_id in _disabled_plugins
     _disabled_plugins.discard(plugin_id)
     _disabled_saved.pop(plugin_id, None)
-    if was_disabled:
-        try:
-            _write_disabled_plugins(_disabled_plugins)
-        except Exception as exc:
-            raise DisabledPluginsWriteError(
-                f"could not save switched-off plugins after uninstalling {plugin_id}: "
-                f"{type(exc).__name__}: {exc}"
-            ) from exc
     from app.connect.live_connections import forget_plugin
     forget_plugin(plugin_id)
     logger.info(f"Plugin uninstalled: {plugin_id}")

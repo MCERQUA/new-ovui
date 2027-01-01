@@ -304,6 +304,11 @@ def test_invalid_json_file_is_moved_aside_before_next_toggle(env):
     assert aside[0].read_text(encoding="utf-8") == damaged_text
     assert store.is_file()
     assert json.loads(store.read_text(encoding="utf-8")) == ["demo"]
+    # The error stays visible after the move and names the .damaged copy.
+    body = client.get("/api/plugins").get_json()
+    assert isinstance(body.get("disabled_plugins_error"), str)
+    assert aside[0].name in body["disabled_plugins_error"]
+    assert ".damaged" in body["disabled_plugins_error"]
 
     # The bad file is kept beside the store, not deleted, on later writes either.
     res = client.post("/api/plugins/demo/enable")
@@ -312,6 +317,9 @@ def test_invalid_json_file_is_moved_aside_before_next_toggle(env):
     assert aside[0].read_text(encoding="utf-8") == damaged_text
     assert json.loads(store.read_text(encoding="utf-8")) == []
     assert "demo" not in pm._disabled_plugins
+    body = client.get("/api/plugins").get_json()
+    assert isinstance(body.get("disabled_plugins_error"), str)
+    assert aside[0].name in body["disabled_plugins_error"]
 
 
 # ---------------------------------------------------------------------------
@@ -336,6 +344,9 @@ def test_bad_entry_keeps_valid_ids(env):
     assert len(aside) == 1
     assert aside[0].read_text(encoding="utf-8") == '["demo", 42]'
     assert json.loads(store.read_text(encoding="utf-8")) == []
+    body = client.get("/api/plugins").get_json()
+    assert isinstance(body.get("disabled_plugins_error"), str)
+    assert aside[0].name in body["disabled_plugins_error"]
 
 
 def test_next_toggle_keeps_valid_ids_from_damaged_list(env):
@@ -350,6 +361,9 @@ def test_next_toggle_keeps_valid_ids_from_damaged_list(env):
     aside = _aside_files(env["data_dir"], store)
     assert len(aside) == 1
     assert aside[0].read_text(encoding="utf-8") == '["other", 42]'
+    body = client.get("/api/plugins").get_json()
+    assert isinstance(body.get("disabled_plugins_error"), str)
+    assert aside[0].name in body["disabled_plugins_error"]
 
 
 # ---------------------------------------------------------------------------
@@ -376,3 +390,34 @@ def test_uninstall_prunes_disabled_id_so_reinstall_is_active(env):
     second = env["build_app"]().test_client()
     assert _status(second) == "active"
     assert second.get("/api/demo/ping").status_code == 200
+
+
+def test_failed_list_write_during_uninstall_leaves_plugin_installed(env, monkeypatch):
+    pm = env["pm"]
+    store = env["store"]
+    client = env["build_app"]().test_client()
+    res = client.post("/api/plugins/demo/disable")
+    assert res.status_code == 200, res.get_data(as_text=True)
+    dest = Path(pm.PLUGIN_DIR) / "demo"
+    assert dest.is_dir()
+
+    forgot = []
+    import app.connect.live_connections as live_connections
+    monkeypatch.setattr(live_connections, "forget_plugin", lambda pid: forgot.append(pid))
+
+    def fail_write(plugin_ids):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(pm, "_write_disabled_plugins", fail_write)
+    res = client.delete("/api/plugins/demo")
+    assert res.status_code == 500, res.get_data(as_text=True)
+    body = res.get_json()
+    assert body.get("ok") is False
+    assert "disk full" in body.get("error", "")
+    # Nothing was removed: folder, registry entry, disabled list and live state stay.
+    assert dest.is_dir(), "plugin folder was removed although the list write failed"
+    assert "demo" in pm._registry
+    assert "demo" in pm._disabled_plugins
+    assert json.loads(store.read_text(encoding="utf-8")) == ["demo"]
+    assert forgot == []
+    assert _status(client) == "disabled"
