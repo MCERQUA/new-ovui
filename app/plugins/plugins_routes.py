@@ -26,6 +26,8 @@ from app.plugins.plugins import (
     uninstall_plugin,
     disable_plugin,
     enable_plugin,
+    DisabledPluginsWriteError,
+    get_disabled_plugins_error,
     get_container_status,
     get_plugin_config,
     update_plugin_config,
@@ -44,7 +46,7 @@ def list_installed():
     hook_failures = (
         current_app.extensions.get("plugin_hook_failures", {}) if has_app_context() else {}
     )
-    return jsonify({
+    payload = {
         "plugins": [
             {
                 "id": p.get("id"),
@@ -65,8 +67,12 @@ def list_installed():
                 "hook_errors": list(hook_failures.get(p.get("id"), [])),
             }
             for p in plugins
-        ]
-    })
+        ],
+    }
+    disabled_error = get_disabled_plugins_error()
+    if disabled_error:
+        payload["disabled_plugins_error"] = disabled_error
+    return jsonify(payload)
 
 
 @plugins_bp.route("/api/plugins/available", methods=["GET"])
@@ -203,7 +209,15 @@ def uninstall(plugin_id):
 @plugins_bp.route("/api/plugins/<plugin_id>/disable", methods=["POST"])
 def disable(plugin_id):
     """Switch a plugin off in the running app: routes, pages, hooks and background work."""
-    plugin = disable_plugin(current_app._get_current_object(), plugin_id)
+    try:
+        plugin = disable_plugin(current_app._get_current_object(), plugin_id)
+    except DisabledPluginsWriteError as exc:
+        logger.warning("[Plugin:%s] Switch off not saved: %s", plugin_id, exc)
+        return jsonify({
+            "ok": False,
+            "error": str(exc),
+            "id": plugin_id,
+        }), 500
     if plugin is None:
         return jsonify({"error": f"Plugin '{plugin_id}' not installed"}), 404
     return jsonify({"ok": True, "id": plugin_id, "status": "disabled"})
@@ -212,7 +226,15 @@ def disable(plugin_id):
 @plugins_bp.route("/api/plugins/<plugin_id>/enable", methods=["POST"])
 def enable(plugin_id):
     """Switch a disabled plugin back on in the running app."""
-    plugin = enable_plugin(current_app._get_current_object(), plugin_id)
+    try:
+        plugin = enable_plugin(current_app._get_current_object(), plugin_id)
+    except DisabledPluginsWriteError as exc:
+        logger.warning("[Plugin:%s] Switch on not saved: %s", plugin_id, exc)
+        return jsonify({
+            "ok": False,
+            "error": str(exc),
+            "id": plugin_id,
+        }), 500
     if plugin is None:
         return jsonify({"error": f"Plugin '{plugin_id}' not installed"}), 404
     return jsonify({"ok": True, "id": plugin_id, "status": "active"})
