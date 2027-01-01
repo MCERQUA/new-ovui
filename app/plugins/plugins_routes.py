@@ -198,7 +198,12 @@ def install(plugin_id):
 @plugins_bp.route("/api/plugins/<plugin_id>", methods=["DELETE"])
 def uninstall(plugin_id):
     """Uninstall a plugin. Handles container deprovisioning if needed."""
-    if not uninstall_plugin(plugin_id):
+    try:
+        removed = uninstall_plugin(plugin_id)
+    except DisabledPluginsWriteError as exc:
+        logger.warning("[Plugin:%s] Uninstall could not prune switched-off list: %s", plugin_id, exc)
+        return jsonify({"ok": False, "error": str(exc), "id": plugin_id}), 500
+    if not removed:
         return jsonify({"error": f"Plugin '{plugin_id}' not installed"}), 404
     return jsonify({
         "ok": True,

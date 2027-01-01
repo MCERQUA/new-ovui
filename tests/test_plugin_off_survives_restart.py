@@ -279,3 +279,100 @@ def test_failed_write_answers_error_and_state_stays_as_it_was(env, monkeypatch):
     assert _status(client) == "active"
     assert client.get("/api/demo/ping").status_code == 200
     assert json.loads(store.read_text(encoding="utf-8")) == []
+
+
+# ---------------------------------------------------------------------------
+# 5. A damaged list is never overwritten: the old file is renamed aside
+# ---------------------------------------------------------------------------
+
+def _aside_files(data_dir: Path, store: Path):
+    return sorted(p for p in data_dir.iterdir() if p.name.startswith(store.name + ".damaged"))
+
+
+def test_invalid_json_file_is_moved_aside_before_next_toggle(env):
+    pm = env["pm"]
+    store = env["store"]
+    damaged_text = "{this is not json"
+    store.write_text(damaged_text, encoding="utf-8")
+    client = env["build_app"]().test_client()
+
+    res = client.post("/api/plugins/demo/disable")
+    assert res.status_code == 200, res.get_data(as_text=True)
+
+    aside = _aside_files(env["data_dir"], store)
+    assert len(aside) == 1, f"damaged list was overwritten, no aside copy: {list(env['data_dir'].iterdir())}"
+    assert aside[0].read_text(encoding="utf-8") == damaged_text
+    assert store.is_file()
+    assert json.loads(store.read_text(encoding="utf-8")) == ["demo"]
+
+    # The bad file is kept beside the store, not deleted, on later writes either.
+    res = client.post("/api/plugins/demo/enable")
+    assert res.status_code == 200, res.get_data(as_text=True)
+    assert _aside_files(env["data_dir"], store) == aside
+    assert aside[0].read_text(encoding="utf-8") == damaged_text
+    assert json.loads(store.read_text(encoding="utf-8")) == []
+    assert "demo" not in pm._disabled_plugins
+
+
+# ---------------------------------------------------------------------------
+# 6. A list with one bad entry keeps its valid string ids
+# ---------------------------------------------------------------------------
+
+def test_bad_entry_keeps_valid_ids(env):
+    store = env["store"]
+    store.write_text('["demo", 42]', encoding="utf-8")
+    client = env["build_app"]().test_client()
+
+    assert _status(client) == "disabled"
+    body = client.get("/api/plugins").get_json()
+    assert isinstance(body.get("disabled_plugins_error"), str)
+    assert "disabled-plugins.json" in body["disabled_plugins_error"]
+
+    # The valid id is live-disabled, so switching it on works and the damaged
+    # file is moved aside before the new list is written, never overwritten.
+    res = client.post("/api/plugins/demo/enable")
+    assert res.status_code == 200, res.get_data(as_text=True)
+    aside = _aside_files(env["data_dir"], store)
+    assert len(aside) == 1
+    assert aside[0].read_text(encoding="utf-8") == '["demo", 42]'
+    assert json.loads(store.read_text(encoding="utf-8")) == []
+
+
+def test_next_toggle_keeps_valid_ids_from_damaged_list(env):
+    store = env["store"]
+    store.write_text('["other", 42]', encoding="utf-8")
+    client = env["build_app"]().test_client()
+
+    res = client.post("/api/plugins/demo/disable")
+    assert res.status_code == 200, res.get_data(as_text=True)
+    # "other" was a valid entry in the damaged list and must not be lost.
+    assert json.loads(store.read_text(encoding="utf-8")) == ["demo", "other"]
+    aside = _aside_files(env["data_dir"], store)
+    assert len(aside) == 1
+    assert aside[0].read_text(encoding="utf-8") == '["other", 42]'
+
+
+# ---------------------------------------------------------------------------
+# 7. Uninstalling prunes the id, so a later reinstall starts switched on
+# ---------------------------------------------------------------------------
+
+def test_uninstall_prunes_disabled_id_so_reinstall_is_active(env):
+    pm = env["pm"]
+    store = env["store"]
+    first = env["build_app"]().test_client()
+    res = first.post("/api/plugins/demo/disable")
+    assert res.status_code == 200, res.get_data(as_text=True)
+    assert json.loads(store.read_text(encoding="utf-8")) == ["demo"]
+
+    res = first.delete("/api/plugins/demo")
+    assert res.status_code == 200, res.get_data(as_text=True)
+    assert res.get_json().get("ok") is True
+    assert json.loads(store.read_text(encoding="utf-8")) == []
+    assert "demo" not in pm._disabled_plugins
+
+    # Reinstall the same plugin and restart: it comes up switched on.
+    _write_demo_plugin(Path(pm.PLUGIN_DIR))
+    _simulate_restart(pm)
+    second = env["build_app"]().test_client()
+    assert _status(second) == "active"
+    assert second.get("/api/demo/ping").status_code == 200

@@ -753,9 +753,7 @@ def _read_disabled_plugins() -> set:
             _disabled_store_error,
         )
         return set()
-    if not isinstance(data, list) or not all(
-        isinstance(item, str) and item for item in data
-    ):
+    if not isinstance(data, list):
         _disabled_store_error = (
             f"cannot read {path}: expected a JSON list of plugin ids"
         )
@@ -764,7 +762,30 @@ def _read_disabled_plugins() -> set:
             _disabled_store_error,
         )
         return set()
-    return set(data)
+    valid = {item for item in data if isinstance(item, str) and item}
+    bad = [item for item in data if not (isinstance(item, str) and item)]
+    if bad:
+        _disabled_store_error = (
+            f"cannot read {path}: expected a JSON list of plugin ids; "
+            f"kept {len(valid)} valid id(s), ignored {len(bad)} bad entry/entries"
+        )
+        logger.warning("Plugin system: %s", _disabled_store_error)
+    return valid
+
+
+def _move_unreadable_store_aside(path: Path) -> Path:
+    """Rename a damaged or unreadable list beside itself so a later write never overwrites it."""
+    aside = path.with_name(f"{path.name}.damaged")
+    n = 1
+    while aside.exists():
+        aside = path.with_name(f"{path.name}.damaged.{n}")
+        n += 1
+    path.rename(aside)
+    logger.warning(
+        "Plugin system: moved unreadable %s aside to %s before writing a new list",
+        path.name, aside.name,
+    )
+    return aside
 
 
 def _write_disabled_plugins(plugin_ids) -> None:
@@ -781,6 +802,8 @@ def _write_disabled_plugins(plugin_ids) -> None:
             fh.flush()
             os.fsync(fh.fileno())
         os.chmod(tmp_name, 0o644)
+        if _disabled_store_error and path.exists():
+            _move_unreadable_store_aside(path)
         os.replace(tmp_name, path)
     finally:
         if os.path.exists(tmp_name):
@@ -1551,6 +1574,17 @@ def uninstall_plugin(plugin_id: str) -> bool:
 
     shutil.rmtree(str(dest))
     _registry.pop(plugin_id, None)
+    was_disabled = plugin_id in _disabled_plugins
+    _disabled_plugins.discard(plugin_id)
+    _disabled_saved.pop(plugin_id, None)
+    if was_disabled:
+        try:
+            _write_disabled_plugins(_disabled_plugins)
+        except Exception as exc:
+            raise DisabledPluginsWriteError(
+                f"could not save switched-off plugins after uninstalling {plugin_id}: "
+                f"{type(exc).__name__}: {exc}"
+            ) from exc
     from app.connect.live_connections import forget_plugin
     forget_plugin(plugin_id)
     logger.info(f"Plugin uninstalled: {plugin_id}")
